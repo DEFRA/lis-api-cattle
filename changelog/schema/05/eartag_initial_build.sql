@@ -164,3 +164,14 @@ create trigger eartag_history_no_direct_write
                      for each row execute function eartag.prevent_direct_history_write();
 --rollback drop trigger eartag_history_no_direct_write on eartag.eartag_history;
 --rollback drop function eartag.prevent_direct_history_write();
+
+--changeset cedric.brasey:eartag-009-owner-and-grants
+--comment: the eartag schema is not covered by the platform's public-schema grants, so give the app role access here
+alter schema eartag owner to lis_api_cattle_ddl;
+grant usage on schema eartag to lis_api_cattle;
+grant select, insert, update, delete on all tables in schema eartag to lis_api_cattle;
+alter default privileges for role lis_api_cattle_ddl in schema eartag
+  grant select, insert, update, delete on tables to lis_api_cattle;
+--rollback alter default privileges for role lis_api_cattle_ddl in schema eartag revoke select, insert, update, delete on tables from lis_api_cattle;
+--rollback revoke select, insert, update, delete on all tables in schema eartag from lis_api_cattle;
+--rollback revoke usage on schema eartag from lis_api_cattle;
