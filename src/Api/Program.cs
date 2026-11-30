@@ -12,6 +12,7 @@ using Defra.Lis.Api.Authentication;
 using Defra.Lis.Api.Configurations;
 using Defra.Lis.Api.Correlation;
 using Defra.Lis.Api.Endpoints.Cattle;
+using Defra.Lis.Api.Endpoints.EarTag;
 using Defra.Lis.Api.Endpoints.Health;
 using Defra.Lis.Api.Endpoints.Holding;
 using Defra.Lis.Api.Endpoints.Registration;
@@ -125,6 +126,7 @@ public static class Program
         builder.Services.AddCtsServices(builder.Configuration);
 
         builder.Services.AddScoped<ICattleService, CattleService>();
+        builder.Services.AddScoped<IEarTagService, EarTagService>();
         builder.Services.AddScoped<ICtsBundleProcessorService, CtsBundleProcessorService>();
         builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
 
@@ -159,6 +161,7 @@ public static class Program
         app.MapRegistrationEndpoints();
         app.MapUserEndpoints();
         app.MapAnimalEnrichmentEndpoints();
+        app.MapEarTagEndpoints();
         app.MapHealthEndpoints();
 
         return app;

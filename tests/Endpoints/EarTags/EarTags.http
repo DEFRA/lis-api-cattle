@@ -1,0 +1,347 @@
+# Ear tag endpoints (LREG-982). Ear tags are held in this service's own database, not upstream.
+#
+# Lifecycle: use NEW -> USED, cancel NEW -> CANCELLED, reinstate CANCELLED -> NEW, death USED -> DEAD,
+# resurrect DEAD -> USED. Only NEW tags are available. Replicas come from the feed and only add to reprintCount.
+# The holding list returns only each tag and its status; GET /v1/ear-tags/{tag} returns the full details.
+#
+# Before running, apply the changelog (schema/05 and schema/07) and load the seed data, which also resets it so this file can be
+# run again from the top:
+#   psql "host=localhost port=5432 dbname=lis_api_cattle user=lis_api_cattle_ddl password=postgres" -f tests/Endpoints/EarTags/seed-eartags.sql
+# The requests change the seeded tags, so run them in order.
+
+### List every ear tag issued to the holding
+GET {{host}}/v1/holdings/22/001/0001/ear-tags
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> {%
+    client.test("Every seeded tag for the holding, ordered by tag", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.length === 7, "Expected 7 tags but got " + response.body.length);
+        client.assert(response.body[0].tag === "UK220001000001", "Expected the list to be ordered by tag");
+        client.assert(response.body.every(t => Object.keys(t).sort().join(",") === "status,tag"), "Expected each tag to have only tag and status");
+    });
+%}
+
+### Get a reprinted ear tag
+GET {{host}}/v1/ear-tags/UK220001000007
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> {%
+    client.test("The replica count comes from the feed", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.reprintCount === 2, "Expected UK220001000007 to have been reprinted twice");
+    });
+%}
+
+### List the available ear tags (NEW only)
+GET {{host}}/v1/holdings/22/001/0001/ear-tags?status=NEW
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> {%
+    client.test("Only the new tags", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        const tags = response.body.map(t => t.tag).join(",");
+        client.assert(tags === "UK220001000001,UK220001000002,UK220001000003", "Unexpected available tags: " + tags);
+        client.assert(response.body.every(t => t.status === "NEW"), "Every tag should be NEW");
+    });
+%}
+
+### List the ear tags in one status
+GET {{host}}/v1/holdings/22/001/0001/ear-tags?status=dead
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> {%
+    client.test("Only the dead tags", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.length === 1 && response.body[0].tag === "UK220001000006", "Expected UK220001000006 only");
+    });
+%}
+
+### List with an unknown status filter (REPLICA is not a status)
+GET {{host}}/v1/holdings/22/001/0001/ear-tags?status=replica
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> ../Asserts/Should_be_400_bad_request.js
+
+### List for a holding with no ear tags
+GET {{host}}/v1/holdings/99/999/9999/ear-tags
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> ../Asserts/Should_be_200_OK_empty_list.js
+
+### Get one ear tag (spaces and case are ignored)
+GET {{host}}/v1/ear-tags/uk%20220001%20000001
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> {%
+    client.test("The seeded tag", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.tag === "UK220001000001", "Unexpected tag " + response.body.tag);
+        client.assert(response.body.status === "NEW", "Expected NEW but got " + response.body.status);
+        client.assert(response.body.cph === "22/001/0001", "Unexpected CPH " + response.body.cph);
+    });
+%}
+
+### Get an ear tag that does not exist
+GET {{host}}/v1/ear-tags/UK000000000000
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Accept: application/json
+
+> ../Asserts/Should_be_404.js
+
+### Use: mark a new ear tag as used (NEW -> USED)
+POST {{host}}/v1/ear-tags/UK220001000001/use
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> {%
+    client.test("The tag is now used", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.status === "USED", "Expected USED but got " + response.body.status);
+        client.assert(response.body.isAvailable === false, "A used tag is not available");
+        client.assert(response.body.statusChangedBy === "http-client", "Expected statusChangedBy to be recorded");
+    });
+%}
+
+### Use the same ear tag again (already used)
+POST {{host}}/v1/ear-tags/UK220001000001/use
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Use a cancelled ear tag (reinstate it first)
+POST {{host}}/v1/ear-tags/UK220001000004/use
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Cancel an ear tag without a reason
+POST {{host}}/v1/ear-tags/UK220001000002/cancel
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_400_bad_request.js
+
+### Cancel: cancel a new ear tag (NEW -> CANCELLED)
+POST {{host}}/v1/ear-tags/UK220001000002/cancel
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client",
+  "reason": "Damaged"
+}
+
+> {%
+    client.test("The tag is now cancelled", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.status === "CANCELLED", "Expected CANCELLED but got " + response.body.status);
+        client.assert(response.body.statusReason === "Damaged", "Expected the reason to be recorded");
+    });
+%}
+
+### Reinstate: un-cancel a tag cancelled by mistake (CANCELLED -> NEW)
+POST {{host}}/v1/ear-tags/UK220001000002/reinstate
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client",
+  "reason": "Cancelled in error"
+}
+
+> {%
+    client.test("The tag is new and available again", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.status === "NEW", "Expected NEW but got " + response.body.status);
+        client.assert(response.body.isAvailable === true, "A reinstated tag is available");
+    });
+%}
+
+### Reinstate an ear tag that is not cancelled
+POST {{host}}/v1/ear-tags/UK220001000003/reinstate
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Cancel a used ear tag (only a new tag can be cancelled)
+POST {{host}}/v1/ear-tags/UK220001000005/cancel
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client",
+  "reason": "Lost"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Death: record that a used tag's animal has died (USED -> DEAD)
+POST {{host}}/v1/ear-tags/UK220001000005/death
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> {%
+    client.test("The tag is now dead", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.status === "DEAD", "Expected DEAD but got " + response.body.status);
+    });
+%}
+
+### Record a death on a new ear tag (only a used tag can die)
+POST {{host}}/v1/ear-tags/UK220001000003/death
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Resurrect: the animal believed dead has been found alive (DEAD -> USED)
+POST {{host}}/v1/ear-tags/UK220001000005/resurrect
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client",
+  "reason": "Found alive"
+}
+
+> {%
+    client.test("The tag is back in use", () => {
+        client.assert(response.status === 200, "Expected 200 but got " + response.status);
+        client.assert(response.body.status === "USED", "Expected USED but got " + response.body.status);
+        client.assert(response.body.statusReason === "Found alive", "Expected the reason to be recorded");
+    });
+%}
+
+### Resurrect an ear tag that is not dead
+POST {{host}}/v1/ear-tags/UK220001000001/resurrect
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Cancel a dead ear tag
+POST {{host}}/v1/ear-tags/UK220001000006/cancel
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client",
+  "reason": "Lost"
+}
+
+> ../Asserts/Should_be_409_conflict.js
+
+### Change an ear tag without saying who made the change
+POST {{host}}/v1/ear-tags/UK220001000003/use
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "reason": "No changedBy"
+}
+
+> ../Asserts/Should_be_400_bad_request.js
+
+### Change an ear tag that does not exist
+POST {{host}}/v1/ear-tags/UK000000000000/use
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_404.js
+
+### Change an ear tag without the API key
+POST {{host}}/v1/ear-tags/UK220001000003/use
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "changedBy": "http-client"
+}
+
+> ../Asserts/Should_be_401_unauthorized.js
