@@ -43,6 +43,7 @@ services:
       - cdp-tenant
     volumes:
       - postgres-data:/data
+      - ./compose/postgres-init:/docker-entrypoint-initdb.d:ro
     restart: always
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U lis_api_cattle_ddl -d lis_cattle" ]
