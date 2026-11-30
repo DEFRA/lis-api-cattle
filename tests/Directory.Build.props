@@ -4,8 +4,8 @@
   <PropertyGroup>
     <IsPackable>False</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
     <NoWarn>$(NoWarn);NU1608</NoWarn>
-    <RunSettingsFilePath>$(MSBuildThisFileDirectory)coverage.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>
@@ -15,15 +15,13 @@
   </ItemGroup>
   
   <ItemGroup>
-    <PackageReference Include="coverlet.collector" />
-    <PackageReference Include="coverlet.msbuild" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <!-- Tests run on Microsoft.Testing.Platform (global.json). These two provide the coverage and trx options that
+         lis-github-actions' sonar-dotnet passes to dotnet test. -->
+    <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
+    <PackageReference Include="Microsoft.Testing.Extensions.TrxReport" />
     <PackageReference Include="NSubstitute" />
     <PackageReference Include="Shouldly" />
-    <PackageReference Include="xunit.runner.visualstudio" />
-    <!-- mtp-off: tests run through VSTest (Dockerfile filter, build.cake coverage and trx). The default xunit.v3 4.x package
-         uses Microsoft.Testing.Platform v2, which fails dotnet test on the .NET 10 SDK unless the whole repo opts in to MTP. -->
-    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.v3" />
   </ItemGroup>
 </Project>

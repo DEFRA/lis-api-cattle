@@ -156,8 +156,10 @@ migrations itself.
   [liquibase image README](https://github.com/DEFRA/lis-dev/blob/main/.tools/liquibase/README.md),
   which also explains how to run a changelog from disk while you write a migration.
 - Locally with this repo's compose files: the `liquibase` service applies `./changelog`.
-- In CDP: the publish pipeline uploads the changelog to S3 and for CDP to apply. See
-  `liquibase.cake` and `.github/workflows/publish.yml`.
+- In CI: every build validates the changelog and applies it to a throwaway Postgres that has only the
+  `lis_api_cattle_ddl` role (`build-test-dotnet` in [lis-github-actions](https://github.com/DEFRA/lis-github-actions)).
+- In CDP: the publish pipeline uploads the validated changelog to S3 for CDP to apply. See
+  `.github/workflows/publish.yml`.
 - In the tests: the integration tests apply `changelog/schema` to a Postgres container.
 
 ### Messaging
@@ -463,11 +465,15 @@ Logs are ECS JSON written with Serilog and carry the `CorrelationId`.
 
 ## Pipelines
 
-Build, versioning and publishing run in GitHub Actions (`.github/workflows`) using Cake scripts (`*.cake`):
+Build, versioning and publishing run in GitHub Actions (`.github/workflows`) using the shared composite actions in
+[lis-github-actions](https://github.com/DEFRA/lis-github-actions), pinned to a release by commit SHA:
 
-- **Pull request to `main`**: validate (format, build, test), Sonar analysis, version check
-- **Push to a `feature/` or `hotfix/` branch**: prerelease build and tag
-- **Merge to `main`**: release tag, then publish the container image and the database migration to CDP
+- **Pull request to `main`**: calculate the version, build and test (`build-test-dotnet`: Liquibase changelog,
+  build, tests, OpenAPI documents, container image and smoke test), Sonar analysis
+- **Push to a `feature/` or `hotfix/` branch**: the same, then a prerelease tag once the Sonar quality gate passes
+- **Merge to `main`**: the same on the merge commit, then the release tag
+- **Tag push**: publish the tested container image to ECR (and Docker Hub for stable versions) and the database
+  migrations to S3 for CDP
 
 Versions come from git tags (SemVer).
 

@@ -165,6 +165,19 @@ create trigger eartag_history_no_direct_write
 --rollback drop trigger eartag_history_no_direct_write on eartag.eartag_history;
 --rollback drop function eartag.prevent_direct_history_write();
 
+--changeset cedric.brasey:eartag-009a-app-role splitStatements:false
+--comment: CDP provisions lis_api_cattle before migrations run, so this does nothing there. The pipeline's throwaway
+--comment: database only has the DDL role, so create the app role there (without login) for the grants below.
+do
+$$
+begin
+    if not exists (select 1 from pg_roles where rolname = 'lis_api_cattle') then
+        create role lis_api_cattle nologin;
+    end if;
+end;
+$$;
+--rollback select 1;
+
 --changeset cedric.brasey:eartag-009-owner-and-grants
 --comment: the eartag schema is not covered by the platform's public-schema grants, so give the app role access here
 alter schema eartag owner to lis_api_cattle_ddl;
