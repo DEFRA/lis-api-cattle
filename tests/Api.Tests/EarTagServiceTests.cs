@@ -5,9 +5,9 @@
 namespace Defra.Lis.Api.Tests;
 
 using Defra.Lis.Api.Services;
-using Defra.Lis.Core.Exceptions;
 using Defra.Lis.Database.Configurations;
 using Defra.Lis.Entities;
+using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public class EarTagServiceTests
@@ -43,9 +43,9 @@ public class EarTagServiceTests
     }
 
     [Theory]
-    [InlineData("available")]
-    [InlineData(" AVAILABLE ")]
-    public async Task GetForHoldingAsync_Available_ReturnsNewTagsOnly(string status)
+    [InlineData("NEW")]
+    [InlineData(" new ")]
+    public async Task GetForHoldingAsync_New_ReturnsAvailableTagsOnly(string status)
     {
         await SeedAsync(
             new EarTag("UK123456700001", Cph),
@@ -57,7 +57,7 @@ public class EarTagServiceTests
         var result = await service.GetForHoldingAsync(Cph, status, TestContext.Current.CancellationToken);
 
         Assert.Equal(["UK123456700001", "UK123456700002"], result.Select(t => t.Tag));
-        Assert.All(result, t => Assert.True(t.IsAvailable));
+        Assert.All(result, t => Assert.Equal("NEW", t.Status));
     }
 
     [Fact]
@@ -72,13 +72,16 @@ public class EarTagServiceTests
         Assert.Equal("UK123456700002", Assert.Single(result).Tag);
     }
 
-    [Fact]
-    public async Task GetForHoldingAsync_WithAnUnknownStatus_ThrowsArgumentException()
+    [Theory]
+    [InlineData("lost")]
+    [InlineData("available")]
+    [InlineData("3")]
+    public async Task GetForHoldingAsync_WithAStatusOutsideTheAllowedValues_ThrowsArgumentException(string status)
     {
         var ex = await Assert.ThrowsAsync<ArgumentException>(
-            () => service.GetForHoldingAsync(Cph, "lost", TestContext.Current.CancellationToken));
+            () => service.GetForHoldingAsync(Cph, status, TestContext.Current.CancellationToken));
 
-        Assert.Contains("available", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("NEW, CANCELLED, USED, DEAD", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

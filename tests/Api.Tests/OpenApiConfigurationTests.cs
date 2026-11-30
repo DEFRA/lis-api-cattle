@@ -8,6 +8,7 @@ using System.Net;
 using System.Text.Json;
 using Defra.Lis.Api.Configurations;
 using Defra.Lis.Api.Endpoints.Cattle;
+using Defra.Lis.Api.Endpoints.EarTag;
 using Defra.Lis.Api.Endpoints.Health;
 using Defra.Lis.Api.Endpoints.Holding;
 using Defra.Lis.Api.Endpoints.Registration;
@@ -34,7 +35,10 @@ public class OpenApiConfigurationTests
         "GetCattleForHolding",
         "GetCattleForHoldingMultiSegment",
         "GetDetailedHealth",
+        "GetEarTag",
+        "GetEarTagsForHolding",
         "GetHolding",
+        "MarkEarTagUsed",
         "SearchHoldings",
     ];
 
@@ -99,6 +103,29 @@ public class OpenApiConfigurationTests
         Assert.Subset(OperationIdsOf(internalDocument).ToHashSet(), PublicCattleApiOperations.ToHashSet());
     }
 
+    [Fact]
+    public async Task EarTagsForHolding_ListsTheAllowedStatusValues()
+    {
+        var builder = CreateBuilder();
+        builder.Services.AddSingleton(Mock.Of<IEarTagService>());
+        await using var app = builder.Build();
+        app.MapVersionedOpenApi();
+        app.MapEarTagEndpoints();
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        using var document = await GetDocumentAsync(app.GetTestClient(), "v1");
+
+        var status = document.RootElement.GetProperty("paths")
+            .GetProperty("/v1/holdings/{county}/{parish}/{holding}/ear-tags")
+            .GetProperty("get")
+            .GetProperty("parameters")
+            .EnumerateArray()
+            .Single(parameter => parameter.GetProperty("name").GetString() == "status");
+        Assert.Equal(
+            ["NEW", "CANCELLED", "USED", "DEAD"],
+            status.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+    }
+
     [Theory]
     [InlineData("Development", HttpStatusCode.OK)]
     [InlineData("Staging", HttpStatusCode.NotFound)]
@@ -139,6 +166,7 @@ public class OpenApiConfigurationTests
         builder.Services.AddSingleton(Mock.Of<ISubmissionValidationService>());
         builder.Services.AddSingleton(Mock.Of<ICadsDataPatchStore>());
         builder.Services.AddSingleton(Mock.Of<IHealthService>());
+        builder.Services.AddSingleton(Mock.Of<IEarTagService>());
         builder.Services.AddHealthChecks();
         var app = builder.Build();
         app.UseTestServiceToServiceAuthentication();
@@ -149,6 +177,7 @@ public class OpenApiConfigurationTests
         app.MapUserEndpoints();
         app.MapAnimalEnrichmentEndpoints();
         app.MapHealthEndpoints();
+        app.MapEarTagEndpoints();
         await app.StartAsync(TestContext.Current.CancellationToken);
         return app;
     }

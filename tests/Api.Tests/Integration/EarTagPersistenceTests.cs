@@ -5,8 +5,8 @@
 namespace Defra.Lis.Api.Tests.Integration;
 
 using Defra.Lis.Api.Services;
-using Defra.Lis.Core.Exceptions;
 using Defra.Lis.Entities;
+using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -86,7 +86,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
-    public async Task AvailableFilter_IsTranslatedForPostgres()
+    public async Task StatusFilter_IsTranslatedForPostgres()
     {
         var cph = $"{Random.Shared.Next(10, 99)}/{Random.Shared.Next(100, 999)}/{Random.Shared.Next(1000, 9999)}";
         var available = NewTag();
@@ -95,7 +95,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await StoreAsync(new EarTag(NewTag(), cph, EarTagStatus.Cancelled));
 
         await using var db = postgres.CreateDbContext();
-        var result = await new EarTagService(db).GetForHoldingAsync(cph, "available", TestContext.Current.CancellationToken);
+        var result = await new EarTagService(db).GetForHoldingAsync(cph, "NEW", TestContext.Current.CancellationToken);
 
         Assert.Equal(available, Assert.Single(result).Tag);
     }

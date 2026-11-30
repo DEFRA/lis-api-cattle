@@ -11,18 +11,15 @@ using Defra.Lis.Api.Models.Responses;
 /// </summary>
 public interface IEarTagService
 {
-    /// <summary>The <c>status</c> filter value that selects every tag that can be allocated to an animal (NEW).</summary>
-    public const string AvailableFilter = "available";
-
-    /// <summary>Gets the ear tags issued to a holding, ordered by tag.</summary>
+    /// <summary>Gets the number and status of each ear tag issued to a holding, ordered by tag.</summary>
     /// <param name="cph">The CPH, for example <c>12/345/6789</c>.</param>
     /// <param name="status">
-    /// Optional filter: <c>available</c>, or a status code (NEW, USED, CANCELLED, DEAD). Case-insensitive.
+    /// Optional filter: a status code (NEW, CANCELLED, USED, DEAD). Case-insensitive.
     /// </param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>The matching tags; empty when the holding has none.</returns>
     /// <exception cref="ArgumentException">The status filter is not recognised.</exception>
-    Task<IReadOnlyList<EarTagResponse>> GetForHoldingAsync(string cph, string? status, CancellationToken cancellationToken);
+    Task<IReadOnlyList<EarTagSummaryResponse>> GetForHoldingAsync(string cph, string? status, CancellationToken cancellationToken);
 
     /// <summary>Gets one ear tag.</summary>
     /// <exception cref="Core.Exceptions.NotFoundException">The tag does not exist.</exception>

@@ -6,6 +6,7 @@ namespace Defra.Lis.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Asp.Versioning;
 using Defra.Lis.Api.Endpoints.EarTag;
 using Defra.Lis.Api.Exceptions;
@@ -14,7 +15,7 @@ using Defra.Lis.Api.Models.Requests;
 using Defra.Lis.Api.Models.Responses;
 using Defra.Lis.Api.Tests.Authentication;
 using Defra.Lis.Api.Validation;
-using Defra.Lis.Core.Exceptions;
+using Defra.Livestock.Sdk.Core.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -30,16 +31,19 @@ public class EarTagEndpointsTests
     [Fact]
     public async Task GetEarTagsForHolding_JoinsTheCphAndPassesTheStatusFilter()
     {
-        earTagService.Setup(s => s.GetForHoldingAsync("12/345/6789", "available", It.IsAny<CancellationToken>()))
-            .ReturnsAsync([Response("NEW")]);
+        earTagService.Setup(s => s.GetForHoldingAsync("12/345/6789", "NEW", It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new EarTagSummaryResponse { Tag = Tag, Status = "NEW" }]);
         await using var app = await StartAppAsync();
 
         var response = await app.GetAuthenticatedTestClient()
-            .GetAsync("/v1/holdings/12/345/6789/ear-tags?status=available", TestContext.Current.CancellationToken);
+            .GetAsync("/v1/holdings/12/345/6789/ear-tags?status=NEW", TestContext.Current.CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<List<EarTagResponse>>(TestContext.Current.CancellationToken);
-        Assert.Equal(Tag, Assert.Single(result!).Tag);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        var item = Assert.Single(json.RootElement.EnumerateArray());
+        Assert.Equal(["status", "tag"], item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(Tag, item.GetProperty("tag").GetString());
+        Assert.Equal("NEW", item.GetProperty("status").GetString());
     }
 
     [Fact]

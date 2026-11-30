@@ -7,8 +7,8 @@ namespace Defra.Lis.Api.Services;
 using Defra.Database.Postgres;
 using Defra.Lis.Api.Interfaces;
 using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Core.Exceptions;
 using Defra.Lis.Entities;
+using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public class EarTagService : IEarTagService
@@ -25,7 +25,7 @@ public class EarTagService : IEarTagService
         this.dbContext = dbContext;
     }
 
-    public async Task<IReadOnlyList<EarTagResponse>> GetForHoldingAsync(
+    public async Task<IReadOnlyList<EarTagSummaryResponse>> GetForHoldingAsync(
         string cph,
         string? status,
         CancellationToken cancellationToken)
@@ -34,25 +34,23 @@ public class EarTagService : IEarTagService
 
         var query = dbContext.Set<EarTag>().AsNoTracking().Where(t => t.Cph == cph);
 
-        if (string.Equals(status?.Trim(), IEarTagService.AvailableFilter, StringComparison.OrdinalIgnoreCase))
-        {
-            query = query.Where(t => t.Status == EarTagStatus.New);
-        }
-        else if (!string.IsNullOrWhiteSpace(status))
+        if (!string.IsNullOrWhiteSpace(status))
         {
             if (!EarTagStatusCodes.TryParse(status, out var parsed))
             {
                 throw new ArgumentException(
-                    $"Unknown ear tag status '{status}'. Use '{IEarTagService.AvailableFilter}' or one of: " +
-                    string.Join(", ", Enum.GetValues<EarTagStatus>().Select(s => s.ToCode())) + ".",
+                    $"Unknown ear tag status '{status}'. Use one of: {string.Join(", ", EarTagStatusCodes.All)}.",
                     nameof(status));
             }
 
             query = query.Where(t => t.Status == parsed);
         }
 
-        var tags = await query.OrderBy(t => t.Tag).ToListAsync(cancellationToken);
-        return tags.Select(EarTagResponse.From).ToList();
+        var tags = await query
+            .OrderBy(t => t.Tag)
+            .Select(t => new { t.Tag, t.Status })
+            .ToListAsync(cancellationToken);
+        return tags.Select(t => new EarTagSummaryResponse { Tag = t.Tag, Status = t.Status.ToCode() }).ToList();
     }
 
     public async Task<EarTagResponse> GetAsync(string tag, CancellationToken cancellationToken) =>

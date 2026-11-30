@@ -21,9 +21,10 @@ public static class OpenApiMetadata
 
         /// <summary>Gets the endpoint description.</summary>
         public const string Description =
-            "Lists the ear tags issued to the given county, parish and holding, ordered by tag. Pass status=available " +
-            "for the tags that can be allocated to an animal (NEW), or a status code (NEW, USED, CANCELLED, DEAD) for " +
-            "the tags in that status. Without a status every tag is returned.";
+            "Lists the number and status of each ear tag issued to the given county, parish and holding, ordered by " +
+            "tag. Pass a status (NEW, CANCELLED, USED or DEAD) for the tags in that status; NEW tags are the ones " +
+            "that can be allocated to an animal. Without a status every tag is returned. Any other status is " +
+            "rejected with 400.";
     }
 
     /// <summary>Contains metadata for the get-ear-tag endpoint.</summary>

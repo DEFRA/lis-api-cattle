@@ -2,7 +2,7 @@
 --
 -- Safe to re-run: it resets every tag below to its starting status and reprint count, so the requests in
 -- EarTags.http can be run again from the top. Each reset of a status is recorded in eartag.eartag_history
--- (changed_by 'seed') like any other transition. Needs changelog schema/06 to have been applied.
+-- (changed_by 'seed') like any other transition. Needs changelog schema/05 and schema/07 to have been applied.
 --
 -- Status ids: 1 NEW, 2 CANCELLED, 3 USED, 4 DEAD.
 --
