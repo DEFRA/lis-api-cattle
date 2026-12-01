@@ -45,9 +45,13 @@ public static class StrategyConfiguration
                 factory
                     .WithDefaultLogger(context.Logger)
                     .WithDefaultPolicy(policyFactory.CreateHttpPolicy())
-                    .WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration)
                     .WithDefaultDurationOfBreak(options.Value.CircuitBreakerDurationOfBreak)
-                    .WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput)
+                    .When(
+                        options.Value.CircuitBreakerSamplingDuration is > 0,
+                        f => f.WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration!.Value))
+                    .When(
+                        options.Value.CircuitBreakerMinimumThroughput is > 0,
+                        f => f.WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput!.Value))
                     .When(
                         options.Value.CircuitBreakerConsecutiveFailureThreshold is > 0,
                         sf => sf.WithDefaultConsecutiveFailureThreshold(
@@ -62,9 +66,13 @@ public static class StrategyConfiguration
                 factory
                     .WithDefaultLogger(context.Logger)
                     .WithDefaultPolicy(policyFactory.CreateHttpPolicy())
-                    .WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration)
                     .WithDefaultDurationOfBreak(options.Value.CircuitBreakerDurationOfBreak)
-                    .WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput)
+                    .When(
+                        options.Value.CircuitBreakerSamplingDuration is > 0,
+                        f => f.WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration!.Value))
+                    .When(
+                        options.Value.CircuitBreakerMinimumThroughput is > 0,
+                        f => f.WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput!.Value))
                     .When(
                         options.Value.CircuitBreakerConsecutiveFailureThreshold is > 0,
                         sf => sf.WithDefaultConsecutiveFailureThreshold(

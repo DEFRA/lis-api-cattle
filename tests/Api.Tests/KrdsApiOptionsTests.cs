@@ -29,9 +29,9 @@ public class KrdsApiOptionsTests
         Assert.Equal(60_000, options.EnsureUserAccountTimeout);
         Assert.Null(options.CircuitBreakerConsecutiveFailureThreshold);
         Assert.Null(options.CircuitBreakerFailureRatio);
-        Assert.Equal(30_000, options.CircuitBreakerSamplingDuration);
+        Assert.Null(options.CircuitBreakerSamplingDuration);
         Assert.Equal(30_000, options.CircuitBreakerDurationOfBreak);
-        Assert.Equal(10, options.CircuitBreakerMinimumThroughput);
+        Assert.Null(options.CircuitBreakerMinimumThroughput);
     }
 
     [Fact]
