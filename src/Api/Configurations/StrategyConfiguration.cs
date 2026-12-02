@@ -39,6 +39,8 @@ public static class StrategyConfiguration
                     .WithDefaultJsonSerializerOptions(UpstreamJson.Options);
             });
 
+        // The CADS and KRDS circuit-breaker configurations intentionally mirror one another because each binds its own options type.
+        // This file is excluded from Sonar duplication checks in src/Api/Directory.Build.props.
         services
             .AddCircuitBreakerStrategyFactory<CadsService, CadsApiOptions>((factory, context, policyFactory, options) =>
             {
