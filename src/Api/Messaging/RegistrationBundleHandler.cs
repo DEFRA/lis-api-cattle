@@ -82,7 +82,7 @@ public partial class RegistrationBundleHandler(
             CtsBirthRequestBuilder.Build(submission, timeProvider.GetUtcNow()));
 
         var animals = await CreateAnimalRecordsAsync(submission, cancellationToken);
-
+        await MarkEarTagsUsedAsync(animals, submission.SubmittedBy, cancellationToken);
         await dbContext.Set<Submission>().AddAsync(submission, cancellationToken);
         await dbContext.Set<Animal>().AddRangeAsync(animals, cancellationToken);
 
@@ -101,6 +101,24 @@ public partial class RegistrationBundleHandler(
 
             // Another instance stored the same message first (a redelivery racing this one).
             LogBundleAlreadyStored(message.SubmissionId);
+        }
+    }
+
+    private async Task MarkEarTagsUsedAsync(
+        List<Animal> animals,
+        string changedBy,
+        CancellationToken cancellationToken)
+    {
+        var tags = animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
+
+        // Tracked, so the caller's SaveChangesAsync writes the change.
+        var earTags = await dbContext.Set<EarTag>()
+            .Where(t => tags.Contains(t.Tag) && t.Status == EarTagStatus.New)
+            .ToListAsync(cancellationToken);
+
+        foreach (var earTag in earTags)
+        {
+            earTag.MarkUsed(changedBy);
         }
     }
 

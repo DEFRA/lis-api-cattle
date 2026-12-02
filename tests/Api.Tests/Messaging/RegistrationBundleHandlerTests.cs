@@ -9,6 +9,7 @@ using Defra.Lis.Api.Cts;
 using Defra.Lis.Api.Messaging;
 using Defra.Lis.Api.Models.Requests;
 using Defra.Lis.Database.Claims;
+using Defra.Lis.Database.Configurations;
 using Defra.Lis.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -303,6 +304,73 @@ public class RegistrationBundleHandlerTests
         ctsClient.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task HandleAsync_MarksTheNewEarTagOfEachAnimalAsUsedByTheSubmitter()
+    {
+        AcceptEveryRequest();
+        var message = Message(animals: 2);
+        var tags = message.Bundle.Animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
+        const string unrelated = "UK999999999999";
+        await SeedEarTagsAsync([.. tags.Append(unrelated).Select(t => new EarTag(t, "10/081/1234"))]);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        foreach (var tag in tags)
+        {
+            var stored = await LoadEarTagAsync(tag);
+            Assert.Equal(EarTagStatus.Used, stored.Status);
+            Assert.Equal("test user", stored.StatusChangedBy);
+        }
+
+        Assert.Equal(EarTagStatus.New, (await LoadEarTagAsync(unrelated)).Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_MarksAnOlderFormatEarTagAsUsed_AlthoughTheAnimalRecordKeepsItsSpaces()
+    {
+        AcceptEveryRequest();
+        var message = Message();
+        message.Bundle.Animals[0].EarTag = "UK A1213 00003";
+        await SeedEarTagsAsync(new EarTag("UKA121300003", "10/081/1234"));
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(EarTagStatus.Used, (await LoadEarTagAsync("UKA121300003")).Status);
+        Assert.Equal("UK A1213 00003", (await context.Set<Animal>().SingleAsync(TestContext.Current.CancellationToken)).EarTag);
+    }
+
+    [Theory]
+    [InlineData(EarTagStatus.Cancelled)]
+    [InlineData(EarTagStatus.Used)]
+    [InlineData(EarTagStatus.Dead)]
+    public async Task HandleAsync_WhenTheEarTagIsNotNew_LeavesItUnchangedAndStillSendsTheBundle(EarTagStatus status)
+    {
+        AcceptEveryRequest();
+        var message = Message();
+        var tag = EarTag.Normalise(message.Bundle.Animals[0].EarTag);
+        await SeedEarTagsAsync(new EarTag(tag, "10/081/1234", status));
+
+        var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
+        var stored = await LoadEarTagAsync(tag);
+        Assert.Equal(status, stored.Status);
+        Assert.Null(stored.StatusChangedBy);
+        Assert.Equal(1, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenTheEarTagIsNotInTheEarTagTable_StillSendsTheBundleAndAddsNoEarTag()
+    {
+        AcceptEveryRequest();
+
+        var outcome = await CreateHandler().HandleAsync(Message(), TestContext.Current.CancellationToken);
+
+        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
+        Assert.Equal(0, await context.Set<EarTag>().CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
+    }
+
     /// <summary>
     /// A bundle message. Each call uses a new herd number in its ear tags, because an ear tag identifies one animal
     /// across every bundle stored in the same database.
@@ -340,6 +408,24 @@ public class RegistrationBundleHandlerTests
 
     private RegistrationBundleHandler CreateHandler() =>
         new(context, locker, ctsClient.Object, clock, NullLogger<RegistrationBundleHandler>.Instance);
+
+    private void AcceptEveryRequest() =>
+        ctsClient
+            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CtsSubmitResult.Accepted(1));
+
+    private async Task SeedEarTagsAsync(params EarTag[] earTags)
+    {
+        context.Set<EarTag>().AddRange(earTags);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        context.ChangeTracker.Clear();
+    }
+
+    private async Task<EarTag> LoadEarTagAsync(string tag)
+    {
+        context.ChangeTracker.Clear();
+        return await context.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+    }
 
     private async Task<Submission> LoadAsync(Guid id)
     {
@@ -388,6 +474,8 @@ public class RegistrationBundleHandlerTests
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.ApplyConfiguration(new EarTagConfiguration());
+
             modelBuilder.Entity<Submission>(builder =>
             {
                 builder.HasKey(e => e.Id);

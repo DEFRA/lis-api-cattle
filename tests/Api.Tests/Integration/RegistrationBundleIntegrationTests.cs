@@ -240,6 +240,31 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     }
 
     [Fact]
+    public async Task AReceivedBundleMarksItsNewEarTagAsUsed_AndTheTriggerRecordsTheChangeOnce()
+    {
+        var message = RegistrationBundleHandlerTests.Message();
+        var earTag = new EarTag(message.Bundle.Animals[0].EarTag, message.Bundle.Holding.Cph);
+        await using (var db = postgres.CreateDbContext())
+        {
+            db.Set<EarTag>().Add(earTag);
+            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var cts = new CtsWebFake();
+        await HandleAsync(message, cts);
+        await HandleAsync(message, cts);
+
+        await using var check = postgres.CreateDbContext();
+        var stored = await check.Set<EarTag>().SingleAsync(t => t.Id == earTag.Id, TestContext.Current.CancellationToken);
+        Assert.Equal(EarTagStatus.Used, stored.Status);
+
+        var changes = await check.Database
+            .SqlQuery<string>($"select changed_by as \"Value\" from eartag.eartag_history where eartag_id = {earTag.Id} and previous_status = 1 and status = 3")
+            .ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("test user", Assert.Single(changes));
+    }
+
+    [Fact]
     public async Task TwoBundlesRacingForOneEarTag_CreateOneRecordForIt()
     {
         var cts = new CtsWebFake { Delay = TimeSpan.FromMilliseconds(50) };
