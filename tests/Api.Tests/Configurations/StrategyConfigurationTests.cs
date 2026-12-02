@@ -10,6 +10,7 @@ using System.Text;
 using Defra.Lis.Api.Configurations;
 using Defra.Lis.Api.Services;
 using Defra.Lis.Api.Tests.Upstream;
+using Defra.Livestock.Sdk.Api.Strategies.Abstractions.Exceptions;
 using Defra.Livestock.Sdk.Api.Strategies.Abstractions.Operations;
 using Defra.Livestock.Sdk.Api.Strategies.Abstractions.Operations.Http.Rest.Client;
 using Defra.Livestock.Sdk.Api.Strategies.Operations.Http.Rest.Client;
@@ -289,6 +290,8 @@ public class StrategyConfigurationTests
             ClientSecret = CadsTestPassphrase,
             CircuitBreakerConsecutiveFailureThreshold = 0,
             CircuitBreakerFailureRatio = 0.0,
+            CircuitBreakerSamplingDuration = 0,
+            CircuitBreakerMinimumThroughput = 0,
         };
 
         var krdsOptions = new KrdsApiOptions
@@ -298,6 +301,8 @@ public class StrategyConfigurationTests
             ClientSecret = KrdsTestPassphrase,
             CircuitBreakerConsecutiveFailureThreshold = null,
             CircuitBreakerFailureRatio = null,
+            CircuitBreakerSamplingDuration = -1,
+            CircuitBreakerMinimumThroughput = -1,
         };
 
         var services = CreateServices(cadsOptions, krdsOptions, new StubHttpMessageHandler());
@@ -316,6 +321,134 @@ public class StrategyConfigurationTests
         // Assert
         Assert.NotNull(cadsCbStrategy);
         Assert.NotNull(krdsCbStrategy);
+    }
+
+    [Fact]
+    public async Task AddStrategies_OpensCircuitAfterConsecutiveFailure_WithoutRatioSettings()
+    {
+        // Arrange
+        var cadsOptions = new CadsApiOptions
+        {
+            BaseUrl = "http://cads.test/",
+            ClientId = CadsTestClient,
+            ClientSecret = CadsTestPassphrase,
+            CircuitBreakerConsecutiveFailureThreshold = 1,
+        };
+
+        var krdsOptions = new KrdsApiOptions
+        {
+            BaseUrl = "http://krds.test/",
+            ClientId = KrdsTestClient,
+            ClientSecret = KrdsTestPassphrase,
+            CircuitBreakerConsecutiveFailureThreshold = 1,
+        };
+
+        var handler = new StubHttpMessageHandler()
+            .RespondWith(HttpStatusCode.InternalServerError, "CADS error")
+            .RespondWith(HttpStatusCode.InternalServerError, "KRDS error");
+
+        var services = CreateServices(cadsOptions, krdsOptions, handler);
+
+        services.AddStrategies();
+
+        await using var provider = services.BuildServiceProvider();
+
+        // Act & Assert
+        await AssertCircuitOpensAfterFailures(
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<CadsService>>(),
+            provider.GetRequiredService<IRestStrategyFactory<CadsService>>(),
+            "cads-consecutive-failure",
+            1);
+
+        await AssertCircuitOpensAfterFailures(
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>(),
+            provider.GetRequiredService<IRestStrategyFactory<KrdsService>>(),
+            "krds-consecutive-failure",
+            1);
+    }
+
+    [Fact]
+    public async Task AddStrategies_OpensCircuitAfterRatioFailures_WhenSamplingSettingsAreConfigured()
+    {
+        // Arrange
+        var cadsOptions = new CadsApiOptions
+        {
+            BaseUrl = "http://cads.test/",
+            ClientId = CadsTestClient,
+            ClientSecret = CadsTestPassphrase,
+            CircuitBreakerFailureRatio = 0.5,
+            CircuitBreakerSamplingDuration = 30_000,
+            CircuitBreakerMinimumThroughput = 2,
+        };
+
+        var krdsOptions = new KrdsApiOptions
+        {
+            BaseUrl = "http://krds.test/",
+            ClientId = KrdsTestClient,
+            ClientSecret = KrdsTestPassphrase,
+            CircuitBreakerFailureRatio = 0.5,
+            CircuitBreakerSamplingDuration = 30_000,
+            CircuitBreakerMinimumThroughput = 2,
+        };
+
+        var handler = new StubHttpMessageHandler()
+            .RespondWith(HttpStatusCode.InternalServerError, "CADS error")
+            .RespondWith(HttpStatusCode.InternalServerError, "CADS error")
+            .RespondWith(HttpStatusCode.InternalServerError, "KRDS error")
+            .RespondWith(HttpStatusCode.InternalServerError, "KRDS error");
+
+        var services = CreateServices(cadsOptions, krdsOptions, handler);
+
+        services.AddStrategies();
+
+        await using var provider = services.BuildServiceProvider();
+
+        // Act & Assert
+        await AssertCircuitOpensAfterFailures(
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<CadsService>>(),
+            provider.GetRequiredService<IRestStrategyFactory<CadsService>>(),
+            "cads-ratio-failure",
+            2);
+
+        await AssertCircuitOpensAfterFailures(
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>(),
+            provider.GetRequiredService<IRestStrategyFactory<KrdsService>>(),
+            "krds-ratio-failure",
+            2);
+    }
+
+    private static async Task AssertCircuitOpensAfterFailures<TService>(
+        ICircuitBreakerStrategyFactory<TService> circuitBreakerFactory,
+        IRestStrategyFactory<TService> restStrategyFactory,
+        string circuitKey,
+        int failuresBeforeOpen)
+        where TService : class
+    {
+        var strategy = circuitBreakerFactory.BuildCircuitBreakerStrategy();
+
+        // ReSharper disable once MoveLocalFunctionAfterJumpStatement
+        async Task<object> Fail(CancellationToken cancellationToken) => await restStrategyFactory
+            .BuildRestStrategy()
+            .WithCancellationToken(cancellationToken)
+            .WithActionDescription("Test circuit breaker")
+            .WithResourceUrl("failure")
+            .WithGet()
+            .Execute<object>();
+
+        for (var i = 0; i < failuresBeforeOpen; i++)
+        {
+            await Assert.ThrowsAsync<RestResponseException>(() => strategy
+                .WithCircuitKey(circuitKey)
+                .WithCancellationToken(CancellationToken.None)
+                .WithAction(Fail)
+                .Execute<object>());
+        }
+
+        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() => strategy
+            .WithCircuitKey(circuitKey)
+            .WithCancellationToken(CancellationToken.None)
+            .WithAction(Fail)
+            .Execute<object>());
     }
 
     private static ServiceCollection CreateServices(

@@ -39,15 +39,21 @@ public static class StrategyConfiguration
                     .WithDefaultJsonSerializerOptions(UpstreamJson.Options);
             });
 
+        // The CADS and KRDS circuit-breaker configurations intentionally mirror one another because each binds its own options type.
+        // This file is excluded from Sonar duplication checks in src/Api/Directory.Build.props.
         services
             .AddCircuitBreakerStrategyFactory<CadsService, CadsApiOptions>((factory, context, policyFactory, options) =>
             {
                 factory
                     .WithDefaultLogger(context.Logger)
                     .WithDefaultPolicy(policyFactory.CreateHttpPolicy())
-                    .WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration)
                     .WithDefaultDurationOfBreak(options.Value.CircuitBreakerDurationOfBreak)
-                    .WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput)
+                    .When(
+                        options.Value.CircuitBreakerSamplingDuration is > 0,
+                        f => f.WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration!.Value))
+                    .When(
+                        options.Value.CircuitBreakerMinimumThroughput is > 0,
+                        f => f.WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput!.Value))
                     .When(
                         options.Value.CircuitBreakerConsecutiveFailureThreshold is > 0,
                         sf => sf.WithDefaultConsecutiveFailureThreshold(
@@ -62,9 +68,13 @@ public static class StrategyConfiguration
                 factory
                     .WithDefaultLogger(context.Logger)
                     .WithDefaultPolicy(policyFactory.CreateHttpPolicy())
-                    .WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration)
                     .WithDefaultDurationOfBreak(options.Value.CircuitBreakerDurationOfBreak)
-                    .WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput)
+                    .When(
+                        options.Value.CircuitBreakerSamplingDuration is > 0,
+                        f => f.WithDefaultSamplingDuration(options.Value.CircuitBreakerSamplingDuration!.Value))
+                    .When(
+                        options.Value.CircuitBreakerMinimumThroughput is > 0,
+                        f => f.WithDefaultMinimumThroughput(options.Value.CircuitBreakerMinimumThroughput!.Value))
                     .When(
                         options.Value.CircuitBreakerConsecutiveFailureThreshold is > 0,
                         sf => sf.WithDefaultConsecutiveFailureThreshold(

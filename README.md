@@ -120,10 +120,12 @@ Configurable circuit breaker settings and their defaults:
 | Setting | Description | Default |
 |---|---|---|
 | `CircuitBreakerConsecutiveFailureThreshold` | Number of consecutive captured failures before the circuit opens | `5` (`appsettings.json`) |
-| `CircuitBreakerFailureRatio` | Failure ratio (0.0 – 1.0) threshold during the sampling window | `0.5` (50%) |
-| `CircuitBreakerSamplingDuration` | Time window in milliseconds over which failure metrics are evaluated | `30000` (30s) |
-| `CircuitBreakerDurationOfBreak` | Duration in milliseconds that the circuit stays open before transitioning to half-open | `30000` (30s) |
-| `CircuitBreakerMinimumThroughput` | Minimum number of calls within the sampling window required before ratio thresholds apply | `10` |
+| `CircuitBreakerFailureRatio` | Failure ratio (0.0 – 1.0) threshold during the sampling window | `0.5` (`appsettings.json`) |
+| `CircuitBreakerSamplingDuration` | Time window in milliseconds over which failure metrics are evaluated | Unset on options; `30000` in `appsettings.json` |
+| `CircuitBreakerDurationOfBreak` | Duration in milliseconds that the circuit stays open before transitioning to half-open | `30000` (options and `appsettings.json`) |
+| `CircuitBreakerMinimumThroughput` | Minimum number of calls within the sampling window required before ratio thresholds apply | Unset on options; `10` in `appsettings.json` |
+
+The options object has no defaults for sampling duration or minimum throughput; positive values are applied only when configured. When using `CircuitBreakerFailureRatio`, configure both of these settings as well. They can remain unset when only the consecutive-failure threshold is used.
 
 When a circuit breaker is open, calls fail fast by throwing a `CircuitBreakerOpenException` (matching `exception.IsCircuitBreakerOpen()`), which `ApiExceptionHandler` catches and converts into a `503 Service Unavailable` response.
 
