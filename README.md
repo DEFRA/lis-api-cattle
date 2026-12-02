@@ -175,7 +175,10 @@ Registration bundles are submitted asynchronously (LREG-925).
 - `RegistrationBundleBackgroundService` reads the queue. For each message `RegistrationBundleHandler`:
   1. stores the bundle and its animals (status `submitted`) and the CTSWeb `Register_Births_Asynchronous` request,
      keyed by the submission ID, so a redelivered message is not stored twice. The request is stored without its
-     `Authentication` element, so the CTS Online password never reaches the database;
+     `Authentication` element, so the CTS Online password never reaches the database.
+     The same transaction marks the ear tag of each new animal record `USED`, if the tag is in the `eartag` table
+     and `NEW`. Any other tag is left unchanged and does not stop the registration. The tags stay `USED` if CTS
+     rejects the bundle;
   2. locks the submission row and, if the bundle has no CTS outcome yet, sends the stored request through
      `CtsWebClient` (one `Birth` row per animal, `TxnId` = the submission ID);
   3. stores the CTS receipt number and sent time, or marks the bundle `error` with the CTS error code and text when
