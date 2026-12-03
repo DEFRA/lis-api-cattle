@@ -5,8 +5,7 @@
 namespace Defra.Lis.Api.Tests.Upstream;
 
 using Defra.Lis.Api.Configurations;
-using Defra.Livestock.Sdk.Api.Strategies.Abstractions.Operations.Http.Rest.Client;
-using Defra.Livestock.Sdk.Api.Strategies.Operations.Http.Rest.Client;
+using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 

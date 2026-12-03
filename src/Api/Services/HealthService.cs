@@ -184,12 +184,14 @@ public partial class HealthService : IHealthService
 
             stopwatch.Stop();
 
-            var messageCount = attributesResponse.Attributes != null &&
-                               attributesResponse.Attributes.TryGetValue(
-                                   QueueAttributeName.ApproximateNumberOfMessages,
-                                   out var countStr) && int.TryParse(countStr, out var count)
-                ? count
-                : 0;
+            var messageCount =
+                attributesResponse.Attributes != null &&
+                attributesResponse.Attributes.TryGetValue(
+                    QueueAttributeName.ApproximateNumberOfMessages,
+                    out var countStr) &&
+                int.TryParse(countStr, out var count)
+                    ? count
+                    : 0;
 
             return new ComponentHealthResult(
                 nameof(HealthStatus.Healthy),
