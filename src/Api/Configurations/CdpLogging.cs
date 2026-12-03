@@ -5,8 +5,8 @@
 namespace Defra.Lis.Api.Configurations;
 
 using Defra.Lis.Api.Logging;
-using Defra.Livestock.Sdk.Api.Strategies.Operations.Http.Rest.Client;
-using Defra.Livestock.Sdk.Api.Strategies.Operations.Http.Soap.Client;
+using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
+using Defra.Livestock.Sdk.Strategies.Operations.Http.Soap.Client;
 using Serilog;
 using Serilog.Events;
 

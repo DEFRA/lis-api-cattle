@@ -6,10 +6,12 @@
     <NoWarn>$(NoWarn);AV0029</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Strategies" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Remove="Defra.Livestock.Sdk.Api.Strategies" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Database\Database.csproj" />

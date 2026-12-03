@@ -6,7 +6,7 @@ namespace Defra.Lis.Api.Configurations;
 
 using Defra.Lis.Api.Services;
 using Defra.Lis.Api.Services.Upstream;
-using Defra.Livestock.Sdk.Api.Strategies;
+using Defra.Livestock.Sdk.Strategies;
 
 public static class StrategyConfiguration
 {
