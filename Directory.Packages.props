@@ -12,9 +12,9 @@
     <PackageVersion Include="AWSSDK.SecretsManager" Version="4.0.1.9" />
     <PackageVersion Include="AWSSDK.SimpleNotificationService" Version="4.1.0.3" />
     <PackageVersion Include="Asp.Versioning.OpenApi" Version="10.2.3" />
-    <PackageVersion Include="Defra.Lis.Database" Version="0.0.3" />
+    <PackageVersion Include="Defra.Lis.Database" Version="0.1.0" />
     <PackageVersion Include="Defra.Lis.Entities" Version="0.0.3" />
-    <PackageVersion Include="Defra.Lis.Postgres" Version="0.0.3" />
+    <PackageVersion Include="Defra.Lis.Postgres" Version="0.1.0" />
     <PackageVersion Include="Defra.Livestock.Sdk.Core" Version="0.7.0" />
     <PackageVersion Include="Defra.Livestock.Sdk.Strategies" Version="0.3.0" />
     <PackageVersion Include="Elastic.CommonSchema.Serilog" Version="9.0.0" />
