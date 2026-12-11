@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 /// <summary>
-/// Sends accepted registration bundles to the SQS queue in <c>AWS:RegistrationBundleQueueUrl</c>.
+/// Sends accepted registration bundles to the SQS queue in <c>AWS:Queues:Registration:QueueUrl</c>.
 /// </summary>
 public partial class RegistrationBundlePublisher(
     IAmazonSQS sqsClient,
@@ -26,24 +26,24 @@ public partial class RegistrationBundlePublisher(
     public static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
 
     private readonly IAmazonSQS sqsClient = sqsClient.ThrowIfNull();
-    private readonly AwsMessagingOptions options = options.Value;
+    private readonly AwsSqsOptions queue = options.Value.GetQueue(SqsQueueNames.Registration);
 
     /// <inheritdoc />
     public async Task PublishAsync(RegistrationBundleMessage message, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        if (string.IsNullOrWhiteSpace(options.RegistrationBundleQueueUrl))
+        if (string.IsNullOrWhiteSpace(queue.QueueUrl))
         {
             LogRegistrationBundleQueueIsNotConfigured(message.SubmissionId);
             throw new ServiceUnavailableException(
                 "The registration bundle queue is not configured.",
-                new InvalidOperationException("AWS:RegistrationBundleQueueUrl is not set."));
+                new InvalidOperationException("AWS:Queues:Registration:QueueUrl is not set."));
         }
 
         var request = new SendMessageRequest
         {
-            QueueUrl = options.RegistrationBundleQueueUrl,
+            QueueUrl = queue.QueueUrl,
             MessageBody = JsonSerializer.Serialize(message, SerializerOptions),
         };
 

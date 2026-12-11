@@ -373,7 +373,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     }
 
     private RegistrationBundlePublisher CreatePublisher(string queueUrl) =>
-        new(localStack.CreateClient(), Options.Create(new AwsMessagingOptions { RegistrationBundleQueueUrl = queueUrl }), NullLogger<RegistrationBundlePublisher>.Instance);
+        new(localStack.CreateClient(), Options.Create(new AwsMessagingOptions { Queues = { [SqsQueueNames.Registration] = new() { QueueUrl = queueUrl } } }), NullLogger<RegistrationBundlePublisher>.Instance);
 
     private RegistrationBundleQueueProcessor CreateProcessor(string queueUrl, CtsWebFake cts, int visibilityTimeoutSeconds = 30, int maxReceiveCount = 5)
     {
@@ -387,9 +387,15 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
             provider.GetRequiredService<IServiceScopeFactory>(),
             Options.Create(new AwsMessagingOptions
             {
-                RegistrationBundleQueueUrl = queueUrl,
-                RegistrationBundleVisibilityTimeoutSeconds = visibilityTimeoutSeconds,
-                RegistrationBundleMaxReceiveCount = maxReceiveCount,
+                Queues =
+                {
+                    [SqsQueueNames.Registration] = new()
+                    {
+                        QueueUrl = queueUrl,
+                        VisibilityTimeoutSeconds = visibilityTimeoutSeconds,
+                        MaxReceiveCount = maxReceiveCount,
+                    },
+                },
                 WaitTimeSeconds = 1,
             }),
             NullLogger<RegistrationBundleQueueProcessor>.Instance);

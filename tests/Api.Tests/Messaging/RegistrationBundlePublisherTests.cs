@@ -92,6 +92,6 @@ public class RegistrationBundlePublisherTests
     private RegistrationBundlePublisher CreatePublisher(string queueUrl) =>
         new(
             sqs.Object,
-            Options.Create(new AwsMessagingOptions { RegistrationBundleQueueUrl = queueUrl }),
+            Options.Create(new AwsMessagingOptions { Queues = { [SqsQueueNames.Registration] = new() { QueueUrl = queueUrl } } }),
             NullLogger<RegistrationBundlePublisher>.Instance);
 }

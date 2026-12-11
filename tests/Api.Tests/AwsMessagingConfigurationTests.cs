@@ -120,4 +120,54 @@ public class AwsMessagingConfigurationTests
         Assert.Equal("http://localhost:4566/000000000000/submission_validation_queue", awsOptions.SubmissionValidationQueueUrl);
         Assert.Equal("arn:aws:sns:eu-west-2:000000000000:submission_validation_topic", awsOptions.SubmissionValidationTopicArn);
     }
+
+    [Fact]
+    public void AppSettingsDevelopment_Queues_BindByName_WithDefaultsFromAppSettings()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile("appsettings.json")
+            .AddJsonFile("appsettings.Development.json")
+            .Build();
+
+        var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>()!;
+
+        var registration = awsOptions.GetQueue(SqsQueueNames.Registration);
+        var move = awsOptions.GetQueue(SqsQueueNames.Move);
+        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle", registration.QueueUrl);
+        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_move_bundle", move.QueueUrl);
+        Assert.True(move.EnableConsumer);
+        Assert.Equal(300, move.VisibilityTimeoutSeconds);
+        Assert.Equal(5, move.MaxReceiveCount);
+    }
+
+    [Fact]
+    public void Queues_SetFromEnvironmentStyleKeys_MergeWithAppSettingsByName()
+    {
+        // CDP sets AWS__Queues__Move__QueueUrl, which reaches configuration as AWS:Queues:Move:QueueUrl. The key's
+        // case need not match appsettings.json.
+        var configuration = new ConfigurationBuilder()
+            .AddJsonFile("appsettings.json")
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["AWS:Queues:move:QueueUrl"] = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle",
+                ["AWS:Queues:Registration:EnableConsumer"] = "false",
+            })
+            .Build();
+
+        var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>()!;
+
+        var move = awsOptions.GetQueue(SqsQueueNames.Move);
+        Assert.Equal("https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle", move.QueueUrl);
+        Assert.Equal(300, move.VisibilityTimeoutSeconds);
+        Assert.False(awsOptions.GetQueue(SqsQueueNames.Registration).EnableConsumer);
+    }
+
+    [Fact]
+    public void GetQueue_WhenTheQueueIsNotConfigured_ReturnsDefaultsWithNoUrl()
+    {
+        var queue = new AwsMessagingOptions().GetQueue(SqsQueueNames.Move);
+
+        Assert.Equal(string.Empty, queue.QueueUrl);
+        Assert.True(queue.EnableConsumer);
+    }
 }

@@ -428,9 +428,11 @@ public sealed class HealthServiceTests : IDisposable
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Status);
-        Assert.Equal(3, healthCheckResponse.Entries.Count);
+        Assert.Equal(5, healthCheckResponse.Entries.Count);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue"].Status);
+        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:registration"].Status);
+        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:move"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["quartz"].Status);
     }
 
@@ -766,6 +768,87 @@ public sealed class HealthServiceTests : IDisposable
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
         Assert.NotNull(result.Data);
         Assert.Equal(0, result.Data["approximateNumberOfMessages"]);
+    }
+
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_ChecksEachConfiguredQueue_AndSkipsOnesWithNoUrl()
+    {
+        const string moveQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues = { [SqsQueueNames.Move] = new() { QueueUrl = moveQueueUrl } },
+        });
+
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == moveQueueUrl),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetQueueAttributesResponse
+            {
+                Attributes = new Dictionary<string, string> { [QueueAttributeName.ApproximateNumberOfMessages] = "3" },
+            });
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["queue:move", "queue:registration"], results.Keys.Order());
+        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:move"].Status);
+        Assert.Equal(moveQueueUrl, results["queue:move"].Data!["queueUrl"]);
+        Assert.Equal(3, results["queue:move"].Data!["approximateNumberOfMessages"]);
+        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:registration"].Status);
+        Assert.Contains("skipped", results["queue:registration"].Description, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_WhenAQueueIsUnreachable_ReportsOnlyThatQueueUnhealthy()
+    {
+        const string registrationQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        const string moveQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues =
+            {
+                [SqsQueueNames.Registration] = new() { QueueUrl = registrationQueueUrl },
+                [SqsQueueNames.Move] = new() { QueueUrl = moveQueueUrl },
+            },
+        });
+
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == registrationQueueUrl),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetQueueAttributesResponse());
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == moveQueueUrl),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AmazonSQSException("Access denied"));
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:registration"].Status);
+        Assert.Equal(nameof(HealthStatus.Unhealthy), results["queue:move"].Status);
+        Assert.Equal(moveQueueUrl, results["queue:move"].Data!["queueUrl"]);
+    }
+
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_ReportsQueuesConfiguredUnderOtherNames()
+    {
+        const string deathQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_death_bundle";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues = { ["Death"] = new() { QueueUrl = deathQueueUrl } },
+        });
+
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetQueueAttributesResponse());
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["queue:death", "queue:move", "queue:registration"], results.Keys.Order());
+        Assert.Equal(deathQueueUrl, results["queue:death"].Data!["queueUrl"]);
     }
 
     public void Dispose()

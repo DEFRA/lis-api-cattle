@@ -14,11 +14,11 @@ public partial class HealthService
     [LoggerMessage(LogLevel.Error, "Database health check failed")]
     partial void LogDatabaseHealthCheckFailed(Exception exception);
 
-    [LoggerMessage(LogLevel.Warning, "Queue health check timed out after {Timeout}")]
-    partial void LogQueueHealthCheckTimedOut(TimeSpan timeout, Exception exception);
+    [LoggerMessage(LogLevel.Warning, "Queue health check for {QueueUrl} timed out after {Timeout}")]
+    partial void LogQueueHealthCheckTimedOut(string queueUrl, TimeSpan timeout, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "Queue health check failed for SQS")]
-    partial void LogQueueHealthCheckFailed(Exception exception);
+    [LoggerMessage(LogLevel.Error, "Queue health check failed for SQS queue {QueueUrl}")]
+    partial void LogQueueHealthCheckFailed(string queueUrl, Exception exception);
 
     [LoggerMessage(LogLevel.Warning, "Quartz health check timed out after {Timeout}")]
     partial void LogQuartzHealthCheckTimedOut(TimeSpan timeout, Exception exception);

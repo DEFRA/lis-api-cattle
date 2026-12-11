@@ -15,6 +15,7 @@ using Defra.Lis.Api.Endpoints.Cattle;
 using Defra.Lis.Api.Endpoints.EarTag;
 using Defra.Lis.Api.Endpoints.Health;
 using Defra.Lis.Api.Endpoints.Holding;
+using Defra.Lis.Api.Endpoints.Move;
 using Defra.Lis.Api.Endpoints.Registration;
 using Defra.Lis.Api.Endpoints.S3;
 using Defra.Lis.Api.Endpoints.Users;
@@ -158,6 +159,7 @@ public static class Program
         app.MapCattleEndpoints();
         app.MapHoldingEndpoints();
         app.MapRegistrationEndpoints();
+        app.MapMoveEndpoints();
         app.MapUserEndpoints();
         app.MapAnimalEnrichmentEndpoints();
         app.MapEarTagEndpoints();

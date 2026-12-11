@@ -17,35 +17,24 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Quartz;
 
-public partial class HealthService : IHealthService
+public partial class HealthService(
+    ILogger<HealthService> logger,
+    PostgresDbContext dbContext,
+    IAmazonSQS sqsClient,
+    ISchedulerFactory schedulerFactory,
+    IOptions<AwsMessagingOptions> awsOptions,
+    IOptions<CtsPollingJobOptions> ctsJobOptions,
+    TimeSpan? checkTimeout = null)
+    : IHealthService
 {
-    public static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
-
-    private readonly PostgresDbContext dbContext;
-    private readonly IAmazonSQS sqsClient;
-    private readonly ISchedulerFactory schedulerFactory;
-    private readonly AwsMessagingOptions awsOptions;
-    private readonly CtsPollingJobOptions ctsJobOptions;
-    private readonly ILogger<HealthService> logger;
-    private readonly TimeSpan checkTimeout;
-
-    public HealthService(
-        ILogger<HealthService> logger,
-        PostgresDbContext dbContext,
-        IAmazonSQS sqsClient,
-        ISchedulerFactory schedulerFactory,
-        IOptions<AwsMessagingOptions> awsOptions,
-        IOptions<CtsPollingJobOptions> ctsJobOptions,
-        TimeSpan? checkTimeout = null)
-    {
-        this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        this.dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
-        this.sqsClient = sqsClient ?? throw new ArgumentNullException(nameof(sqsClient));
-        this.schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
-        this.awsOptions = awsOptions?.Value ?? throw new ArgumentNullException(nameof(awsOptions));
-        this.ctsJobOptions = ctsJobOptions?.Value ?? throw new ArgumentNullException(nameof(ctsJobOptions));
-        this.checkTimeout = checkTimeout ?? DefaultCheckTimeout;
-    }
+    private static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
+    private readonly PostgresDbContext dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+    private readonly IAmazonSQS sqsClient = sqsClient ?? throw new ArgumentNullException(nameof(sqsClient));
+    private readonly ISchedulerFactory schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
+    private readonly AwsMessagingOptions awsOptions = awsOptions?.Value ?? throw new ArgumentNullException(nameof(awsOptions));
+    private readonly CtsPollingJobOptions ctsJobOptions = ctsJobOptions?.Value ?? throw new ArgumentNullException(nameof(ctsJobOptions));
+    private readonly ILogger<HealthService> logger = logger ?? throw new ArgumentNullException(nameof(logger));
+    private readonly TimeSpan checkTimeout = checkTimeout ?? DefaultCheckTimeout;
 
     public async Task<HealthCheckResponse> CheckHealthAsync(CancellationToken cancellationToken = default)
     {
@@ -54,12 +43,18 @@ public partial class HealthService : IHealthService
 
         var dbTask = CheckDatabaseHealthAsync(cancellationToken);
         var queueTask = CheckQueueHealthAsync(cancellationToken);
+        var bundleQueuesTask = CheckBundleQueuesHealthAsync(cancellationToken);
         var quartzTask = CheckQuartzHealthAsync(cancellationToken);
 
-        await Task.WhenAll(dbTask, queueTask, quartzTask);
+        await Task.WhenAll(dbTask, queueTask, bundleQueuesTask, quartzTask);
 
         entries["database"] = await dbTask;
         entries["queue"] = await queueTask;
+        foreach (var (key, result) in await bundleQueuesTask)
+        {
+            entries[key] = result;
+        }
+
         entries["quartz"] = await quartzTask;
 
         stopwatch.Stop();
@@ -136,98 +131,30 @@ public partial class HealthService : IHealthService
         }
     }
 
-    public async Task<ComponentHealthResult> CheckQueueHealthAsync(CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Checks the submission validation queue (<c>AWS:SubmissionValidationQueueUrl</c>).
+    /// </summary>
+    public Task<ComponentHealthResult> CheckQueueHealthAsync(CancellationToken cancellationToken = default) =>
+        CheckSqsQueueAsync(awsOptions.SubmissionValidationQueueUrl, cancellationToken);
+
+    /// <summary>
+    /// Checks every bundle queue: each name in <see cref="SqsQueueNames"/>, plus any other key under
+    /// <c>AWS:Queues</c>. Each result is keyed <c>queue:{name}</c>, in lower case.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, ComponentHealthResult>> CheckBundleQueuesHealthAsync(
+        CancellationToken cancellationToken = default)
     {
-        var stopwatch = Stopwatch.StartNew();
+        var names = new[] { SqsQueueNames.Registration, SqsQueueNames.Move }
+            .Concat(awsOptions.Queues.Keys)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
 
-        var queueUrl = awsOptions.SubmissionValidationQueueUrl;
+        var results = await Task.WhenAll(names.Select(name =>
+            CheckSqsQueueAsync(awsOptions.GetQueue(name).QueueUrl, cancellationToken)));
 
-        if (string.IsNullOrWhiteSpace(queueUrl))
-        {
-            stopwatch.Stop();
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Healthy),
-                "Queue health check skipped: No queue URL configured.",
-                stopwatch.Elapsed);
-        }
-
-        using var timeoutCts = new CancellationTokenSource(checkTimeout);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
-
-        try
-        {
-            var queueName = ExtractQueueName(queueUrl);
-            var effectiveQueueUrl = await ResolveQueueUrlAsync(queueUrl, queueName, linkedCts.Token);
-
-            GetQueueAttributesResponse attributesResponse;
-
-            try
-            {
-                var request = new GetQueueAttributesRequest { QueueUrl = effectiveQueueUrl, AttributeNames = ["All"], };
-
-                attributesResponse = await sqsClient.GetQueueAttributesAsync(request, linkedCts.Token);
-            }
-            catch (QueueDoesNotExistException) when (!string.IsNullOrWhiteSpace(queueName))
-            {
-                // Fall back: resolve URL via GetQueueUrlAsync in case configured URL host differed from client host
-                var urlResponse =
-                    await sqsClient.GetQueueUrlAsync(
-                        new GetQueueUrlRequest { QueueName = queueName },
-                        linkedCts.Token);
-                effectiveQueueUrl = urlResponse.QueueUrl;
-
-                attributesResponse = await sqsClient.GetQueueAttributesAsync(
-                    new GetQueueAttributesRequest { QueueUrl = effectiveQueueUrl, AttributeNames = ["All"], },
-                    linkedCts.Token);
-            }
-
-            stopwatch.Stop();
-
-            var messageCount =
-                attributesResponse.Attributes != null &&
-                attributesResponse.Attributes.TryGetValue(
-                    QueueAttributeName.ApproximateNumberOfMessages,
-                    out var countStr) &&
-                int.TryParse(countStr, out var count)
-                    ? count
-                    : 0;
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Healthy),
-                "SQS queue is healthy and accessible.",
-                stopwatch.Elapsed,
-                new Dictionary<string, object>
-                {
-                    ["queueUrl"] = effectiveQueueUrl,
-                    ["approximateNumberOfMessages"] = messageCount,
-                });
-        }
-        catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested &&
-                                                    !cancellationToken.IsCancellationRequested)
-        {
-            stopwatch.Stop();
-
-            LogQueueHealthCheckTimedOut(checkTimeout, ex);
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Unhealthy),
-                $"Queue health check timed out after {checkTimeout.TotalSeconds}s.",
-                stopwatch.Elapsed,
-                new Dictionary<string, object> { ["queueUrl"] = queueUrl });
-        }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-
-            LogQueueHealthCheckFailed(ex);
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Unhealthy),
-                $"Queue health check failed: {ex.Message}",
-                stopwatch.Elapsed,
-                new Dictionary<string, object> { ["queueUrl"] = queueUrl });
-        }
+        return names
+            .Select((name, index) => (Key: $"queue:{name.ToLowerInvariant()}", Result: results[index]))
+            .ToDictionary(entry => entry.Key, entry => entry.Result);
     }
 
     public async Task<ComponentHealthResult> CheckQuartzHealthAsync(CancellationToken cancellationToken = default)
@@ -398,6 +325,98 @@ public partial class HealthService : IHealthService
         var trimmed = queueUrl.TrimEnd('/');
         var lastSlashIndex = trimmed.LastIndexOf('/');
         return lastSlashIndex >= 0 ? trimmed[(lastSlashIndex + 1)..] : trimmed;
+    }
+
+    private async Task<ComponentHealthResult> CheckSqsQueueAsync(string queueUrl, CancellationToken cancellationToken)
+    {
+        var stopwatch = Stopwatch.StartNew();
+
+        if (string.IsNullOrWhiteSpace(queueUrl))
+        {
+            stopwatch.Stop();
+
+            return new ComponentHealthResult(
+                nameof(HealthStatus.Healthy),
+                "Queue health check skipped: No queue URL configured.",
+                stopwatch.Elapsed);
+        }
+
+        using var timeoutCts = new CancellationTokenSource(checkTimeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            var queueName = ExtractQueueName(queueUrl);
+            var effectiveQueueUrl = await ResolveQueueUrlAsync(queueUrl, queueName, linkedCts.Token);
+
+            GetQueueAttributesResponse attributesResponse;
+
+            try
+            {
+                var request = new GetQueueAttributesRequest { QueueUrl = effectiveQueueUrl, AttributeNames = ["All"], };
+
+                attributesResponse = await sqsClient.GetQueueAttributesAsync(request, linkedCts.Token);
+            }
+            catch (QueueDoesNotExistException) when (!string.IsNullOrWhiteSpace(queueName))
+            {
+                // Fall back: resolve URL via GetQueueUrlAsync in case configured URL host differed from client host
+                var urlResponse =
+                    await sqsClient.GetQueueUrlAsync(
+                        new GetQueueUrlRequest { QueueName = queueName },
+                        linkedCts.Token);
+                effectiveQueueUrl = urlResponse.QueueUrl;
+
+                attributesResponse = await sqsClient.GetQueueAttributesAsync(
+                    new GetQueueAttributesRequest { QueueUrl = effectiveQueueUrl, AttributeNames = ["All"], },
+                    linkedCts.Token);
+            }
+
+            stopwatch.Stop();
+
+            var messageCount =
+                attributesResponse.Attributes != null &&
+                attributesResponse.Attributes.TryGetValue(
+                    QueueAttributeName.ApproximateNumberOfMessages,
+                    out var countStr) &&
+                int.TryParse(countStr, out var count)
+                    ? count
+                    : 0;
+
+            return new ComponentHealthResult(
+                nameof(HealthStatus.Healthy),
+                "SQS queue is healthy and accessible.",
+                stopwatch.Elapsed,
+                new Dictionary<string, object>
+                {
+                    ["queueUrl"] = effectiveQueueUrl,
+                    ["approximateNumberOfMessages"] = messageCount,
+                });
+        }
+        catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested &&
+                                                    !cancellationToken.IsCancellationRequested)
+        {
+            stopwatch.Stop();
+
+            LogQueueHealthCheckTimedOut(queueUrl, checkTimeout, ex);
+
+            return new ComponentHealthResult(
+                nameof(HealthStatus.Unhealthy),
+                $"Queue health check timed out after {checkTimeout.TotalSeconds}s.",
+                stopwatch.Elapsed,
+                new Dictionary<string, object> { ["queueUrl"] = queueUrl });
+        }
+        catch (Exception ex)
+        {
+            stopwatch.Stop();
+
+            LogQueueHealthCheckFailed(queueUrl, ex);
+
+            return new ComponentHealthResult(
+                nameof(HealthStatus.Unhealthy),
+                $"Queue health check failed: {ex.Message}",
+                stopwatch.Elapsed,
+                new Dictionary<string, object> { ["queueUrl"] = queueUrl });
+        }
     }
 
     private async Task<string> ResolveQueueUrlAsync(

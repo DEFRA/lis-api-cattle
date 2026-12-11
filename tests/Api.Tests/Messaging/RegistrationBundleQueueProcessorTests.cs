@@ -24,9 +24,15 @@ public class RegistrationBundleQueueProcessorTests
     private readonly Mock<IRegistrationBundleHandler> handler = new();
     private readonly AwsMessagingOptions options = new()
     {
-        RegistrationBundleQueueUrl = QueueUrl,
-        RegistrationBundleVisibilityTimeoutSeconds = 300,
-        RegistrationBundleMaxReceiveCount = 5,
+        Queues =
+        {
+            [SqsQueueNames.Registration] = new()
+            {
+                QueueUrl = QueueUrl,
+                VisibilityTimeoutSeconds = 300,
+                MaxReceiveCount = 5,
+            },
+        },
     };
 
     [Fact]
@@ -138,7 +144,7 @@ public class RegistrationBundleQueueProcessorTests
     [Fact]
     public async Task ProcessMessagesAsync_WhenTheQueueIsNotConfigured_ReadsNothing()
     {
-        options.RegistrationBundleQueueUrl = string.Empty;
+        options.GetQueue(SqsQueueNames.Registration).QueueUrl = string.Empty;
 
         var handled = await CreateProcessor().ProcessMessagesAsync(TestContext.Current.CancellationToken);
 
