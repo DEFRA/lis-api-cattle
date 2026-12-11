@@ -4,11 +4,14 @@
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.6.xsd">
-    <include file="schema/01/initial.sql" />
-    <include file="schema/02/update_status_check.sql" />
-    <include file="schema/03/cts_requests.sql" />
-    <include file="schema/04/cts_results_polling.sql" />
-    <include file="schema/05/eartag_initial_build.sql" />
-    <include file="schema/06/animals.sql" />
-    <include file="schema/07/eartag_lifecycle.sql" />
+  <include file="schema/01/initial.sql" />
+  <include file="schema/02/update_status_check.sql" />
+  <include file="schema/03/cts_requests.sql" />
+  <include file="schema/04/cts_results_polling.sql" />
+  <include file="schema/05/eartag_initial_build.sql" />
+  <include file="schema/06/animals.sql" />
+  <include file="schema/07/eartag_lifecycle.sql" />
+
+  <!-- must be last -->
+  <include file="schema/testcontainer.postgresql.sql" />
 </databaseChangeLog>
