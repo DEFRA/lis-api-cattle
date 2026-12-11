@@ -11,6 +11,7 @@ using Defra.Lis.Api.Endpoints.Cattle;
 using Defra.Lis.Api.Endpoints.EarTag;
 using Defra.Lis.Api.Endpoints.Health;
 using Defra.Lis.Api.Endpoints.Holding;
+using Defra.Lis.Api.Endpoints.Move;
 using Defra.Lis.Api.Endpoints.Registration;
 using Defra.Lis.Api.Endpoints.S3;
 using Defra.Lis.Api.Endpoints.Users;
@@ -28,6 +29,7 @@ public class OpenApiConfigurationTests
     // marked WithPublicApi(); anything else appearing in v1.json is a leak.
     private static readonly string[] PublicCattleApiOperations =
     [
+        "CreateMoveBundle",
         "CreateRegistrationBundle",
         "GetBundlesForHolding",
         "GetBundlesForHoldingMultiSegment",
@@ -174,6 +176,7 @@ public class OpenApiConfigurationTests
         app.MapCattleEndpoints();
         app.MapHoldingEndpoints();
         app.MapRegistrationEndpoints();
+        app.MapMoveEndpoints();
         app.MapUserEndpoints();
         app.MapAnimalEnrichmentEndpoints();
         app.MapHealthEndpoints();

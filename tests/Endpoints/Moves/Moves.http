@@ -1,0 +1,96 @@
+### Create Move Bundle - off the holding
+POST {{host}}/v1/moves
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "clientReference": "MOV-OFF-001",
+  "holding": {
+    "cph": "{{cph}}"
+  },
+  "submittedBy": "system",
+  "direction": "off",
+  "animals": [
+    {
+      "earTag": "UK 12 3456 100001",
+      "dateOfMove": "2026-11-01"
+    }
+  ]
+}
+
+> ../Asserts/Should_be_200_OK.js
+
+### Create Move Bundle - on to the holding, multiple animals
+POST {{host}}/v1/moves
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "clientReference": "MOV-ON-001",
+  "holding": {
+    "cph": "12/345/6789"
+  },
+  "submittedBy": "system",
+  "direction": "on",
+  "animals": [
+    {
+      "earTag": "UK 12 3456 100005",
+      "dateOfMove": "2026-11-02"
+    },
+    {
+      "earTag": "UK 12 3456 100006",
+      "dateOfMove": "2026-11-02"
+    }
+  ]
+}
+
+> ../Asserts/Should_be_200_OK.js
+
+### Create Move Bundle - Invalid (unknown direction)
+POST {{host}}/v1/moves
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "clientReference": "MOV-BAD-DIR",
+  "holding": {
+    "cph": "12/345/6789"
+  },
+  "submittedBy": "system",
+  "direction": "sideways",
+  "animals": [
+    {
+      "earTag": "UK 12 3456 100005",
+      "dateOfMove": "2026-11-02"
+    }
+  ]
+}
+
+> ../Asserts/Should_be_400_bad_request.js
+
+### Create Move Bundle - Invalid (no animals)
+POST {{host}}/v1/moves
+x-api-key: {{apiKey}}
+x-cdp-request-id: {{$guid}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "clientReference": "MOV-EMPTY",
+  "holding": {
+    "cph": "12/345/6789"
+  },
+  "submittedBy": "system",
+  "direction": "on",
+  "animals": []
+}
+
+> ../Asserts/Should_be_400_bad_request.js
+
+###

@@ -48,4 +48,9 @@ public static class RouteNames
     /// The route segment for ear tag endpoints.
     /// </summary>
     public const string EarTags = "ear-tags";
+
+    /// <summary>
+    /// The route segment for move endpoints.
+    /// </summary>
+    public const string Moves = "moves";
 }

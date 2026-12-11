@@ -62,6 +62,7 @@ public endpoint has to be added there too.
 | `GET /v1/cattle/{earTag}` | Get the cattle details |
 | `POST /v1/registrations` | Submit a cattle registration bundle (queued; returns `200` with the bundle ID) |
 | `POST /v1/registrations/{id}/validate` | Validate a cattle registration bundle |
+| `POST /v1/moves` | Submit a cattle move bundle (queued; returns `200` with the bundle ID) |
 | `GET /v1/users/{subject}` | Get a user's details and associated CPHs |
 | `POST /v1/users` | Create or refresh a user account |
 | `GET /health` | Health check (anonymous) |
@@ -169,7 +170,7 @@ migrations itself.
 Registration bundles are submitted asynchronously (LREG-925).
 
 - `POST /v1/registrations` checks the shape of the bundle (`RegistrationBundleRequestValidator`), gives it a
-  submission ID, and sends it to the SQS queue in `AWS__RegistrationBundleQueueUrl` with the correlation ID as the
+  submission ID, and sends it to the SQS queue in `AWS__Queues__Registration__QueueUrl` with the correlation ID as the
   `CorrelationId` message attribute. It returns `200` with the ID straight away, `400` problem details for an invalid
   shape (nothing is queued), or `503` when SQS cannot take the message.
 - `RegistrationBundleBackgroundService` reads the queue. For each message `RegistrationBundleHandler`:
@@ -188,6 +189,21 @@ Registration bundles are submitted asynchronously (LREG-925).
   queue's `maxReceiveCount`. The last attempt is logged as an error with the correlation ID.
 - Several instances can run: SQS hides a received message from the others, and the row lock stops two deliveries
   of the same bundle both sending it.
+
+Move bundles from the cattle-move BFF are submitted the same way (LREG-1061), but are not stored:
+
+- `POST /v1/moves` checks the shape of the bundle (`MoveBundleRequestValidator`: CPH, `direction` of `on` or `off`,
+  one to 1,000 animals each with an ear tag and `dateOfMove`), gives it a submission ID, and sends it to the SQS
+  queue in `AWS__Queues__Move__QueueUrl`. It returns `200` with the ID, `400` for an invalid shape, or `503` when SQS
+  cannot take the message.
+- `MoveBundleBackgroundService` reads the queue. For each message `MoveBundleHandler` builds the CTSWeb
+  `Register_Movements_Asynchronous` request (`RegMovs`: one `Mov` row per animal at the holding CPH, `MType` = the
+  direction, `TxnId` = the submission ID) and sends it through `CtsWebClient`. The receipt, or the CTS error, is
+  logged with the submission and correlation IDs. Nothing is written to Postgres, and move results are not polled.
+- The message is deleted once CTS has answered: accepted, rejected, or already submitted (`CTWS807`, a redelivery
+  of a bundle CTS already has). When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, or the message
+  cannot be read, it is left on the queue for redelivery and goes to the dead-letter queue after the queue's
+  `maxReceiveCount`.
 
 Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
 
@@ -283,7 +299,8 @@ export AWS__UseLocalStack=true
 export AWS__ServiceUrl=http://localhost:4566
 export AWS__SubmissionValidationQueueUrl=http://localhost:4566/000000000000/submission_validation_queue
 export AWS__SubmissionValidationTopicArn=arn:aws:sns:eu-west-2:000000000000:submission_validation_topic
-export AWS__RegistrationBundleQueueUrl=http://localhost:4566/000000000000/lis_cattle_registration_bundle
+export AWS__Queues__Registration__QueueUrl=http://localhost:4566/000000000000/lis_cattle_registration_bundle
+export AWS__Queues__Move__QueueUrl=http://localhost:4566/000000000000/lis_cattle_move_bundle
 dotnet run --project src/Api --no-launch-profile --urls http://localhost:8091
 ```
 
@@ -389,14 +406,14 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__ServiceUrl` | LocalStack endpoint | none |
 | `AWS__SubmissionValidationQueueUrl` | SQS queue for submission validation | none (set in CDP) |
 | `AWS__SubmissionValidationTopicArn` | Optional SNS topic for validation events | none |
-| `AWS__EnableBackgroundConsumer` | Run the queue consumers (validation and registration bundles) | `true` |
+| `AWS__EnableBackgroundConsumer` | Run the queue consumers (validation and every bundle queue) | `true` |
 | `AWS__PollingIntervalSeconds` | Queue polling interval | `10` |
 | `AWS__MaxNumberOfMessages` | Messages read per poll | `10` |
 | `AWS__WaitTimeSeconds` | SQS long-poll wait | `5` |
-| `AWS__RegistrationBundleQueueUrl` | SQS queue for registration bundles. Not the validation queue | none (set in CDP) |
-| `AWS__EnableRegistrationBundleConsumer` | Store queued bundles and send them to CTS | `true` |
-| `AWS__RegistrationBundleVisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. Longer than the worst-case processing time | `300` |
-| `AWS__RegistrationBundleMaxReceiveCount` | The queue's redrive `maxReceiveCount`, used to log the last attempt | `5` |
+| `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue, not the validation queue | none (set in CDP) |
+| `AWS__Queues__{Name}__EnableConsumer` | Read that queue and send its bundles to CTS | `true` |
+| `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. Longer than the worst-case processing time | `300` |
+| `AWS__Queues__{Name}__MaxReceiveCount` | The queue's redrive `maxReceiveCount`, used to log the last attempt | `5` |
 | `SubmissionValidation__MinDamAgeInMonths` | Minimum dam age | `15` |
 | `SubmissionValidation__MaxDamAgeInYears` | Maximum dam age | `20` |
 | `SubmissionValidation__MinCalvingIntervalDays` | Minimum days between calvings | `240` |

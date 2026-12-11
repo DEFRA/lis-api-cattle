@@ -36,11 +36,12 @@ public partial class RegistrationBundleQueueProcessor(
     private readonly IAmazonSQS sqsClient = sqsClient.ThrowIfNull();
     private readonly IServiceScopeFactory scopeFactory = scopeFactory.ThrowIfNull();
     private readonly AwsMessagingOptions options = options.Value;
+    private readonly AwsSqsOptions queue = options.Value.GetQueue(SqsQueueNames.Registration);
 
     /// <inheritdoc />
     public async Task<int> ProcessMessagesAsync(CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(options.RegistrationBundleQueueUrl))
+        if (string.IsNullOrWhiteSpace(queue.QueueUrl))
         {
             LogRegistrationBundleQueueUrlIsNotConfigured();
             return 0;
@@ -48,10 +49,10 @@ public partial class RegistrationBundleQueueProcessor(
 
         var receiveRequest = new ReceiveMessageRequest
         {
-            QueueUrl = options.RegistrationBundleQueueUrl,
+            QueueUrl = queue.QueueUrl,
             MaxNumberOfMessages = options.MaxNumberOfMessages is > 0 and <= 10 ? options.MaxNumberOfMessages : 10,
             WaitTimeSeconds = options.WaitTimeSeconds is >= 0 and <= 20 ? options.WaitTimeSeconds : 5,
-            VisibilityTimeout = Math.Max(1, options.RegistrationBundleVisibilityTimeoutSeconds),
+            VisibilityTimeout = Math.Max(1, queue.VisibilityTimeoutSeconds),
             MessageSystemAttributeNames = [ApproximateReceiveCount],
             MessageAttributeNames = [RegistrationBundleMessage.CorrelationIdAttribute],
         };
@@ -133,7 +134,7 @@ public partial class RegistrationBundleQueueProcessor(
             var outcome = await handler.HandleAsync(bundle, cancellationToken);
 
             await sqsClient.DeleteMessageAsync(
-                new DeleteMessageRequest { QueueUrl = options.RegistrationBundleQueueUrl, ReceiptHandle = message.ReceiptHandle },
+                new DeleteMessageRequest { QueueUrl = queue.QueueUrl, ReceiptHandle = message.ReceiptHandle },
                 cancellationToken);
             LogRegistrationBundleProcessed(bundle.SubmissionId, outcome);
             return true;
@@ -145,7 +146,7 @@ public partial class RegistrationBundleQueueProcessor(
         }
         catch (Exception ex)
         {
-            if (receiveCount >= options.RegistrationBundleMaxReceiveCount)
+            if (receiveCount >= queue.MaxReceiveCount)
             {
                 LogRegistrationBundleGoingToDeadLetterQueue(bundle?.SubmissionId, message.MessageId, receiveCount, ex);
             }

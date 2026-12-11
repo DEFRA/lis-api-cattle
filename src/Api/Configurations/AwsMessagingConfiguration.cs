@@ -75,17 +75,37 @@ public static class AwsMessagingConfiguration
             services.AddHostedService<SubmissionValidationBackgroundService>();
         }
 
-        // LREG-925: bundles are queued by POST /v1/registrations, then stored and sent to CTS by this consumer.
+        AddRegistrationSubmission(services, awsOptions);
+        AddMoveSubmission(services, awsOptions);
+
+        return services;
+    }
+
+    // LREG-925: bundles are queued by POST /v1/registrations, then stored and sent to CTS by this consumer.
+    private static void AddRegistrationSubmission(IServiceCollection services, AwsMessagingOptions awsOptions)
+    {
         services.AddScoped<IRegistrationBundlePublisher, RegistrationBundlePublisher>();
         services.AddScoped<IRegistrationBundleHandler, RegistrationBundleHandler>();
         services.AddSingleton<IRegistrationBundleQueueProcessor, RegistrationBundleQueueProcessor>();
         services.TryAddSingleton(TimeProvider.System);
 
-        if (awsOptions.EnableBackgroundConsumer && awsOptions.EnableRegistrationBundleConsumer)
+        if (awsOptions.EnableBackgroundConsumer && awsOptions.GetQueue(SqsQueueNames.Registration).EnableConsumer)
         {
             services.AddHostedService<RegistrationBundleBackgroundService>();
         }
+    }
 
-        return services;
+    // LREG-1061: move bundles from the cattle-move BFF are queued by POST /v1/moves, then sent to CTS as one
+    // Movement request by this consumer. Nothing is stored; the CTS receipt is logged.
+    private static void AddMoveSubmission(IServiceCollection services, AwsMessagingOptions awsOptions)
+    {
+        services.AddScoped<IMoveBundlePublisher, MoveBundlePublisher>();
+        services.AddScoped<IMoveBundleHandler, MoveBundleHandler>();
+        services.AddSingleton<IMoveBundleQueueProcessor, MoveBundleQueueProcessor>();
+
+        if (awsOptions.EnableBackgroundConsumer && awsOptions.GetQueue(SqsQueueNames.Move).EnableConsumer)
+        {
+            services.AddHostedService<MoveBundleBackgroundService>();
+        }
     }
 }

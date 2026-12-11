@@ -6,7 +6,7 @@ namespace Defra.Lis.Api.Messaging;
 
 public partial class RegistrationBundleQueueProcessor
 {
-    [LoggerMessage(LogLevel.Warning, "AWS:RegistrationBundleQueueUrl is not set, so no registration bundles are read")]
+    [LoggerMessage(LogLevel.Warning, "AWS:Queues:Registration:QueueUrl is not set, so no registration bundles are read")]
     partial void LogRegistrationBundleQueueUrlIsNotConfigured();
 
     [LoggerMessage(LogLevel.Error, "Failed to receive registration bundles from SQS")]

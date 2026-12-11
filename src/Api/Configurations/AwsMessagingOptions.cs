@@ -26,17 +26,25 @@ public class AwsMessagingOptions
 
     public int WaitTimeSeconds { get; set; } = 5;
 
-    // The queue the registration bundle worker reads (LREG-925). It must not be the validation queue: the two
-    // consumers expect different messages.
-    public string RegistrationBundleQueueUrl { get; set; } = string.Empty;
+    // The bundle queues, keyed by a name in SqsQueueNames. A dictionary rather than an array, so each queue is set
+    // by name (AWS__Queues__Move__QueueUrl) and appsettings.json defaults merge with CDP settings by key, not index.
+    public Dictionary<string, AwsSqsOptions> Queues { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
-    public bool EnableRegistrationBundleConsumer { get; set; } = true;
+    /// <summary>
+    /// Returns the settings for the named queue, or the defaults (with no URL) when it is not configured.
+    /// </summary>
+    /// <param name="name">A name from <see cref="SqsQueueNames"/>.</param>
+    /// <returns>The queue's settings.</returns>
+    public AwsSqsOptions GetQueue(string name)
+    {
+        foreach (var (key, queue) in Queues)
+        {
+            if (string.Equals(key, name, StringComparison.OrdinalIgnoreCase) && queue is not null)
+            {
+                return queue;
+            }
+        }
 
-    // How long a received bundle stays hidden from other instances. It must be longer than the worst-case
-    // processing time (Postgres plus every CTS attempt), or a second instance could pick the bundle up.
-    public int RegistrationBundleVisibilityTimeoutSeconds { get; set; } = 300;
-
-    // The queue's redrive maxReceiveCount. The worker logs an error with the correlation ID on the last attempt
-    // before SQS moves the message to the dead-letter queue.
-    public int RegistrationBundleMaxReceiveCount { get; set; } = 5;
+        return new AwsSqsOptions();
+    }
 }

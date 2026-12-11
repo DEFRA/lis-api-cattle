@@ -56,6 +56,30 @@ bundle_queue_url=$(awslocal sqs create-queue \
 
 echo "SQS Registration Bundle Queue created: $bundle_queue_url (dead-letter queue: $bundle_dlq_url)"
 
+# LREG-1061: the move bundle queue, fed by POST /v1/moves, and its dead-letter queue. A bundle that fails 5 times
+# moves to the DLQ. The visibility timeout must be longer than the worst-case time for every CTS attempt.
+move_dlq_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_move_bundle_dlq \
+  --endpoint-url=http://localhost:4567 \
+  --output text \
+  --query 'QueueUrl')
+
+move_dlq_arn=$(awslocal sqs get-queue-attributes \
+  --queue-url "$move_dlq_url" \
+  --endpoint-url=http://localhost:4567 \
+  --attribute-name QueueArn \
+  --output text \
+  --query 'Attributes.QueueArn')
+
+move_queue_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_move_bundle \
+  --endpoint-url=http://localhost:4567 \
+  --attributes "{\"VisibilityTimeout\":\"300\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$move_dlq_arn\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+  --output text \
+  --query 'QueueUrl')
+
+echo "SQS Move Bundle Queue created: $move_queue_url (dead-letter queue: $move_dlq_url)"
+
 # Get the SQS Queue ARN
 queue_arn=$(awslocal sqs get-queue-attributes \
   --queue-url "$queue_url" \

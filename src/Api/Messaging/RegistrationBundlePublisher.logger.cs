@@ -12,6 +12,6 @@ public partial class RegistrationBundlePublisher
     [LoggerMessage(LogLevel.Error, "Failed to enqueue registration bundle {SubmissionId}")]
     partial void LogFailedToEnqueueRegistrationBundle(Guid submissionId, Exception exception);
 
-    [LoggerMessage(LogLevel.Error, "Registration bundle {SubmissionId} was not queued because AWS:RegistrationBundleQueueUrl is not set")]
+    [LoggerMessage(LogLevel.Error, "Registration bundle {SubmissionId} was not queued because AWS:Queues:Registration:QueueUrl is not set")]
     partial void LogRegistrationBundleQueueIsNotConfigured(Guid submissionId);
 }
