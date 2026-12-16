@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Krds;
+namespace Defra.Livestock.Api.Models.Krds;
 
 /// <summary>
 /// A paginated result returned by the keeper-data-api V2 holdings endpoint.

@@ -10,12 +10,12 @@
     <PackageTags>api, mongodb, livestock</PackageTags>
     <Copyright>Copyright © $([System.DateTime]::Now.ToString("yyyy")) Defra</Copyright>
 
-    <RootNamespace>Defra.Lis</RootNamespace>
+    <RootNamespace>Defra.Livestock</RootNamespace>
     <ProductName>Defra Livestock Information Service</ProductName>
     <RootNamespace>$(RootNamespace).$(MSBuildProjectName)</RootNamespace>
     <AssemblyName>$(RootNamespace)</AssemblyName>
   </PropertyGroup>
-  
+
   <!-- global packages -->
   <ItemGroup>
     <Using Include="Microsoft" />

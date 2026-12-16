@@ -2,20 +2,22 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
 using System.Text.Json;
 using Amazon.SQS;
 using Amazon.SQS.Model;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Messaging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using MoveBundlePublisher = Defra.Livestock.Api.Messaging.Move.MoveBundlePublisher;
+using MoveBundleQueueProcessor = Defra.Livestock.Api.Messaging.Move.MoveBundleQueueProcessor;
 
 public class MoveBundleQueueProcessorTests
 {

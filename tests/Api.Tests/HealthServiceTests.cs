@@ -2,15 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using Amazon.SQS;
 using Amazon.SQS.Model;
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Jobs;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Services;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Jobs;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -24,14 +24,14 @@ public sealed class HealthServiceTests : IDisposable
     private readonly Mock<IAmazonSQS> mockSqs = new();
     private readonly Mock<ISchedulerFactory> mockSchedulerFactory = new();
     private readonly Mock<IScheduler> mockScheduler = new();
-    private readonly PostgresDbContext defaultDbContext;
+    private readonly CattleDbContext defaultDbContext;
 
     public HealthServiceTests()
     {
-        var dbOptions = new DbContextOptionsBuilder<PostgresDbContext>()
+        var dbOptions = new DbContextOptionsBuilder<CattleDbContext>()
             .UseInMemoryDatabase(databaseName: Guid.NewGuid().ToString())
             .Options;
-        defaultDbContext = new PostgresDbContext(dbOptions);
+        defaultDbContext = new CattleDbContext(dbOptions);
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public sealed class HealthServiceTests : IDisposable
     public void Constructor_ThrowsArgumentNullException_WhenDbContextIsNull()
     {
         // Arrange
-        PostgresDbContext dbContext = null!;
+        CattleDbContext dbContext = null!;
 
         // Act
         var act = () => new HealthService(
@@ -166,12 +166,12 @@ public sealed class HealthServiceTests : IDisposable
     public async Task CheckDatabaseHealthAsync_WhenCanConnectThrowsException_ReturnsUnhealthy()
     {
         // Arrange
-        var options = new DbContextOptionsBuilder<PostgresDbContext>()
+        var options = new DbContextOptionsBuilder<CattleDbContext>()
             .UseNpgsql(
                 "Host=nonexistent-host-for-health-test;Database=db;Username=u;Password=p;Timeout=1;CommandTimeout=1")
             .Options;
 
-        await using var dbContext = new PostgresDbContext(options);
+        await using var dbContext = new CattleDbContext(options);
         var service = CreateHealthService(dbContext: dbContext);
 
         // Act
@@ -189,11 +189,11 @@ public sealed class HealthServiceTests : IDisposable
     public async Task CheckDatabaseHealthAsync_WhenTimedOut_ReturnsUnhealthy()
     {
         // Arrange
-        var options = new DbContextOptionsBuilder<PostgresDbContext>()
+        var options = new DbContextOptionsBuilder<CattleDbContext>()
             .UseNpgsql("Host=192.0.2.1;Database=db;Username=u;Password=p;Timeout=10;CommandTimeout=10")
             .Options;
 
-        await using var dbContext = new PostgresDbContext(options);
+        await using var dbContext = new CattleDbContext(options);
         var service = CreateHealthService(
             dbContext: dbContext,
             checkTimeout: TimeSpan.FromMilliseconds(20));
@@ -851,6 +851,80 @@ public sealed class HealthServiceTests : IDisposable
         Assert.Equal(deathQueueUrl, results["queue:death"].Data!["queueUrl"]);
     }
 
+    [Theory]
+    [InlineData("0", "Healthy")]
+    [InlineData("2", "Degraded")]
+    public async Task CheckBundleQueuesHealthAsync_ReportsTheDeadLetterQueueDepth(string deadLetterCount, string expectedStatus)
+    {
+        const string moveQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle";
+        const string moveDlqUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle_dlq";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues = { [SqsQueueNames.Move] = new() { QueueUrl = moveQueueUrl, DeadLetterQueueUrl = moveDlqUrl } },
+        });
+
+        SetUpMessageCount(moveQueueUrl, "7");
+        SetUpMessageCount(moveDlqUrl, deadLetterCount);
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        var move = results["queue:move"];
+        Assert.Equal(expectedStatus, move.Status);
+        Assert.Equal(moveQueueUrl, move.Data!["queueUrl"]);
+        Assert.Equal(7, move.Data["approximateNumberOfMessages"]);
+        Assert.Equal(moveDlqUrl, move.Data["deadLetterQueueUrl"]);
+        Assert.Equal(int.Parse(deadLetterCount, System.Globalization.CultureInfo.InvariantCulture), move.Data["deadLetterApproximateNumberOfMessages"]);
+    }
+
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_WhenTheDeadLetterQueueCannotBeChecked_ReportsDegraded()
+    {
+        const string moveQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle";
+        const string moveDlqUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle_dlq";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues = { [SqsQueueNames.Move] = new() { QueueUrl = moveQueueUrl, DeadLetterQueueUrl = moveDlqUrl } },
+        });
+
+        SetUpMessageCount(moveQueueUrl, "0");
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == moveDlqUrl),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AmazonSQSException("Access denied"));
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(nameof(HealthStatus.Degraded), results["queue:move"].Status);
+        Assert.Contains("dead-letter queue could not be checked", results["queue:move"].Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_WhenTheQueueItselfFails_ReportsUnhealthyWhateverTheDeadLetterQueue()
+    {
+        const string moveQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle";
+        const string moveDlqUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle_dlq";
+        var awsOptions = Options.Create(new AwsMessagingOptions
+        {
+            Queues = { [SqsQueueNames.Move] = new() { QueueUrl = moveQueueUrl, DeadLetterQueueUrl = moveDlqUrl } },
+        });
+
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == moveQueueUrl),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AmazonSQSException("Access denied"));
+        SetUpMessageCount(moveDlqUrl, "3");
+
+        var service = CreateHealthService(awsOptions: awsOptions);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(nameof(HealthStatus.Unhealthy), results["queue:move"].Status);
+    }
+
     public void Dispose()
     {
         defaultDbContext.Dispose();
@@ -878,8 +952,17 @@ public sealed class HealthServiceTests : IDisposable
             0);
     }
 
+    private void SetUpMessageCount(string queueUrl, string count) =>
+        mockSqs.Setup(s => s.GetQueueAttributesAsync(
+                It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == queueUrl),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new GetQueueAttributesResponse
+            {
+                Attributes = new Dictionary<string, string> { [QueueAttributeName.ApproximateNumberOfMessages] = count },
+            });
+
     private HealthService CreateHealthService(
-        PostgresDbContext? dbContext = null,
+        CattleDbContext? dbContext = null,
         IAmazonSQS? sqsClient = null,
         ISchedulerFactory? schedulerFactory = null,
         IOptions<AwsMessagingOptions>? awsOptions = null,

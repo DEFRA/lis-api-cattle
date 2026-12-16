@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace System;
+namespace Defra.Livestock.Api.Extensions;
 
 using System.Runtime.CompilerServices;
 

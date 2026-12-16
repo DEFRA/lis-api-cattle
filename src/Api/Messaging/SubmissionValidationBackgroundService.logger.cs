@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Messaging;
+namespace Defra.Livestock.Api.Messaging;
 
 public partial class SubmissionValidationBackgroundService
 {

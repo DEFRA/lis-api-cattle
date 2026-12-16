@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Cads;
+namespace Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// The envelope returned by the CADS bovine animal-details endpoint, which wraps the animal in

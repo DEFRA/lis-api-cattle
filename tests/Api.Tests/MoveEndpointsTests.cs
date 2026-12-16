@@ -2,20 +2,20 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
 using Asp.Versioning;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Move;
-using Defra.Lis.Api.Exceptions;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Endpoints.Move;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Messaging.Move;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -132,11 +132,34 @@ public class MoveEndpointsTests
     }
 
     [Theory]
+    [InlineData(null, "on")]
+    [InlineData("move", "on")]
+    [InlineData("move", "off")]
+    [InlineData("Death", "off")]
+    public async Task CreateMoveBundle_AcceptsAMoveOrADeathOff(string? reason, string direction)
+    {
+        // Arrange
+        var request = ValidRequest();
+        request.Reason = reason;
+        request.Direction = direction;
+        var publisher = new Mock<IMoveBundlePublisher>();
+        await using var app = await StartAppAsync(publisher.Object);
+
+        // Act
+        var response = await PostWithCorrelationIdAsync(app, request, "corr-reason");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Theory]
     [InlineData("clientReference", "")]
     [InlineData("submittedBy", "")]
     [InlineData("cph", "101081234")]
     [InlineData("direction", "")]
     [InlineData("direction", "sideways")]
+    [InlineData("reason", "sold")]
+    [InlineData("reason", "death on")]
     [InlineData("earTag", "")]
     [InlineData("earTag", "UK 12 3456 1000034")]
     [InlineData("dateOfMove", "")]
@@ -151,6 +174,8 @@ public class MoveEndpointsTests
             case "submittedBy": request.SubmittedBy = value; break;
             case "cph": request.Holding.Cph = value; break;
             case "direction": request.Direction = value; break;
+            case "reason" when value == "death on": request.Reason = "death"; request.Direction = "on"; break;
+            case "reason": request.Reason = value; break;
             case "earTag": animal.EarTag = value; break;
             case "dateOfMove": animal.DateOfMove = default; break;
         }

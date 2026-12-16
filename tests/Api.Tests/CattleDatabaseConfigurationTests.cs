@@ -2,11 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Database.Postgres;
-using Defra.Lis.Database;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Locking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
@@ -14,31 +14,30 @@ using Microsoft.Extensions.DependencyInjection;
 
 public class CattleDatabaseConfigurationTests
 {
+    // PostgresOptions is internal to the SDK, so these tests read its configuration section directly.
+    private const string PostgresSection = "Postgres";
+    private const string LocalConnectionString = "Host=localhost;Port=5432;Database=lis_api_cattle;Username=test;Password=test";
+
     [Fact]
-    public void AppSettings_PostgresConfiguration_BindsCorrectly()
+    public void AppSettings_PostgresSection_HasCdpPlaceholders()
     {
         // Arrange
         var configuration = new ConfigurationBuilder()
             .AddJsonFile("appsettings.json")
             .Build();
 
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddPostgresDatabase(configuration);
-
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        var postgresConfig = serviceProvider.GetRequiredService<PostgresConfiguration>();
+        var section = configuration.GetSection(PostgresSection);
 
         // Assert
-        Assert.True(postgresConfig.UseIamAuthentication);
-        Assert.Equal("set in cdp settings", postgresConfig.ReadWriteHost);
-        Assert.Equal("set in cdp settings", postgresConfig.ReadOnlyHost);
-        Assert.Equal(5432, postgresConfig.Port);
+        Assert.True(section.GetValue<bool>("UseIamAuthentication"));
+        Assert.Equal("set in cdp settings", section["ReadWriteConnectionString"]);
+        Assert.Equal("set in cdp settings", section["ReadOnlyConnectionString"]);
+        Assert.Equal("eu-west-2", section["AwsRegion"]);
     }
 
     [Fact]
-    public void AppSettingsDevelopment_PostgresConfiguration_DisablesIamAuth()
+    public void AppSettingsDevelopment_PostgresSection_DisablesIamAuth()
     {
         // Arrange
         var configuration = new ConfigurationBuilder()
@@ -46,36 +45,23 @@ public class CattleDatabaseConfigurationTests
             .AddJsonFile("appsettings.Development.json")
             .Build();
 
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddPostgresDatabase(configuration);
-
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        var postgresConfig = serviceProvider.GetRequiredService<PostgresConfiguration>();
+        var section = configuration.GetSection(PostgresSection);
 
         // Assert
-        Assert.False(postgresConfig.UseIamAuthentication);
+        Assert.False(section.GetValue<bool>("UseIamAuthentication"));
+        Assert.False(string.IsNullOrWhiteSpace(section["ReadWriteConnectionString"]));
     }
 
     [Fact]
-    public void PostgresDbContext_WithCattleDatabaseConfigurations_IncludesSubmissionEntitiesInModel()
+    public void CattleDbContext_Model_IncludesSubmissionEntities()
     {
         // Arrange
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddDbContext<PostgresDbContext>(options =>
-        {
-            options.UseInMemoryDatabase("TestDb_" + Guid.NewGuid());
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
-        });
+        using var context = new CattleDbContext(
+            new DbContextOptionsBuilder<CattleDbContext>().UseInMemoryDatabase("TestDb_" + Guid.NewGuid()).Options);
 
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        using var context = serviceProvider.GetRequiredService<PostgresDbContext>();
-
         var model = context.Model;
-
         var submissionType = model.FindEntityType(typeof(Submission));
         var animalType = model.FindEntityType(typeof(SubmissionAnimal));
         var errorType = model.FindEntityType(typeof(SubmissionAnimalError));
@@ -100,81 +86,107 @@ public class CattleDatabaseConfigurationTests
         Assert.Null(errorType.FindProperty("CreatedById"));
         Assert.Null(errorType.FindProperty("DeletedAt"));
 
-        // Verifies DbSet<Submission> does not throw InvalidOperationException
-        var submissionSet = context.Set<Submission>();
-        Assert.NotNull(submissionSet);
+        // Verifies Set<Submission> does not throw InvalidOperationException
+        Assert.NotNull(context.Set<Submission>());
     }
 
     [Fact]
-    public void AddCattleDatabaseConfigurations_RegistersModelCustomizerForPostgresDbContext()
+    public void CattleReadDbContext_Model_MatchesCattleDbContext()
     {
         // Arrange
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddDbContext<PostgresDbContext>(options =>
-        {
-            options.UseInMemoryDatabase("TestDb_" + Guid.NewGuid());
-        });
-        services.AddCattleDatabaseConfigurations();
+        using var readContext = new CattleReadDbContext(
+            new DbContextOptionsBuilder<CattleReadDbContext>().UseInMemoryDatabase("TestDb_" + Guid.NewGuid()).Options);
+        using var writeContext = new CattleDbContext(
+            new DbContextOptionsBuilder<CattleDbContext>().UseInMemoryDatabase("TestDb_" + Guid.NewGuid()).Options);
 
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        using var context = serviceProvider.GetRequiredService<PostgresDbContext>();
-
-        var model = context.Model;
+        var readEntities = readContext.Model.GetEntityTypes().Select(e => e.ClrType).OrderBy(t => t.FullName);
+        var writeEntities = writeContext.Model.GetEntityTypes().Select(e => e.ClrType).OrderBy(t => t.FullName);
 
         // Assert
-        Assert.NotNull(model.FindEntityType(typeof(Submission)));
-        Assert.NotNull(model.FindEntityType(typeof(SubmissionAnimal)));
-        Assert.NotNull(model.FindEntityType(typeof(SubmissionAnimalError)));
+        Assert.NotEmpty(readEntities);
+        Assert.Equal(writeEntities, readEntities);
     }
 
     [Fact]
-    public void AddCattleDatabaseConfigurations_DisablesSensitiveDataLogging_ForPostgresDbContext()
+    public void AddCattleDatabaseConfigurations_RegistersBothContextsWithTheCattleModel()
     {
         // Arrange
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddDbContext<PostgresDbContext>(options =>
-        {
-            options.UseInMemoryDatabase("TestDb_" + Guid.NewGuid());
-            options.EnableSensitiveDataLogging();
-        });
-        services.AddCattleDatabaseConfigurations();
+        using var serviceProvider = BuildCattleDatabaseServices();
+        using var scope = serviceProvider.CreateScope();
 
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        using var context = serviceProvider.GetRequiredService<PostgresDbContext>();
-        var dbOptions = context.GetService<IDbContextOptions>();
-        var coreOptions = dbOptions.FindExtension<CoreOptionsExtension>();
+        var writeContext = scope.ServiceProvider.GetRequiredService<CattleDbContext>();
+        var readContext = scope.ServiceProvider.GetRequiredService<CattleReadDbContext>();
 
         // Assert
-        Assert.NotNull(coreOptions);
-        Assert.False(coreOptions.IsSensitiveDataLoggingEnabled);
+        Assert.NotNull(writeContext.Model.FindEntityType(typeof(Submission)));
+        Assert.NotNull(readContext.Model.FindEntityType(typeof(Submission)));
     }
 
     [Fact]
-    public void AddCattleDatabaseConfigurations_DisablesSensitiveDataLogging_ForReadOnlyPostgresDbContext()
+    public void AddCattleDatabaseConfigurations_ReadContext_DoesNotTrackEntities()
     {
         // Arrange
-        var services = new ServiceCollection();
-        services.AddLogging();
-        services.AddDbContext<ReadOnlyPostgresDbContext>(options =>
-        {
-            options.UseInMemoryDatabase("TestDb_" + Guid.NewGuid());
-            options.EnableSensitiveDataLogging();
-        });
-        services.AddCattleDatabaseConfigurations();
+        using var serviceProvider = BuildCattleDatabaseServices();
+        using var scope = serviceProvider.CreateScope();
 
         // Act
-        using var serviceProvider = services.BuildServiceProvider();
-        using var context = serviceProvider.GetRequiredService<ReadOnlyPostgresDbContext>();
-        var dbOptions = context.GetService<IDbContextOptions>();
-        var coreOptions = dbOptions.FindExtension<CoreOptionsExtension>();
+        var writeContext = scope.ServiceProvider.GetRequiredService<CattleDbContext>();
+        var readContext = scope.ServiceProvider.GetRequiredService<CattleReadDbContext>();
 
         // Assert
-        Assert.NotNull(coreOptions);
-        Assert.False(coreOptions.IsSensitiveDataLoggingEnabled);
-        Assert.NotNull(context.Model.FindEntityType(typeof(Submission)));
+        Assert.Equal(QueryTrackingBehavior.TrackAll, writeContext.ChangeTracker.QueryTrackingBehavior);
+        Assert.Equal(QueryTrackingBehavior.NoTracking, readContext.ChangeTracker.QueryTrackingBehavior);
+    }
+
+    [Fact]
+    public void AddCattleDatabaseConfigurations_DoesNotEnableSensitiveDataLogging()
+    {
+        // Arrange
+        using var serviceProvider = BuildCattleDatabaseServices();
+        using var scope = serviceProvider.CreateScope();
+
+        // Act
+        var writeOptions = scope.ServiceProvider.GetRequiredService<CattleDbContext>()
+            .GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>();
+        var readOptions = scope.ServiceProvider.GetRequiredService<CattleReadDbContext>()
+            .GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>();
+
+        // Assert
+        Assert.NotNull(writeOptions);
+        Assert.False(writeOptions.IsSensitiveDataLoggingEnabled);
+        Assert.NotNull(readOptions);
+        Assert.False(readOptions.IsSensitiveDataLoggingEnabled);
+    }
+
+    [Fact]
+    public void AddCattleDatabaseConfigurations_RegistersLockers()
+    {
+        // Arrange
+        using var serviceProvider = BuildCattleDatabaseServices();
+
+        // Act & Assert
+        Assert.IsType<PostgresSubmissionBatchClaimer>(serviceProvider.GetRequiredService<ISubmissionBatchClaimer>());
+        Assert.IsType<PostgresSubmissionLocker>(serviceProvider.GetRequiredService<ISubmissionLocker>());
+        Assert.IsType<PostgresAnimalLocker>(serviceProvider.GetRequiredService<IAnimalLocker>());
+    }
+
+    private static ServiceProvider BuildCattleDatabaseServices()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                [$"{PostgresSection}:ReadWriteConnectionString"] = LocalConnectionString,
+                [$"{PostgresSection}:ReadOnlyConnectionString"] = LocalConnectionString,
+                [$"{PostgresSection}:UseIamAuthentication"] = "false",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddCattleDatabaseConfigurations(configuration);
+
+        return services.BuildServiceProvider();
     }
 }

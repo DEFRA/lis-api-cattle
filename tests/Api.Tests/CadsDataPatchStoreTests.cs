@@ -2,14 +2,14 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Text;
 using Amazon.S3;
 using Amazon.S3.Model;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Services;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 

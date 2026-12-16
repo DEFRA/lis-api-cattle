@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 /// <summary>
 /// Settings for the temporary CADS data patch: an S3 bucket holding one folder per CPH, each containing

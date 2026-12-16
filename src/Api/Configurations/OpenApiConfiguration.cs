@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 using System.Globalization;
 using Asp.Versioning;
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Configurations.Metadata;
-using Defra.Lis.Api.Correlation;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Configurations.Metadata;
+using Defra.Livestock.Api.Correlation;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Scalar.AspNetCore;
 

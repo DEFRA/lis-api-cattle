@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Services.Upstream;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Services.Upstream;
 using Defra.Livestock.Sdk.Strategies;
 
 public static class StrategyConfiguration

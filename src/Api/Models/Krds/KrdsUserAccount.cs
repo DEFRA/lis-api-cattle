@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Krds;
+namespace Defra.Livestock.Api.Models.Krds;
 
 /// <summary>
 /// The user account returned by the keeper-data-api V2 user-accounts endpoint (<c>UserAccountDto</c>).

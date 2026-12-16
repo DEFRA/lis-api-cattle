@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Validation;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Http;

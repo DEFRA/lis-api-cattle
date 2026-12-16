@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 /// <summary>
 /// Sends requests to CTS Web Services.

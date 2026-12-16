@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Messaging;
+using Defra.Livestock.Api.Validation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -39,7 +39,7 @@ public class AwsMessagingConfigurationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new Mock<Interfaces.ICadsService>().Object);
-        services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Database.Postgres.PostgresDbContext>(options =>
+        services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Livestock.Api.Data.CattleDbContext>(options =>
             Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, "TestDb"));
 
         services.AddAwsMessagingServices(configuration);
@@ -74,7 +74,7 @@ public class AwsMessagingConfigurationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(new Mock<Interfaces.ICadsService>().Object);
-        services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Database.Postgres.PostgresDbContext>(options =>
+        services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Livestock.Api.Data.CattleDbContext>(options =>
             Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, "TestDb2"));
 
         services.AddAwsMessagingServices(configuration);
@@ -135,6 +135,8 @@ public class AwsMessagingConfigurationTests
         var move = awsOptions.GetQueue(SqsQueueNames.Move);
         Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle", registration.QueueUrl);
         Assert.Equal("http://localhost:4566/000000000000/lis_cattle_move_bundle", move.QueueUrl);
+        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_move_bundle_dlq", move.DeadLetterQueueUrl);
+        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle_dlq", registration.DeadLetterQueueUrl);
         Assert.True(move.EnableConsumer);
         Assert.Equal(300, move.VisibilityTimeoutSeconds);
         Assert.Equal(5, move.MaxReceiveCount);

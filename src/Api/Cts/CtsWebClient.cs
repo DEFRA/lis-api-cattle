@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 using System.Globalization;
 using System.Net;
@@ -10,8 +10,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 using System.Xml.Linq;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

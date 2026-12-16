@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Holding;
+namespace Defra.Livestock.Api.Endpoints.Holding;
 
 /// <summary>
 /// Contains OpenAPI metadata for cattle and holding endpoints.
@@ -51,7 +51,7 @@ public static class OpenApiMetadata
 
         /// <summary>Gets the endpoint description.</summary>
         public const string Description =
-            "Retrieves the cattle for the given county, parish and holding number.";
+            "Retrieves the cattle LIS records as being on the given county, parish and holding number now, with any registration errors.";
     }
 
     /// <summary>Contains metadata for the CPH-based get-cattle endpoint.</summary>
@@ -65,7 +65,7 @@ public static class OpenApiMetadata
 
         /// <summary>Gets the endpoint description.</summary>
         public const string Description =
-            "Retrieves the cattle for the given CPH number.";
+            "Retrieves the cattle LIS records as being on the given CPH now, with any registration errors.";
     }
 
     /// <summary>Contains metadata for the multi-segment get-bundles endpoint.</summary>

@@ -2,12 +2,12 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Authentication;
+namespace Defra.Livestock.Api.Tests.Authentication;
 
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Authentication;
+using Defra.Livestock.Api.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.TestHost;

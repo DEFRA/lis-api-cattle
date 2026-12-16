@@ -2,22 +2,23 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Endpoints.Cattle;
-using Defra.Lis.Api.Endpoints.EarTag;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Endpoints.Holding;
-using Defra.Lis.Api.Endpoints.Move;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Endpoints.S3;
-using Defra.Lis.Api.Endpoints.Users;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Endpoints.Cattle;
+using Defra.Livestock.Api.Endpoints.EarTag;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Endpoints.Holding;
+using Defra.Livestock.Api.Endpoints.Move;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Endpoints.S3;
+using Defra.Livestock.Api.Endpoints.Users;
+using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;

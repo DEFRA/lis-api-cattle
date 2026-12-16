@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Cattle;
+namespace Defra.Livestock.Api.Endpoints.Cattle;
 
 /// <summary>
 /// Contains OpenAPI metadata for cattle and holding endpoints.
@@ -23,6 +23,6 @@ public static class OpenApiMetadata
 
         /// <summary>Gets the endpoint description.</summary>
         public const string Description =
-            "Retrieves the details of the cattle for the given county, parish and holding number";
+            "Retrieves what LIS records about the animal with the given ear tag: its details, parentage, and its current, registered and death holdings. Returns 404 when LIS has no record of the animal.";
     }
 }

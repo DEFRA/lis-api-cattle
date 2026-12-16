@@ -2,15 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Cads;
-using Defra.Lis.Api.Services.Upstream;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Cads;
+using Defra.Livestock.Api.Services.Upstream;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

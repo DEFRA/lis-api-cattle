@@ -2,22 +2,23 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Logging;
+namespace Defra.Livestock.Api.Tests.Logging;
 
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
 using Asp.Versioning;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Users;
-using Defra.Lis.Api.Exceptions;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Tests.Upstream;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Endpoints.Users;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Logging;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
@@ -140,7 +141,7 @@ public class SubjectLoggingTests
 
         // Assert
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        AssertRequestLoggedWithRouteTemplate("GET", Api.Logging.LoggableRequestPath.UnmatchedRoute);
+        AssertRequestLoggedWithRouteTemplate("GET", LoggableRequestPath.UnmatchedRoute);
         AssertNoEventContainsTheSubject();
     }
 

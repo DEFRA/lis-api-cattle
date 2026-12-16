@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
 public static class ValidationRuleCodes
 {

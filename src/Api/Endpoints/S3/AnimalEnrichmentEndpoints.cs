@@ -2,12 +2,12 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.S3;
+namespace Defra.Livestock.Api.Endpoints.S3;
 
 using System.Text.Json;
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Cads;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Cads;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;

@@ -2,11 +2,12 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Lis.Api.Services;
-using Defra.Lis.Database.Configurations;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Mappings;
+using Defra.Livestock.Api.Services;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,7 +25,7 @@ public class EarTagServiceTests
             .Options;
 
         context = new TestDbContext(options);
-        service = new EarTagService(context);
+        service = new EarTagService(context, context);
     }
 
     [Fact]
@@ -205,6 +206,79 @@ public class EarTagServiceTests
     {
         await Assert.ThrowsAsync<NotFoundException>(
             () => service.MarkUsedAsync("UK000000000000", "keeper", TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task GetAsync_ReadsFromTheReadOnlyContext()
+    {
+        var (splitService, write, read) = await CreateServiceWithSeparateContextsAsync(
+            writeTag: new EarTag("UK123456700001", Cph, EarTagStatus.Used),
+            readTag: new EarTag("UK123456700001", Cph));
+
+        var result = await splitService.GetAsync("UK123456700001", TestContext.Current.CancellationToken);
+
+        Assert.Equal("NEW", result.Status);
+        await write.DisposeAsync();
+        await read.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task GetForHoldingAsync_ReadsFromTheReadOnlyContext()
+    {
+        var (splitService, write, read) = await CreateServiceWithSeparateContextsAsync(
+            writeTag: new EarTag("UK123456700001", Cph, EarTagStatus.Used),
+            readTag: new EarTag("UK123456700001", Cph));
+
+        var result = await splitService.GetForHoldingAsync(Cph, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal("NEW", Assert.Single(result).Status);
+        await write.DisposeAsync();
+        await read.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task MarkUsedAsync_ReadsAndWritesTheReadWriteContextOnly()
+    {
+        // The read-only copy says USED, which MarkUsed would reject: the change must load from the read-write context.
+        var (splitService, write, read) = await CreateServiceWithSeparateContextsAsync(
+            writeTag: new EarTag("UK123456700001", Cph),
+            readTag: new EarTag("UK123456700001", Cph, EarTagStatus.Used));
+
+        var result = await splitService.MarkUsedAsync("UK123456700001", "keeper", TestContext.Current.CancellationToken);
+
+        Assert.Equal("USED", result.Status);
+        write.ChangeTracker.Clear();
+        var written = await write.Set<EarTag>().SingleAsync(t => t.Tag == "UK123456700001", TestContext.Current.CancellationToken);
+        Assert.Equal(EarTagStatus.Used, written.Status);
+        Assert.Equal("keeper", written.StatusChangedBy);
+        var unread = await read.Set<EarTag>().AsNoTracking().SingleAsync(t => t.Tag == "UK123456700001", TestContext.Current.CancellationToken);
+        Assert.Null(unread.StatusChangedBy);
+        await write.DisposeAsync();
+        await read.DisposeAsync();
+    }
+
+    /// <summary>
+    /// A service on the production context types, each on its own in-memory database, so a test can tell which one
+    /// the service used. The same tag is stored in each, in a different status.
+    /// </summary>
+    private static async Task<(EarTagService Service, CattleDbContext Write, CattleReadDbContext Read)> CreateServiceWithSeparateContextsAsync(
+        EarTag writeTag,
+        EarTag readTag)
+    {
+        var write = new CattleDbContext(
+            new DbContextOptionsBuilder<CattleDbContext>().UseInMemoryDatabase("Write_" + Guid.NewGuid()).Options);
+        var read = new CattleReadDbContext(
+            new DbContextOptionsBuilder<CattleReadDbContext>().UseInMemoryDatabase("Read_" + Guid.NewGuid()).Options);
+
+        write.Set<EarTag>().Add(writeTag);
+        await write.SaveChangesAsync(TestContext.Current.CancellationToken);
+        write.ChangeTracker.Clear();
+
+        read.Set<EarTag>().Add(readTag);
+        await read.SaveChangesAsync(TestContext.Current.CancellationToken);
+        read.ChangeTracker.Clear();
+
+        return (new EarTagService(write, read), write, read);
     }
 
     private async Task SeedAsync(params EarTag[] earTags)

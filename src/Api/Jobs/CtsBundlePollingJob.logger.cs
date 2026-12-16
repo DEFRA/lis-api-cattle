@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Jobs;
+namespace Defra.Livestock.Api.Jobs;
 
 public partial class CtsBundlePollingJob
 {

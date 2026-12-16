@@ -2,27 +2,28 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api;
+namespace Defra.Livestock.Api;
 
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Text.Json;
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Cattle;
-using Defra.Lis.Api.Endpoints.EarTag;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Endpoints.Holding;
-using Defra.Lis.Api.Endpoints.Move;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Endpoints.S3;
-using Defra.Lis.Api.Endpoints.Users;
-using Defra.Lis.Api.Exceptions;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Database;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Endpoints.Cattle;
+using Defra.Livestock.Api.Endpoints.EarTag;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Endpoints.Holding;
+using Defra.Livestock.Api.Endpoints.Move;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Endpoints.S3;
+using Defra.Livestock.Api.Endpoints.Users;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Logging;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
 using Serilog;
@@ -88,8 +89,7 @@ public static class Program
         builder.Services.AddScoped<IHealthService, HealthService>();
         builder.Services.AddHealthChecks();
 
-        builder.Services.AddPostgresDatabase(configuration);
-        builder.Services.AddCattleDatabaseConfigurations();
+        builder.Services.AddCattleDatabaseConfigurations(configuration);
 
         // Problem-details responses for NotFound / validation failures raised by services.
         builder.Services.AddProblemDetails();
@@ -146,12 +146,6 @@ public static class Program
         app.UseCorrelationId();
         app.UseAuthentication();
         app.UseAuthorization();
-
-        if (!isGeneratingOpenApi)
-        {
-            app.UsePostgresDatabase();
-        }
-
         app.MapVersionedOpenApi();
 
         // Every versioned endpoint requires AuthPolicies.ServiceToService and x-cdp-request-id; health and OpenAPI
@@ -164,6 +158,12 @@ public static class Program
         app.MapAnimalEnrichmentEndpoints();
         app.MapEarTagEndpoints();
         app.MapHealthEndpoints();
+
+        if (!isGeneratingOpenApi)
+        {
+            // Lists every route this instance answers in the start-up logs.
+            app.LogEndpointsOnStartup();
+        }
 
         return app;
     }

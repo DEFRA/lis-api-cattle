@@ -2,26 +2,29 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
 using System.Collections.Concurrent;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Messaging;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Database.Claims;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Locking;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Messaging;
+using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
+using RegistrationBundlePublisher = Defra.Livestock.Api.Messaging.Registration.RegistrationBundlePublisher;
+using RegistrationBundleQueueProcessor = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleQueueProcessor;
 
 /// <summary>
 /// The whole LREG-925 path: the publisher puts a bundle on LocalStack SQS, the queue processor reads it, and the

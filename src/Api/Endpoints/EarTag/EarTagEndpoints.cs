@@ -2,16 +2,16 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.EarTag;
+namespace Defra.Livestock.Api.Endpoints.EarTag;
 
 using System.Text.Json.Nodes;
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Entities;
-using Microsoft.AspNetCore.Builder;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Validation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OpenApi;

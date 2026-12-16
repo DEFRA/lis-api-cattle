@@ -2,16 +2,16 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
 using System.Collections.Concurrent;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Cts;
-using Defra.Lis.Database.Claims;
-using Defra.Lis.Database.Configurations;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Locking;
+using Defra.Livestock.Api.Data.Mappings;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Cts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

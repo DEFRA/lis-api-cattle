@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 
 /// <summary>
 /// Ear tag comparison helpers: tags are compared trimmed and case-insensitively.

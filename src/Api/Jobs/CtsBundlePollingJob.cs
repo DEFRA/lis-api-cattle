@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Jobs;
+namespace Defra.Livestock.Api.Jobs;
 
-using Defra.Lis.Api.Interfaces;
+using Defra.Livestock.Api.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Quartz;

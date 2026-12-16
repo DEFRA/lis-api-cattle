@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models;
+namespace Defra.Livestock.Api.Models;
 
 using System.ComponentModel;
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Models.Responses;
 
 /// <summary>
 /// Everything known about a single animal, as returned by the cattle details endpoint. The

@@ -2,18 +2,18 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
 using System.Globalization;
 using System.Xml.Linq;
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Database.Claims;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Locking;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -38,7 +38,7 @@ public partial class CtsBundleProcessorService(
     private readonly CtsPollingJobOptions options = options.Value;
 
     public CtsBundleProcessorService(
-        PostgresDbContext dbContext,
+        CattleDbContext dbContext,
         ISubmissionBatchClaimer claimer,
         ICtsWebClient ctsWebClient,
         TimeProvider timeProvider,

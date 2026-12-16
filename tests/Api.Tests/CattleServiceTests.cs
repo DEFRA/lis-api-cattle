@@ -2,158 +2,225 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Mappings;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Services;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
-using Moq;
 
 public class CattleServiceTests
 {
-    private readonly Mock<ICadsService> mockCadsService;
     private readonly CattleService service;
     private readonly TestDbContext context;
 
     public CattleServiceTests()
     {
-        mockCadsService = new Mock<ICadsService>();
-
         var dbName = Guid.NewGuid().ToString();
         var options = new DbContextOptionsBuilder<TestDbContext>()
             .UseInMemoryDatabase(dbName)
             .Options;
 
         context = new TestDbContext(options);
-        service = new CattleService(mockCadsService.Object, context);
+        service = new CattleService(context);
     }
 
     [Fact]
-    public async Task GetCattleDetailsAsync_ReturnsTheCadsAnimalDetails()
+    public async Task GetCattleDetailsAsync_ReturnsWhatTheDatabaseHoldsAboutTheAnimal()
     {
-        var expected = new CattleDetailsResponse { EarTag = "UK200000000001", State = "Alive" };
-        mockCadsService.Setup(s => s.GetAnimalDetailsAsync("UK200000000001", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(expected);
-
-        var result = await service.GetCattleDetailsAsync("UK200000000001", TestContext.Current.CancellationToken);
-
-        Assert.Same(expected, result);
-        mockCadsService.Verify(
-            s => s.GetAnimalDetailsAsync("UK200000000001", It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    [Fact]
-    public async Task GetCattleDetailsAsync_DoesNotFallBackToLocalSubmissions()
-    {
-        // Details are CADS-only: an animal that exists only in a local bundle is not found here,
-        // even though GetCattleForHoldingAsync lists it against its holding.
-        var submission = new Submission("ref1", "12/345/6789", "user1");
-        submission.AddAnimal("UK123456700002");
-        context.Set<Submission>().Add(submission);
+        var cph = "12/345/6789";
+        var born = new DateOnly(2026, 3, 1);
+        var submission = new Submission("ref1", cph, "user1");
+        var submissionAnimal = submission.AddAnimal(
+            "UK123456700001",
+            dateBirth: born,
+            sex: "Female",
+            breed: "AA",
+            damType: "Surrogate",
+            damGeneticEarTag: "UK123456700010",
+            damSurrogateEarTag: "UK123456700020",
+            sireEarTag: "UK123456700030",
+            sireName: "Big Ben");
+        var animal = new Animal(submissionAnimal, "UK123456700001");
+        animal.PlaceOnHolding(cph, born, DateTimeOffset.UtcNow);
+        context.Add(submission);
+        context.Add(animal);
+        context.Add(Movement.Birth(animal.Id, cph, born, submission.Id, "user1", DateTimeOffset.UtcNow));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        mockCadsService.Setup(s => s.GetAnimalDetailsAsync("UK123456700002", It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new NotFoundException("Animal 'UK123456700002' was not found."));
+        var details = await service.GetCattleDetailsAsync("uk1234567 00001", TestContext.Current.CancellationToken);
+
+        Assert.Equal("UK123456700001", details.EarTag);
+        Assert.Equal("Cattle", details.Species);
+        Assert.Equal("Female", details.Sex);
+        Assert.Equal(born, details.DateBirth);
+        Assert.Equal(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime), details.DateRegistered);
+        Assert.Equal(born, details.DateOnCph);
+        Assert.Equal(cph, details.CurrentLocation?.Identifier);
+        Assert.Equal(cph, details.RegisteredLocation?.Identifier);
+        Assert.Null(details.DeathLocation);
+        Assert.Equal("AA", details.BreedCode);
+        Assert.Equal("Alive", details.State);
+        Assert.Null(details.RestrictionStatus);
+        Assert.Equal("surrogate", details.DamType);
+        Assert.Equal("UK123456700010", details.GeneticDamEarTag);
+        Assert.Equal("UK123456700020", details.SurrogateDamEarTag);
+        Assert.Equal("UK123456700030", details.SireEarTag);
+        Assert.Equal("Big Ben", details.SireName);
+    }
+
+    [Fact]
+    public async Task GetCattleDetailsAsync_ReportsADeadAnimalWithItsDeathLocationAndNoCurrentHolding()
+    {
+        var cph = "12/345/6789";
+        var abattoir = "55/555/5555";
+        var born = new DateOnly(2026, 3, 1);
+        var died = new DateOnly(2026, 9, 1);
+        var submission = new Submission("ref1", cph, "user1");
+        var animal = new Animal(submission.AddAnimal("UK123456700001", dateBirth: born), "UK123456700001");
+        animal.PlaceOnHolding(cph, born, DateTimeOffset.UtcNow);
+        animal.RecordDeath(died, DateTimeOffset.UtcNow);
+        var death = Movement.ReportedOff(animal.Id, MovementReasons.Death, cph, died, submission.Id, "user1", DateTimeOffset.UtcNow);
+        death.ConfirmOn(abattoir, died, submission.Id, "abattoir1", DateTimeOffset.UtcNow);
+        context.Add(submission);
+        context.Add(animal);
+        context.Add(Movement.Birth(animal.Id, cph, born, submission.Id, "user1", DateTimeOffset.UtcNow));
+        context.Add(death);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var details = await service.GetCattleDetailsAsync("UK123456700001", TestContext.Current.CancellationToken);
+
+        Assert.Equal("Dead", details.State);
+        Assert.Null(details.CurrentLocation);
+        Assert.Null(details.DateOnCph);
+        Assert.Equal(cph, details.RegisteredLocation?.Identifier);
+        Assert.Equal(abattoir, details.DeathLocation?.Identifier);
+    }
+
+    [Fact]
+    public async Task GetCattleDetailsAsync_WorksOutTheDamTypeFromTheDams_WhenNoneWasGiven()
+    {
+        var submission = new Submission("ref1", "12/345/6789", "user1");
+        await StoreAnimalAsync(submission, "UK123456700001", "12/345/6789", new DateOnly(2026, 3, 1));
+        var genetic = submission.AddAnimal("UK123456700002", damGeneticEarTag: "UK123456700010");
+        context.Add(genetic);
+        context.Add(new Animal(genetic, "UK123456700002"));
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var noDams = await service.GetCattleDetailsAsync("UK123456700001", TestContext.Current.CancellationToken);
+        var geneticOnly = await service.GetCattleDetailsAsync("UK123456700002", TestContext.Current.CancellationToken);
+
+        Assert.Null(noDams.DamType);
+        Assert.Equal("genetic", geneticOnly.DamType);
+    }
+
+    [Theory]
+    [InlineData("UK999999900001")]
+    [InlineData(" ")]
+    public async Task GetCattleDetailsAsync_ThrowsNotFound_WhenTheDatabaseHasNoRecordOfTheAnimal(string earTag)
+    {
+        // An animal named only in a submission that was rejected before an animal record was made is not found.
+        var submission = new Submission("ref1", "12/345/6789", "user1");
+        submission.AddAnimal("UK999999900001");
+        context.Add(submission);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         await Assert.ThrowsAsync<NotFoundException>(() =>
-            service.GetCattleDetailsAsync("UK123456700002", TestContext.Current.CancellationToken));
+            service.GetCattleDetailsAsync(earTag, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task GetCattleForHoldingAsync_ReturnsMergedData()
+    public async Task GetCattleForHoldingAsync_ListsTheAnimalsCurrentlyOnTheHoldingFromTheDatabase()
     {
-        // Arrange
         var cph = "12/345/6789";
-        var earTag1 = "UK123456700001";
-        var earTag2 = "UK123456700002";
-
-        var cadsData = new List<CattleResponse> { new() { EarTag = earTag1, Status = "active", Breed = "Angus" } };
-
-        mockCadsService.Setup(s => s.GetCattleByCphAsync(cph, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(cadsData);
-
         var submission = new Submission("ref1", cph, "user1");
-        var animal1 = submission.AddAnimal(earTag1, "pending_update");
-        animal1.AddError("ERR01", "Test Error");
-        submission.AddAnimal(earTag2, "new_animal");
+        var here = await StoreAnimalAsync(submission, "UK123456700001", cph, new DateOnly(2026, 3, 1), sex: "Female", breed: "AA");
+        await StoreAnimalAsync(submission, "UK123456700002", "98/765/4321", new DateOnly(2026, 3, 1));
 
-        context.Set<Submission>().Add(submission);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var result = (await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken)).ToList();
 
-        // Act
-        var result = (await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken))
-            .ToList();
-
-        // Assert
-        Assert.Equal(2, result.Count);
-
-        var r1 = result.First(r => r.EarTag == earTag1);
-        Assert.Equal("pending_update", r1.Status); // Enhanced from local
-        Assert.Single(r1.Errors);
-        Assert.Equal("ERR01", r1.Errors[0].ErrorCode);
-
-        var r2 = result.First(r => r.EarTag == earTag2);
-        Assert.Equal("new_animal", r2.Status); // Added from local
+        var animal = Assert.Single(result);
+        Assert.Equal(here.EarTag, animal.EarTag);
+        Assert.Equal(new DateOnly(2026, 3, 1), animal.DateOnCph);
+        Assert.Equal("Female", animal.Sex);
+        Assert.Equal("AA", animal.Breed);
+        Assert.Equal("AA", animal.BreedCode);
+        Assert.Equal(AnimalStatuses.Pending, animal.Status);
     }
 
     [Fact]
-    public async Task GetCattleForHoldingAsync_AppliesFilterAfterMergingLocalRecords()
+    public async Task GetCattleForHoldingAsync_ReturnsTheCtsErrorsRecordedAgainstTheAnimal()
     {
-        // Arrange
         var cph = "12/345/6789";
-        var cadsData = new List<CattleResponse>
-        {
-            new()
-            {
-                EarTag = "UK123456700001",
-                Status = "Alive",
-                Sex = "Female",
-                BreedCode = "AA",
-                BreedName = "Aberdeen Angus",
-            },
-            new()
-            {
-                EarTag = "UK123456700002",
-                Status = "Alive",
-                Sex = "Male",
-                BreedCode = "AA",
-                BreedName = $"Aberdeen Angus",
-            },
-        };
-
-        mockCadsService.Setup(s => s.GetCattleByCphAsync(cph, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(cadsData);
-
         var submission = new Submission("ref1", cph, "user1");
-        submission.AddAnimal("UK123456700003", sex: "Female", breed: "AA");
+        await StoreAnimalAsync(
+            submission,
+            "UK123456700001",
+            cph,
+            new DateOnly(2026, 3, 1),
+            animal => animal.RecordCtsRejected([("CTWS192", "Ear tag already allocated")], DateTimeOffset.UtcNow));
 
-        context.Set<Submission>().Add(submission);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var animal = Assert.Single(await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken));
 
-        // Act
-        var females = (
-                await service.GetCattleForHoldingAsync(
-                    cph, new CattleFilter(Sex: "female"), TestContext.Current.CancellationToken))
-            .Select(c => c.EarTag)
-            .ToList();
-        var byTag = (
-                await service.GetCattleForHoldingAsync(
-                    cph, new CattleFilter(EarTag: "700002"), TestContext.Current.CancellationToken))
-            .Select(c => c.EarTag)
-            .ToList();
-        var unfiltered =
-            (await service.GetCattleForHoldingAsync(cph, new CattleFilter(), TestContext.Current.CancellationToken))
-            .ToList();
+        Assert.Equal(AnimalStatuses.Error, animal.Status);
+        var error = Assert.Single(animal.Errors);
+        Assert.Equal("CTWS192", error.ErrorCode);
+        Assert.Equal("Ear tag already allocated", error.ErrorText);
+    }
 
-        // Assert
+    [Fact]
+    public async Task GetCattleForHoldingAsync_LeavesOutAnimalsThatMovedOffOrDied()
+    {
+        var cph = "12/345/6789";
+        var submission = new Submission("ref1", cph, "user1");
+        var born = new DateOnly(2026, 3, 1);
+        await StoreAnimalAsync(submission, "UK123456700001", cph, born);
+        await StoreAnimalAsync(submission, "UK123456700002", cph, born, a => a.TakeOffHolding(born.AddDays(10), DateTimeOffset.UtcNow));
+        await StoreAnimalAsync(submission, "UK123456700003", cph, born, a => a.RecordDeath(born.AddDays(20), DateTimeOffset.UtcNow));
+
+        var result = await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken);
+
+        Assert.Equal(["UK123456700001"], result.Select(c => c.EarTag));
+    }
+
+    [Theory]
+    [InlineData("12-345-6789")]
+    [InlineData("123456789")]
+    [InlineData(" 12/345/6789 ")]
+    public async Task GetCattleForHoldingAsync_MatchesTheStoredHoldingWhateverTheSeparators(string requested)
+    {
+        var submission = new Submission("ref1", "12/345/6789", "user1");
+        await StoreAnimalAsync(submission, "UK123456700001", "12/345/6789", new DateOnly(2026, 3, 1));
+
+        var result = await service.GetCattleForHoldingAsync(requested, null, TestContext.Current.CancellationToken);
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public async Task GetCattleForHoldingAsync_AppliesTheSearchFilters()
+    {
+        var cph = "12/345/6789";
+        var submission = new Submission("ref1", cph, "user1");
+        var born = new DateOnly(2026, 3, 1);
+        await StoreAnimalAsync(submission, "UK123456700001", cph, born, sex: "Female", breed: "AA");
+        await StoreAnimalAsync(submission, "UK123456700002", cph, born, sex: "Male", breed: "AA");
+        await StoreAnimalAsync(submission, "UK123456700003", cph, born, sex: "Female", breed: "HF");
+
+        var females = (await service.GetCattleForHoldingAsync(cph, new CattleFilter(Sex: "female"), TestContext.Current.CancellationToken))
+            .Select(c => c.EarTag);
+        var byTag = (await service.GetCattleForHoldingAsync(cph, new CattleFilter(EarTag: "700 002"), TestContext.Current.CancellationToken))
+            .Select(c => c.EarTag);
+        var byBreed = (await service.GetCattleForHoldingAsync(cph, new CattleFilter(Breed: "aa"), TestContext.Current.CancellationToken))
+            .Select(c => c.EarTag);
+        var unfiltered = await service.GetCattleForHoldingAsync(cph, new CattleFilter(), TestContext.Current.CancellationToken);
+
         Assert.Equal(["UK123456700001", "UK123456700003"], females);
         Assert.Equal(["UK123456700002"], byTag);
-        Assert.Equal(3, unfiltered.Count);
+        Assert.Equal(["UK123456700001", "UK123456700002"], byBreed);
+        Assert.Equal(3, unfiltered.Count());
     }
 
     [Fact]
@@ -215,6 +282,35 @@ public class CattleServiceTests
         Assert.Empty(result);
     }
 
+    private async Task<Animal> StoreAnimalAsync(
+        Submission submission,
+        string earTag,
+        string cph,
+        DateOnly since,
+        Action<Animal>? then = null,
+        string? sex = null,
+        string? breed = null)
+    {
+        var submissionAnimal = submission.AddAnimal(earTag, dateBirth: since, sex: sex, breed: breed);
+        var animal = new Animal(submissionAnimal, earTag);
+        animal.PlaceOnHolding(cph, since, DateTimeOffset.UtcNow);
+        then?.Invoke(animal);
+
+        if (context.Entry(submission).State == EntityState.Detached)
+        {
+            context.Set<Submission>().Add(submission);
+        }
+        else
+        {
+            // The submission is already stored; its new animal has its key set, so it must be added explicitly.
+            context.Set<SubmissionAnimal>().Add(submissionAnimal);
+        }
+
+        context.Set<Animal>().Add(animal);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+        return animal;
+    }
+
     private class TestDbContext(DbContextOptions<TestDbContext> options)
         : DbContext(options)
     {
@@ -244,6 +340,10 @@ public class CattleServiceTests
                 builder.ToTable("submission_animal_errors", "public");
                 builder.HasKey(e => e.Id);
             });
+
+            modelBuilder.ApplyConfiguration(new AnimalConfiguration());
+            modelBuilder.ApplyConfiguration(new AnimalErrorConfiguration());
+            modelBuilder.ApplyConfiguration(new MovementConfiguration());
         }
     }
 }

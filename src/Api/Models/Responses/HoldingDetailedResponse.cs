@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Responses;
+namespace Defra.Livestock.Api.Models.Responses;
 
 using System.ComponentModel;
 

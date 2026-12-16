@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models;
+namespace Defra.Livestock.Api.Models;
 
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Models.Responses;
 
 /// <summary>
 /// Optional filters for the cattle-on-holding query. All comparisons are case-insensitive;

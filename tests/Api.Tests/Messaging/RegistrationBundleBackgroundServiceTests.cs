@@ -2,12 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Messaging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Messaging.Registration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using RegistrationBundleBackgroundService = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleBackgroundService;
 
 public class RegistrationBundleBackgroundServiceTests
 {

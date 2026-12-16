@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.ComponentModel.DataAnnotations;
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 

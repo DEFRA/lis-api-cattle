@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Krds;
+namespace Defra.Livestock.Api.Models.Krds;
 
 /// <summary>
 /// An association between a user account and a CPH (<c>CphAssociationDto</c> in the keeper-data-api V2 contract).

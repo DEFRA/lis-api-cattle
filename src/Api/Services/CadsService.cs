@@ -2,15 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
 using System.Globalization;
 using Amazon.Runtime;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Cads;
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Models.Cads;
+using Defra.Livestock.Api.Models.Responses;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations;

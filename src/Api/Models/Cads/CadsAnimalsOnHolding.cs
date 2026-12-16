@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Cads;
+namespace Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// Represents a page of animals currently on a holding, as returned by the CADS bovine animals-on-holding endpoint.
