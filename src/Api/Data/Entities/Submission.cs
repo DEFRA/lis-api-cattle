@@ -50,25 +50,15 @@ public class Submission
 
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public DateTimeOffset? UpdatedAt { get; private set; }
+    public DateTimeOffset? UpdatedAt { get; }
 
     public string? CorrelationId { get; private set; }
 
-    public long? CtsReceiptNumber { get; private set; }
+    public string? ErrorCode { get; }
 
-    public DateTimeOffset? CtsSentAt { get; private set; }
+    public string? ErrorText { get; }
 
-    public string? ErrorCode { get; private set; }
-
-    public string? ErrorText { get; private set; }
-
-    public DateTimeOffset? CompletedAt { get; private set; }
-
-    public DateTimeOffset? CtsLastPolledAt { get; private set; }
-
-    public CtsRequest? CtsRequest { get; private set; }
-
-    public bool HasCtsOutcome => CtsReceiptNumber.HasValue || Status == Statuses.Error;
+    public DateTimeOffset? CompletedAt { get; }
 
     public IReadOnlyCollection<SubmissionAnimal> Animals => animals.AsReadOnly();
 
@@ -127,93 +117,6 @@ public class Submission
     public void RecordCorrelationId(string? correlationId)
     {
         CorrelationId = string.IsNullOrWhiteSpace(correlationId) ? null : correlationId;
-    }
-
-    public CtsRequest RecordCtsRequest(string txnId, string operation, string payload)
-    {
-        if (CtsRequest != null)
-        {
-            throw new InvalidOperationException($"Submission {Id} already has a CTS request.");
-        }
-
-        CtsRequest = new CtsRequest(Id, txnId, operation, payload);
-        UpdatedAt = DateTimeOffset.UtcNow;
-        return CtsRequest;
-    }
-
-    public void MarkAsSentToCts(long receiptNumber, DateTimeOffset sentAt)
-    {
-        if (CtsRequest == null)
-        {
-            throw new InvalidOperationException($"Submission {Id} cannot be marked as sent without a stored CTS request.");
-        }
-
-        CtsRequest.RecordReceipt(receiptNumber, sentAt);
-        CtsReceiptNumber = receiptNumber;
-        CtsSentAt = sentAt;
-        ErrorCode = null;
-        ErrorText = null;
-        Status = Statuses.Submitted;
-        UpdatedAt = DateTimeOffset.UtcNow;
-    }
-
-    public void MarkAsCtsFailed(string errorCode, string errorText)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorText);
-
-        // A bundle that CTS did not accept must never look as though it was sent.
-        CtsRequest?.RecordFailure($"{errorCode}: {errorText}");
-        CtsReceiptNumber = null;
-        CtsSentAt = null;
-        ErrorCode = errorCode;
-        ErrorText = errorText;
-        Status = Statuses.Error;
-        UpdatedAt = DateTimeOffset.UtcNow;
-    }
-
-    /// <summary>Records when CTS was last asked for this bundle's results, so the poller can take the longest-waiting bundles first.</summary>
-    /// <param name="polledAt">When CTS was asked.</param>
-    public void RecordCtsPoll(DateTimeOffset polledAt)
-    {
-        CtsLastPolledAt = polledAt;
-    }
-
-    /// <summary>
-    /// Completes the bundle once every animal has its final CTS outcome: <see cref="Statuses.Complete"/> when CTS
-    /// accepted them all, otherwise <see cref="Statuses.CompleteWithErrors"/>, with the failures on the animals.
-    /// </summary>
-    /// <param name="completedAt">When the bundle completed.</param>
-    /// <returns><see langword="true"/> if the bundle was completed by this call.</returns>
-    public bool TryCompleteFromCtsResults(DateTimeOffset completedAt)
-    {
-        if (CompletedAt.HasValue || animals.Count == 0 || !animals.All(a => a.HasFinalCtsOutcome))
-        {
-            return false;
-        }
-
-        Status = animals.Any(a => a.Status == Statuses.Error) ? Statuses.CompleteWithErrors : Statuses.Complete;
-        CompletedAt = completedAt;
-        UpdatedAt = completedAt;
-        return true;
-    }
-
-    /// <summary>
-    /// Marks a sent bundle as errored because its CTS results can never be fetched (for example CTS does not know
-    /// the receipt). The receipt is kept for reconciliation; the bundle is not polled again.
-    /// </summary>
-    /// <param name="errorCode">The CTS error code.</param>
-    /// <param name="errorText">The CTS error text.</param>
-    /// <param name="failedAt">When the bundle was marked as errored.</param>
-    public void MarkAsCtsResultsFailed(string errorCode, string errorText, DateTimeOffset failedAt)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
-        ArgumentException.ThrowIfNullOrWhiteSpace(errorText);
-
-        ErrorCode = errorCode;
-        ErrorText = errorText;
-        Status = Statuses.Error;
-        UpdatedAt = failedAt;
     }
 
     public void RefreshStatusFromAnimals()

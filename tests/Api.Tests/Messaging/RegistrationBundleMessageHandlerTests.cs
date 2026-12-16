@@ -1,4 +1,4 @@
-// <copyright file="RegistrationBundleMessageHandlerTests.cs" company="Defra">
+﻿// <copyright file="RegistrationBundleMessageHandlerTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -24,7 +24,7 @@ public class RegistrationBundleMessageHandlerTests
         string? seenCorrelationId = null;
         inner.Setup(h => h.HandleAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => seenCorrelationId = CorrelationIdContext.Value)
-            .ReturnsAsync(RegistrationBundleOutcome.Sent);
+            .ReturnsAsync(RegistrationBundleOutcome.Stored);
         var envelope = Envelope(RegistrationBundleHandlerTests.Message(), correlationId: "corr-from-envelope");
 
         // Act
@@ -43,7 +43,7 @@ public class RegistrationBundleMessageHandlerTests
         string? seenCorrelationId = null;
         inner.Setup(h => h.HandleAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => seenCorrelationId = CorrelationIdContext.Value)
-            .ReturnsAsync(RegistrationBundleOutcome.Sent);
+            .ReturnsAsync(RegistrationBundleOutcome.Stored);
 
         // Act
         await CreateHandler().HandleAsync(Envelope(RegistrationBundleHandlerTests.Message()), TestContext.Current.CancellationToken);
@@ -89,7 +89,7 @@ public class RegistrationBundleMessageHandlerTests
         var handled = false;
         inner.Setup(h => h.HandleAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => handled = true)
-            .ReturnsAsync(RegistrationBundleOutcome.Sent);
+            .ReturnsAsync(RegistrationBundleOutcome.Stored);
         events.Setup(e => e.PublishBirthsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Callback(() => Assert.True(handled))
             .Returns(Task.CompletedTask);
@@ -108,7 +108,7 @@ public class RegistrationBundleMessageHandlerTests
     {
         // Arrange
         inner.Setup(h => h.HandleAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(RegistrationBundleOutcome.Sent);
+            .ReturnsAsync(RegistrationBundleOutcome.Stored);
         events.Setup(e => e.PublishBirthsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("SNS is down"));
 

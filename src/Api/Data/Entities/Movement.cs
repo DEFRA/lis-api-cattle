@@ -62,7 +62,7 @@ public class Movement
 
     public Guid? OffSubmissionId { get; private set; }
 
-    /// <summary>Gets whether CTS has been told about the off side (see <see cref="MovementCtsStatuses"/>).</summary>
+    /// <summary>Gets whether CTS has been told about the off side (see <see cref="CtsStatuses"/>).</summary>
     public string? OffCtsStatus { get; private set; }
 
     public string? OffCtsError { get; private set; }
@@ -83,7 +83,7 @@ public class Movement
 
     public Guid? OnSubmissionId { get; private set; }
 
-    /// <summary>Gets whether CTS has been told about the on side (see <see cref="MovementCtsStatuses"/>).</summary>
+    /// <summary>Gets whether CTS has been told about the on side (see <see cref="CtsStatuses"/>).</summary>
     public string? OnCtsStatus { get; private set; }
 
     public string? OnCtsError { get; private set; }
@@ -131,7 +131,7 @@ public class Movement
     public static Movement ReportedOff(Guid animalId, string reason, string cph, DateOnly date, Guid submissionId, string confirmedBy, DateTimeOffset at)
     {
         var movement = new Movement(animalId, reason, confirmedBy, at);
-        movement.SetOff(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, MovementCtsStatuses.Pending);
+        movement.SetOff(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
         return movement;
     }
 
@@ -156,7 +156,7 @@ public class Movement
             movement.OffStatus = MovementSideStatuses.Expected;
         }
 
-        movement.SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, MovementCtsStatuses.Pending);
+        movement.SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
         return movement;
     }
 
@@ -175,7 +175,7 @@ public class Movement
             throw new InvalidOperationException($"Movement {Id} is not expecting an off to be confirmed (off is {OffStatus ?? "absent"}).");
         }
 
-        SetOff(OffCph!, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, MovementCtsStatuses.Pending);
+        SetOff(OffCph!, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
         UpdatedAt = at;
         if (death)
         {
@@ -199,35 +199,49 @@ public class Movement
             throw new InvalidOperationException($"Movement {Id} is not expecting an on to {cph}.");
         }
 
-        SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, MovementCtsStatuses.Pending);
+        SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
         UpdatedAt = at;
     }
 
     /// <summary>
-    /// Records what CTS did with the request a bundle sent, against each side that bundle reported.
+    /// Records what CTS said about the side a bundle reported (see <see cref="CtsStatuses"/>). A final answer is
+    /// never undone by a later <see cref="CtsStatuses.Sent"/>, so recording the same outcome again changes nothing.
     /// </summary>
-    /// <param name="submissionId">The bundle that was sent.</param>
-    /// <param name="accepted">Whether CTS accepted the request.</param>
-    /// <param name="error">The CTS error, when it did not.</param>
+    /// <param name="submissionId">The bundle that reported the side.</param>
+    /// <param name="status">What CTS said.</param>
+    /// <param name="error">The CTS error, when it rejected or failed the side.</param>
     /// <param name="at">When the outcome was recorded.</param>
-    public void RecordCtsOutcome(Guid submissionId, bool accepted, string? error, DateTimeOffset at)
+    /// <returns><see langword="true"/> if the movement changed.</returns>
+    public bool RecordCtsOutcome(Guid submissionId, string status, string? error, DateTimeOffset at)
     {
-        var status = accepted ? MovementCtsStatuses.Sent : MovementCtsStatuses.Failed;
-        var errorText = accepted ? null : error;
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+        var errorText = status is CtsStatuses.Rejected or CtsStatuses.Failed ? error : null;
+        var changed = false;
 
-        if (OffSubmissionId == submissionId && OffCtsStatus is not null)
+        if (OffSubmissionId == submissionId && OffCtsStatus is not null && Changes(OffCtsStatus, OffCtsError))
         {
             OffCtsStatus = status;
             OffCtsError = errorText;
-            UpdatedAt = at;
+            changed = true;
         }
 
-        if (OnSubmissionId == submissionId && OnCtsStatus is not null)
+        if (OnSubmissionId == submissionId && OnCtsStatus is not null && Changes(OnCtsStatus, OnCtsError))
         {
             OnCtsStatus = status;
             OnCtsError = errorText;
+            changed = true;
+        }
+
+        if (changed)
+        {
             UpdatedAt = at;
         }
+
+        return changed;
+
+        bool Changes(string current, string? currentError) =>
+            !(CtsStatuses.IsFinal(current) && status == CtsStatuses.Sent)
+            && (current != status || currentError != errorText);
     }
 
     private void SetOff(string cph, DateOnly date, string status, Guid submissionId, string confirmedBy, DateTimeOffset at, string? ctsStatus)

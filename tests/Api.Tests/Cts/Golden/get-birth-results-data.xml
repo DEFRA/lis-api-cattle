@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?><GetResults SchemaVersion="1.0" ProgramName="LIS Cattle API" ProgramVersion="1.0" RequestTimeStamp="2026-12-16T10:00:00Z" xmlns="http://defra.bcms.ctws/get_asynchronus_results">
+  <Authentication>
+    <CTS_OL_User Usr="cts-user" Pwd="cts-password" xmlns="" />
+  </Authentication>
+  <Receipt Num="4242" />
+</GetResults>

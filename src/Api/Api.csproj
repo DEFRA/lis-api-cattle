@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Integrations.Cads\Integrations.Cads.csproj" />
+    <ProjectReference Include="..\Integrations.Cts\Integrations.Cts.csproj" />
     <ProjectReference Include="..\Integrations.Krds\Integrations.Krds.csproj" />
     <ProjectReference Include="..\Messaging\Messaging.csproj" />
   </ItemGroup>

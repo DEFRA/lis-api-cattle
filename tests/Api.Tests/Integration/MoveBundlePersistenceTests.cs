@@ -1,4 +1,4 @@
-// <copyright file="MoveBundlePersistenceTests.cs" company="Defra">
+﻿// <copyright file="MoveBundlePersistenceTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -12,7 +12,6 @@ using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Tests.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using Npgsql;
 using MoveBundleHandler = Defra.Livestock.Api.Messaging.Move.MoveBundleHandler;
 using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
@@ -29,25 +28,21 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
     private const string Buyer = "20/202/2020";
     private const string Abattoir = "30/303/3030";
 
-    private readonly Mock<ICtsWebClient> cts = new();
-
     [Fact]
     public async Task AnAnimalIsBornMovedBuyerFirstConfirmedByTheSellerThenDies_AndEverySideChangeIsInTheHistory()
     {
-        cts.Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         var registration = RegistrationBundleHandlerTests.Message(animals: 1);
         var earTag = registration.Bundle.Animals[0].EarTag;
         await using (var db = postgres.CreateRetryingDbContext())
         {
-            await new RegistrationBundleHandler(db, new PostgresSubmissionLocker(), cts.Object, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
+            await new RegistrationBundleHandler(db, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
                 .HandleAsync(registration, TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(MoveBundleOutcome.Sent, await MoveAsync(Buyer, "on", earTag, "buyer"));
-        Assert.Equal(MoveBundleOutcome.Sent, await MoveAsync(Farm, "off", earTag, "seller"));
-        Assert.Equal(MoveBundleOutcome.Sent, await MoveAsync(Buyer, "off", earTag, "buyer", reason: "death"));
-        Assert.Equal(MoveBundleOutcome.Sent, await MoveAsync(Abattoir, "on", earTag, "abattoir"));
+        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Buyer, "on", earTag, "buyer"));
+        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Farm, "off", earTag, "seller"));
+        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Buyer, "off", earTag, "buyer", reason: "death"));
+        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Abattoir, "on", earTag, "abattoir"));
 
         await using var check = postgres.CreateDbContext();
         var animal = await check.Set<Animal>().SingleAsync(a => a.EarTag == CtsFormat.EarTag(earTag), TestContext.Current.CancellationToken);
@@ -74,21 +69,19 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
     [Fact]
     public async Task TwoBundlesMovingTheSameAnimalAtOnce_AreAppliedOneAfterTheOther()
     {
-        cts.Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         var registration = RegistrationBundleHandlerTests.Message(animals: 1);
         var earTag = registration.Bundle.Animals[0].EarTag;
         await using (var db = postgres.CreateRetryingDbContext())
         {
-            await new RegistrationBundleHandler(db, new PostgresSubmissionLocker(), cts.Object, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
+            await new RegistrationBundleHandler(db, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
                 .HandleAsync(registration, TestContext.Current.CancellationToken);
         }
 
         // Both report the animal off the farm; only one can succeed, because the second sees it already off.
         var outcomes = await Task.WhenAll(MoveAsync(Farm, "off", earTag, "a"), MoveAsync(Farm, "off", earTag, "b"));
 
-        Assert.Contains(MoveBundleOutcome.Sent, outcomes);
-        Assert.Contains(MoveBundleOutcome.NothingToSend, outcomes);
+        Assert.Contains(MoveBundleOutcome.Applied, outcomes);
+        Assert.Contains(MoveBundleOutcome.AllRejected, outcomes);
         await using var check = postgres.CreateDbContext();
         var animalId = await check.Set<Animal>().Where(a => a.EarTag == CtsFormat.EarTag(earTag)).Select(a => a.Id)
             .SingleAsync(TestContext.Current.CancellationToken);
@@ -98,7 +91,7 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
     private async Task<MoveBundleOutcome> MoveAsync(string cph, string direction, string earTag, string by, string? reason = null)
     {
         await using var db = postgres.CreateRetryingDbContext();
-        var handler = new MoveBundleHandler(db, new PostgresSubmissionLocker(), new PostgresAnimalLocker(), cts.Object, TimeProvider.System, NullLogger<MoveBundleHandler>.Instance);
+        var handler = new MoveBundleHandler(db, new PostgresAnimalLocker(), TimeProvider.System, NullLogger<MoveBundleHandler>.Instance);
         return await handler.HandleAsync(
             new MoveBundleMessage
             {

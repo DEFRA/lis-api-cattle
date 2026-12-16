@@ -19,8 +19,6 @@ public static class DataServiceCollectionExtensions
             .AddPostgresDbContext<CattleDbContext>(PostgresConnectionType.ReadWrite)
             .AddPostgresDbContext<CattleReadDbContext>(PostgresConnectionType.ReadOnly);
 
-        services.AddSingleton<ISubmissionBatchClaimer, PostgresSubmissionBatchClaimer>();
-        services.AddSingleton<ISubmissionLocker, PostgresSubmissionLocker>();
         services.AddSingleton<IAnimalLocker, PostgresAnimalLocker>();
 
         return services;

@@ -7,7 +7,7 @@ namespace Defra.Livestock.Api.Tests.Cts;
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
-using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Integrations.Cts;
 
 public class CtsGetResultsRequestBuilderTests
 {

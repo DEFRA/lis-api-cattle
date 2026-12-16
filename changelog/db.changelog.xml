@@ -12,6 +12,7 @@
     <include file="schema/06/animals.sql" />
     <include file="schema/07/eartag_lifecycle.sql" />
     <include file="schema/08/movements.sql" />
+    <include file="schema/09/cts_schema.sql" />
 
     <!-- must be last -->
     <include file="schema/testcontainer.postgresql.sql" />

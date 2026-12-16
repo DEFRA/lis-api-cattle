@@ -1,4 +1,4 @@
-// <copyright file="MoveBundleMessageHandlerTests.cs" company="Defra">
+﻿// <copyright file="MoveBundleMessageHandlerTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -24,7 +24,7 @@ public class MoveBundleMessageHandlerTests
         string? seenCorrelationId = null;
         inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => seenCorrelationId = CorrelationIdContext.Value)
-            .ReturnsAsync(MoveBundleOutcome.Sent);
+            .ReturnsAsync(MoveBundleOutcome.Applied);
         var envelope = Envelope(MoveBundlePublisherTests.Message(), correlationId: "corr-from-envelope");
 
         // Act
@@ -43,7 +43,7 @@ public class MoveBundleMessageHandlerTests
         string? seenCorrelationId = null;
         inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => seenCorrelationId = CorrelationIdContext.Value)
-            .ReturnsAsync(MoveBundleOutcome.Sent);
+            .ReturnsAsync(MoveBundleOutcome.Applied);
 
         // Act
         await CreateHandler().HandleAsync(Envelope(MoveBundlePublisherTests.Message()), TestContext.Current.CancellationToken);
@@ -89,7 +89,7 @@ public class MoveBundleMessageHandlerTests
         var handled = false;
         inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
             .Callback(() => handled = true)
-            .ReturnsAsync(MoveBundleOutcome.Sent);
+            .ReturnsAsync(MoveBundleOutcome.Applied);
         events.Setup(e => e.PublishMovementsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Callback(() => Assert.True(handled))
             .Returns(Task.CompletedTask);
@@ -108,7 +108,7 @@ public class MoveBundleMessageHandlerTests
     {
         // Arrange
         inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(MoveBundleOutcome.Sent);
+            .ReturnsAsync(MoveBundleOutcome.Applied);
         events.Setup(e => e.PublishMovementsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("SNS is down"));
 

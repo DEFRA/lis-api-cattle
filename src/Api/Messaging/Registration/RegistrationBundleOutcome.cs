@@ -9,12 +9,9 @@ namespace Defra.Livestock.Api.Messaging.Registration;
 /// </summary>
 public enum RegistrationBundleOutcome
 {
-    /// <summary>The bundle was sent to CTS and the receipt stored.</summary>
-    Sent,
+    /// <summary>The bundle and its animals were stored.</summary>
+    Stored,
 
-    /// <summary>CTS rejected the bundle or could not be reached, and the bundle was marked as errored.</summary>
-    Failed,
-
-    /// <summary>The bundle already had a CTS outcome (a redelivered message), so nothing was done.</summary>
-    AlreadyHandled,
+    /// <summary>The bundle was already stored (a redelivered message), so nothing was done.</summary>
+    AlreadyStored,
 }

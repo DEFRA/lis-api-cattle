@@ -1,4 +1,4 @@
-// <copyright file="CattleEventPublisherTests.cs" company="Defra">
+﻿// <copyright file="CattleEventPublisherTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -11,8 +11,10 @@ using Defra.Livestock.Api.Cts;
 using Defra.Livestock.Api.Data.Locking;
 using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Api.Messaging.Move;
+using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Tests.Messaging;
+using Defra.Livestock.Messaging;
 using Defra.Livestock.Messaging.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -29,21 +31,16 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
     private const string Farm = "10/081/1234";
     private const string Buyer = "20/202/2020";
 
-    private readonly Mock<ICtsWebClient> cts = new();
     private readonly Mock<IMessagePublisher> bus = new();
     private readonly List<object> published = [];
+    private readonly CapturingSubscriber subscriber = new();
 
     [Fact]
     public async Task ARegisteredCalfMovedOffThenDying_PublishesItsBirthMoveAndDeathAsLisRecordedThem()
     {
         // Arrange
         Arrange();
-        var registration = RegistrationBundleHandlerTests.Message(animals: 1);
-        await using (var db = postgres.CreateRetryingDbContext())
-        {
-            await new RegistrationBundleHandler(db, new PostgresSubmissionLocker(), cts.Object, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
-                .HandleAsync(registration, TestContext.Current.CancellationToken);
-        }
+        var registration = await RegisterAsync();
 
         var earTag = CtsFormat.EarTag(registration.Bundle.Animals[0].EarTag)!;
         var offFarm = await MoveAsync(Farm, "off", registration.Bundle.Animals[0].EarTag, new DateOnly(2026, 11, 1));
@@ -76,26 +73,39 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
         Assert.Equal(death, deaths.SubmissionId);
         Assert.Equal(Buyer, deaths.Cph);
         Assert.Equal(new RecordedDeath(earTag, new DateOnly(2026, 11, 20)), Assert.Single(deaths.Deaths));
+
+        // The integrations in the process (CTS) are handed the same events.
+        Assert.Equal(published, subscriber.Events);
     }
 
     [Fact]
-    public async Task WhenTheTopicIsNotConfigured_NothingIsPublished()
+    public async Task WhenTheTopicIsNotConfigured_NothingIsPublished_ButTheSubscribersStillGetTheEvents()
     {
         // Arrange
         Arrange();
+        var registration = await RegisterAsync();
 
         // Act
-        await PublishAsync(p => p.PublishBirthsAsync(Guid.NewGuid(), TestContext.Current.CancellationToken), topicArn: string.Empty);
+        await PublishAsync(p => p.PublishBirthsAsync(registration.SubmissionId, TestContext.Current.CancellationToken), topicArn: string.Empty);
 
         // Assert
         Assert.Empty(published);
         bus.VerifyNoOtherCalls();
+        var births = Assert.IsType<BirthsRecorded>(Assert.Single(subscriber.Events));
+        Assert.Equal(registration.SubmissionId, births.SubmissionId);
+    }
+
+    private async Task<RegistrationBundleMessage> RegisterAsync()
+    {
+        var registration = RegistrationBundleHandlerTests.Message(animals: 1);
+        await using var db = postgres.CreateRetryingDbContext();
+        await new RegistrationBundleHandler(db, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
+            .HandleAsync(registration, TestContext.Current.CancellationToken);
+        return registration;
     }
 
     private void Arrange()
     {
-        cts.Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         bus.Setup(b => b.PublishAsync(It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .Callback<object, CancellationToken>((m, _) => published.Add(m))
             .ReturnsAsync(new SNSPublishResponse { MessageId = "m-1" });
@@ -107,6 +117,7 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
         var publisher = new CattleEventPublisher(
             db,
             bus.Object,
+            [subscriber],
             Options.Create(new AwsMessagingOptions { CattleEventsTopicArn = topicArn }),
             NullLogger<CattleEventPublisher>.Instance);
         await publish(publisher);
@@ -123,7 +134,7 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
 
         var submissionId = Guid.NewGuid();
         await using var db = postgres.CreateRetryingDbContext();
-        await new MoveBundleHandler(db, new PostgresSubmissionLocker(), new PostgresAnimalLocker(), cts.Object, TimeProvider.System, NullLogger<MoveBundleHandler>.Instance)
+        await new MoveBundleHandler(db, new PostgresAnimalLocker(), TimeProvider.System, NullLogger<MoveBundleHandler>.Instance)
             .HandleAsync(
                 new MoveBundleMessage
                 {
@@ -142,5 +153,22 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
                 },
                 TestContext.Current.CancellationToken);
         return submissionId;
+    }
+
+    private sealed class CapturingSubscriber : ICattleEventSubscriber
+    {
+        public List<object> Events { get; } = [];
+
+        public Task OnBirthsRecordedAsync(BirthsRecorded births, CancellationToken cancellationToken) => Capture(births);
+
+        public Task OnMovesRecordedAsync(MovesRecorded moves, CancellationToken cancellationToken) => Capture(moves);
+
+        public Task OnDeathsRecordedAsync(DeathsRecorded deaths, CancellationToken cancellationToken) => Capture(deaths);
+
+        private Task Capture(object cattleEvent)
+        {
+            Events.Add(cattleEvent);
+            return Task.CompletedTask;
+        }
     }
 }

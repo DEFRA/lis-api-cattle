@@ -10,21 +10,17 @@ using Amazon.SQS.Model;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Interfaces;
-using Defra.Livestock.Api.Jobs;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Messaging;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Quartz;
 
 public partial class HealthService(
     ILogger<HealthService> logger,
     CattleDbContext dbContext,
     IAmazonSQS sqsClient,
-    ISchedulerFactory schedulerFactory,
     IOptions<AwsMessagingOptions> awsOptions,
-    IOptions<CtsPollingJobOptions> ctsJobOptions,
     TimeSpan? checkTimeout = null,
     IEnumerable<MonitoredQueue>? monitoredQueues = null)
     : IHealthService
@@ -32,9 +28,7 @@ public partial class HealthService(
     private static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
     private readonly CattleDbContext dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     private readonly IAmazonSQS sqsClient = sqsClient ?? throw new ArgumentNullException(nameof(sqsClient));
-    private readonly ISchedulerFactory schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
     private readonly AwsMessagingOptions awsOptions = awsOptions?.Value ?? throw new ArgumentNullException(nameof(awsOptions));
-    private readonly CtsPollingJobOptions ctsJobOptions = ctsJobOptions?.Value ?? throw new ArgumentNullException(nameof(ctsJobOptions));
     private readonly ILogger<HealthService> logger = logger ?? throw new ArgumentNullException(nameof(logger));
     private readonly TimeSpan checkTimeout = checkTimeout ?? DefaultCheckTimeout;
 
@@ -46,9 +40,8 @@ public partial class HealthService(
         var dbTask = CheckDatabaseHealthAsync(cancellationToken);
         var queueTask = CheckQueueHealthAsync(cancellationToken);
         var bundleQueuesTask = CheckBundleQueuesHealthAsync(cancellationToken);
-        var quartzTask = CheckQuartzHealthAsync(cancellationToken);
 
-        await Task.WhenAll(dbTask, queueTask, bundleQueuesTask, quartzTask);
+        await Task.WhenAll(dbTask, queueTask, bundleQueuesTask);
 
         entries["database"] = await dbTask;
         entries["queue"] = await queueTask;
@@ -56,8 +49,6 @@ public partial class HealthService(
         {
             entries[key] = result;
         }
-
-        entries["quartz"] = await quartzTask;
 
         stopwatch.Stop();
 
@@ -161,164 +152,6 @@ public partial class HealthService(
         return queues
             .Select((q, index) => (Key: $"queue:{q.Name}", Result: results[index]))
             .ToDictionary(entry => entry.Key, entry => entry.Result);
-    }
-
-    public async Task<ComponentHealthResult> CheckQuartzHealthAsync(CancellationToken cancellationToken = default)
-    {
-        var stopwatch = Stopwatch.StartNew();
-
-        using var timeoutCts = new CancellationTokenSource(checkTimeout);
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
-
-        try
-        {
-            var scheduler = await schedulerFactory.GetScheduler(linkedCts.Token);
-
-            if (scheduler == null)
-            {
-                stopwatch.Stop();
-
-                return new ComponentHealthResult(
-                    nameof(HealthStatus.Unhealthy),
-                    "Quartz scheduler instance could not be obtained.",
-                    stopwatch.Elapsed);
-            }
-
-            if (IsQuartzSchedulerShuttingDown(scheduler))
-            {
-                stopwatch.Stop();
-
-                return new ComponentHealthResult(
-                    nameof(HealthStatus.Unhealthy),
-                    "Quartz scheduler is shutdown.",
-                    stopwatch.Elapsed,
-                    new Dictionary<string, object>
-                    {
-                        ["schedulerName"] = scheduler.SchedulerName,
-                        ["status"] = scheduler.Status.ToString(),
-                    });
-            }
-
-            var jobKey = new JobKey(nameof(CtsBundlePollingJob));
-            var jobExists = await scheduler.Exists(jobKey, linkedCts.Token);
-
-            var triggers = await scheduler.QueryTriggers(new TriggerQuery { Job = jobKey }, linkedCts.Token);
-            var triggerList = triggers.Items;
-
-            var data = new Dictionary<string, object>
-            {
-                ["schedulerName"] = scheduler.SchedulerName,
-                ["schedulerInstanceId"] = scheduler.SchedulerInstanceId,
-                ["status"] = scheduler.Status.ToString(),
-                ["jobEnabled"] = ctsJobOptions.Enabled,
-                ["jobExists"] = jobExists,
-                ["triggersCount"] = triggerList.Count,
-            };
-
-            if (ctsJobOptions.Enabled && !jobExists)
-            {
-                stopwatch.Stop();
-
-                return new ComponentHealthResult(
-                    nameof(HealthStatus.Unhealthy),
-                    $"Quartz background job '{nameof(CtsBundlePollingJob)}' is enabled in options but not registered in scheduler.",
-                    stopwatch.Elapsed,
-                    data);
-            }
-
-            if (ctsJobOptions.Enabled && triggerList.Count == 0)
-            {
-                stopwatch.Stop();
-
-                return new ComponentHealthResult(
-                    nameof(HealthStatus.Degraded),
-                    $"Quartz background job '{nameof(CtsBundlePollingJob)}' is registered but has no triggers scheduled.",
-                    stopwatch.Elapsed,
-                    data);
-            }
-
-            if (triggerList.Count > 0)
-            {
-                var trigger = triggerList[0];
-                var triggerState = trigger.State;
-                var nextFireTimeUtc = trigger.NextFireTimeUtc;
-
-                data["triggerKey"] = trigger.Key.ToString();
-                data["triggerState"] = triggerState.ToString();
-
-                AddDataIfNotNull(data, "nextFireTimeUtc", nextFireTimeUtc?.ToString("o"));
-
-                if (triggerState == TriggerState.Error)
-                {
-                    stopwatch.Stop();
-
-                    return new ComponentHealthResult(
-                        nameof(HealthStatus.Unhealthy),
-                        $"Quartz background trigger '{trigger.Key}' is in Error state.",
-                        stopwatch.Elapsed,
-                        data);
-                }
-
-                if (triggerState == TriggerState.Paused)
-                {
-                    stopwatch.Stop();
-
-                    return new ComponentHealthResult(
-                        nameof(HealthStatus.Degraded),
-                        $"Quartz background trigger '{trigger.Key}' is Paused.",
-                        stopwatch.Elapsed,
-                        data);
-                }
-            }
-
-            stopwatch.Stop();
-
-            var description = ctsJobOptions.Enabled
-                ? $"Quartz scheduler is healthy and '{nameof(CtsBundlePollingJob)}' is scheduled."
-                : "Quartz scheduler is healthy (background job is disabled by configuration).";
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Healthy),
-                description,
-                stopwatch.Elapsed,
-                data);
-        }
-        catch (OperationCanceledException ex) when (timeoutCts.IsCancellationRequested &&
-                                                    !cancellationToken.IsCancellationRequested)
-        {
-            stopwatch.Stop();
-
-            LogQuartzHealthCheckTimedOut(checkTimeout, ex);
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Unhealthy),
-                $"Quartz health check timed out after {checkTimeout.TotalSeconds}s.",
-                stopwatch.Elapsed);
-        }
-        catch (Exception ex)
-        {
-            stopwatch.Stop();
-
-            LogQuartzHealthCheckFailed(ex);
-
-            return new ComponentHealthResult(
-                nameof(HealthStatus.Unhealthy),
-                $"Quartz health check failed: {ex.Message}",
-                stopwatch.Elapsed);
-        }
-    }
-
-    private static bool IsQuartzSchedulerShuttingDown(IScheduler scheduler)
-    {
-        return scheduler.Status is SchedulerStatus.Shutdown or SchedulerStatus.ShuttingDown;
-    }
-
-    private static void AddDataIfNotNull(Dictionary<string, object> data, string key, object? value)
-    {
-        if (value != null)
-        {
-            data[key] = value;
-        }
     }
 
     private static string ExtractQueueName(string queueUrl)

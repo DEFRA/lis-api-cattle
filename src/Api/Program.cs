@@ -10,6 +10,7 @@ using System.Text.Json;
 using Defra.Livestock.Api.Authentication;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Cts;
 using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Endpoints.Cattle;
 using Defra.Livestock.Api.Endpoints.EarTag;
@@ -23,6 +24,7 @@ using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Logging;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Integrations.Cads;
+using Defra.Livestock.Integrations.Cts;
 using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
@@ -111,18 +113,18 @@ public static class Program
         builder.Services.AddKrdsIntegration(builder.Configuration);
         builder.Services.AddScoped<IKrdsService, KrdsService>();
 
-        builder.Services.AddCtsServices(builder.Configuration);
-
         builder.Services.AddScoped<ICattleService, CattleService>();
         builder.Services.AddScoped<IEarTagService, EarTagService>();
-        builder.Services.AddScoped<ICtsBundleProcessorService, CtsBundleProcessorService>();
         builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
 
         if (!isGeneratingOpenApi)
         {
             builder.Services.AddAwsMessagingServices(builder.Configuration);
             builder.Services.AddCadsIntegration(builder.Configuration);
-            builder.Services.AddQuartzServices(builder.Configuration);
+
+            // CTS is fed the cattle events and its answers are recorded on LIS's records by CtsOutcomeRecorder.
+            builder.Services.AddCtsIntegration(builder.Configuration);
+            builder.Services.AddScoped<ICtsOutcomeRecorder, CtsOutcomeRecorder>();
         }
     }
 

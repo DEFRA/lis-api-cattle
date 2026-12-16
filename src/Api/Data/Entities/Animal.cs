@@ -7,8 +7,8 @@ namespace Defra.Livestock.Api.Data.Entities;
 /// <summary>
 /// The LIS master record for one animal, keyed by its ear tag (LREG-1003). It is created in the
 /// <see cref="AnimalStatuses.Pending"/> state when the registration bundle that names the animal is received, and it
-/// keeps a link to the submission and submission animal that created it. Errors CTS reports for the animal are
-/// recorded against it.
+/// keeps a link to the submission and submission animal that created it. What CTS says about its birth is recorded
+/// in <see cref="CtsStatus"/>, with any CTS errors, and never changes its status.
 /// </summary>
 public class Animal
 {
@@ -31,6 +31,7 @@ public class Animal
         Id = Guid.NewGuid();
         EarTag = earTag;
         Status = AnimalStatuses.Pending;
+        CtsStatus = CtsStatuses.Pending;
         DateBirth = submissionAnimal.DateBirth;
         Sex = submissionAnimal.Sex;
         Breed = submissionAnimal.Breed;
@@ -53,6 +54,13 @@ public class Animal
     public string EarTag { get; private set; } = string.Empty;
 
     public string Status { get; private set; } = string.Empty;
+
+    /// <summary>
+    /// Gets what CTS has said about the animal's birth (see <see cref="CtsStatuses"/>), or <see langword="null"/> for
+    /// an animal LIS did not register. It never changes <see cref="Status"/>: an animal stays pending until its
+    /// passport is issued.
+    /// </summary>
+    public string? CtsStatus { get; private set; }
 
     public DateOnly? DateBirth { get; private set; }
 
@@ -145,51 +153,45 @@ public class Animal
     }
 
     /// <summary>
-    /// Records that CTS accepted the animal: a pending animal becomes <see cref="AnimalStatuses.Registered"/>.
-    /// An animal that already has its outcome is left as it is.
+    /// Records what CTS said about the animal's birth (see <see cref="CtsStatuses"/>). When CTS rejected it, or
+    /// failed the request, each error is stored once per code, with the CTS source. The animal's own status is not
+    /// changed, and a final answer is never undone by a later <see cref="CtsStatuses.Sent"/>, so recording the same
+    /// outcome again changes nothing.
     /// </summary>
+    /// <param name="status">What CTS said.</param>
+    /// <param name="causes">The errors, as CTWS code and text.</param>
     /// <param name="at">When the outcome was recorded.</param>
     /// <returns><see langword="true"/> if the animal changed.</returns>
-    public bool RecordCtsAccepted(DateTimeOffset at)
+    public bool RecordCtsOutcome(string status, IEnumerable<(string ErrorCode, string ErrorText)> causes, DateTimeOffset at)
     {
-        if (Status != AnimalStatuses.Pending)
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+        ArgumentNullException.ThrowIfNull(causes);
+
+        if (CtsStatuses.IsFinal(CtsStatus) && status == CtsStatuses.Sent)
         {
             return false;
         }
 
-        Status = AnimalStatuses.Registered;
-        UpdatedAt = at;
-        return true;
-    }
-
-    /// <summary>
-    /// Records that CTS rejected the animal: a pending animal moves to <see cref="AnimalStatuses.Error"/>, and each
-    /// error is stored once per code, so recording the same CTS response again adds no rows.
-    /// </summary>
-    /// <param name="causes">The errors, as CTWS code and text.</param>
-    /// <param name="at">When the errors were recorded.</param>
-    /// <returns><see langword="true"/> if the animal changed.</returns>
-    public bool RecordCtsRejected(IEnumerable<(string ErrorCode, string ErrorText)> causes, DateTimeOffset at)
-    {
-        ArgumentNullException.ThrowIfNull(causes);
-
         var changed = false;
-        if (Status == AnimalStatuses.Pending)
+        if (CtsStatus != status)
         {
-            Status = AnimalStatuses.Error;
+            CtsStatus = status;
             changed = true;
         }
 
-        foreach (var (errorCode, errorText) in causes)
+        if (status is CtsStatuses.Rejected or CtsStatuses.Failed)
         {
-            if (string.IsNullOrWhiteSpace(errorCode)
-                || errors.Exists(e => string.Equals(e.ErrorCode, errorCode, StringComparison.Ordinal)))
+            foreach (var (errorCode, errorText) in causes)
             {
-                continue;
-            }
+                if (string.IsNullOrWhiteSpace(errorCode)
+                    || errors.Exists(e => string.Equals(e.ErrorCode, errorCode, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
 
-            errors.Add(new AnimalError(Id, errorCode, string.IsNullOrWhiteSpace(errorText) ? errorCode : errorText, CtsErrorSource, at));
-            changed = true;
+                errors.Add(new AnimalError(Id, errorCode, string.IsNullOrWhiteSpace(errorText) ? errorCode : errorText, CtsErrorSource, at));
+                changed = true;
+            }
         }
 
         if (changed)

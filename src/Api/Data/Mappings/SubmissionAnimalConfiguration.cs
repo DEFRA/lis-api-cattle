@@ -17,8 +17,6 @@ public class SubmissionAnimalConfiguration : IEntityTypeConfiguration<Submission
 
         builder.HasKey(e => e.Id).HasName("submission_animal_pk");
 
-        builder.Ignore(e => e.HasFinalCtsOutcome);
-
         // The entity creates its own ID, so an animal added to a bundle that is already stored is inserted rather
         // than mistaken for an existing row.
         builder.Property(e => e.Id)

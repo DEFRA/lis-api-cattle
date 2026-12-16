@@ -5,7 +5,7 @@
 namespace Defra.Livestock.Api.Messaging.Registration;
 
 /// <summary>
-/// Stores a queued registration bundle and sends it to CTS.
+/// Stores a queued registration bundle in LIS.
 /// </summary>
 public interface IRegistrationBundleHandler
 {
@@ -15,6 +15,6 @@ public interface IRegistrationBundleHandler
     /// <param name="message">The queued bundle.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The outcome. Once this returns, the message can be deleted.</returns>
-    /// <exception cref="Exception">The bundle could not be stored or its outcome saved. The message should be retried.</exception>
+    /// <exception cref="Exception">The bundle could not be stored. The message should be retried.</exception>
     Task<RegistrationBundleOutcome> HandleAsync(RegistrationBundleMessage message, CancellationToken cancellationToken = default);
 }

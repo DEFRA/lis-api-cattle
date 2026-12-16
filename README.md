@@ -32,8 +32,11 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
     `animals` and `movements` tables.
   - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
     [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
-  - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth requests. Locally this is
-    the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging).
+  - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth and Movement requests,
+    called by `CtsWebClient` in its own assembly (`src/Integrations.Cts`, added by `AddCtsIntegration`). Locally
+    this is the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging). CTSWeb runs legacy XML and SOAP
+    libraries, so the request matches the CTS proving-facility sender (cts-evidence) byte for byte: the golden files
+    in `tests/Api.Tests/Cts/Golden` pin it.
   - AWS SQS (registration and move bundles, CADS notifications, submission validation) and SNS (cattle events,
     validation events).
   - Postgres, through Entity Framework Core.
@@ -176,39 +179,36 @@ Registration bundles are submitted asynchronously (LREG-925).
 - The queue is read by the shared message bus (`src/Messaging`, on AWS.Messaging), which calls
   `RegistrationBundleMessageHandler` with the request's correlation ID restored from the message envelope. Messages
   on this queue are CloudEvents envelopes of type `defra.livestock.cattle.registration-bundle.v1`; anything else
-  goes to the dead-letter queue. For each message `RegistrationBundleHandler`:
-  1. stores the bundle and its animals (status `submitted`) and the CTSWeb `Register_Births_Asynchronous` request,
-     keyed by the submission ID, so a redelivered message is not stored twice. The request is stored without its
-     `Authentication` element, so the CTS Online password never reaches the database.
-     The same transaction marks the ear tag of each new animal record `USED`, if the tag is in the `eartag` table
-     and `NEW`. Any other tag is left unchanged and does not stop the registration. The tags stay `USED` if CTS
-     rejects the bundle;
-  2. locks the submission row and, if the bundle has no CTS outcome yet, sends the stored request through
-     `CtsWebClient` (one `Birth` row per animal, `TxnId` = the submission ID);
-  3. stores the CTS receipt number and sent time, or marks the bundle `error` with the CTS error code and text when
-     CTS rejects it or cannot be reached after `CtsWeb__MaxAttempts` attempts. CTS failures are not retried.
-- The message is deleted only after the outcome is saved. A database failure or an unreadable message leaves it on
+  goes to the dead-letter queue. For each message `RegistrationBundleHandler`, in one transaction keyed by the
+  submission ID (so a redelivered message is not stored twice):
+  1. stores the bundle and its animals (status `submitted`);
+  2. creates a `pending` animal record for each animal whose ear tag is not already allocated, places it on the birth
+     holding and records its birth journey. An animal whose tag is allocated, or repeated in the bundle, is marked
+     `error` (`CTWS192`, `CTWS204`) and gets no record; if every animal is turned down the bundle is `error`;
+  3. marks the ear tag of each new animal record `USED`, if the tag is in the `eartag` table and `NEW`. Any other
+     tag is left unchanged and does not stop the registration.
+  The animals stay `pending` until their passports are issued (still to be defined). CTS is told about the births
+  through the cattle events, after the bundle is stored (see [CTS](#cts)).
+- The message is deleted only after the bundle is stored. A database failure or an unreadable message leaves it on
   the queue, so SQS delivers it again after the visibility timeout and moves it to the dead-letter queue after the
   queue's `maxReceiveCount`. Each failed attempt is logged as a warning with the correlation ID; the dead-letter
   queue shows as `Degraded` on `GET /health/detailed`.
-- Several instances can run: SQS hides a received message from the others, and the row lock stops two deliveries
-  of the same bundle both sending it.
+- Several instances can run: SQS hides a received message from the others, and the unique submission ID stops two
+  deliveries of the same bundle both storing it.
 
-Move bundles from the cattle-move BFF are submitted the same way (LREG-1061), but are not stored:
+Move bundles from the cattle-move BFF are submitted the same way (LREG-1061):
 
 - `POST /v1/moves` checks the shape of the bundle (`MoveBundleRequestValidator`: CPH, `direction` of `on` or `off`,
   one to 1,000 animals each with an ear tag and `dateOfMove`), gives it a submission ID, and sends it to the SQS
   queue in `AWS__Queues__Move__QueueUrl`. It returns `200` with the ID, `400` for an invalid shape, or `503` when SQS
   cannot take the message.
 - The queue is read by the message bus in the same way, through `MoveBundleMessageHandler`, as CloudEvents envelopes
-  of type `defra.livestock.cattle.move-bundle.v1`. For each message `MoveBundleHandler` builds the CTSWeb
-  `Register_Movements_Asynchronous` request (`RegMovs`: one `Mov` row per animal at the holding CPH, `MType` = the
-  direction, `TxnId` = the submission ID) and sends it through `CtsWebClient`. The receipt, or the CTS error, is
-  logged with the submission and correlation IDs. Nothing is written to Postgres, and move results are not polled.
-- The message is deleted once CTS has answered: accepted, rejected, or already submitted (`CTWS807`, a redelivery
-  of a bundle CTS already has). When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, or the message
-  cannot be read, it is left on the queue for redelivery and goes to the dead-letter queue after the queue's
-  `maxReceiveCount`.
+  of type `defra.livestock.cattle.move-bundle.v1`. `MoveBundleHandler` applies the bundle to LIS in one transaction,
+  with the animals' rows locked: each animal's journey gets the side the bundle reported (an `off` from the holding
+  the animal is on, or an `on`, which expects the off from the holding it was on), the animal's holding changes,
+  and a death makes the animal and its ear tag dead. An animal LIS cannot move is marked `error` with the rule it
+  broke; if every animal is turned down the bundle is `error`. A redelivered bundle is not applied twice. CTS is
+  told about the moves and deaths through the cattle events (see [CTS](#cts)).
 - The bus extends a message's visibility timeout while it is being handled, so
   `AWS__Queues__{Name}__VisibilityTimeoutSeconds` only needs to outlast the bus's 5-second extension threshold
   (anything under 6 seconds is raised to 6).
@@ -246,21 +246,38 @@ Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
 
 Queue and topic naming rules, and the local and planned names, are in [docs/messaging.md](docs/messaging.md).
 
-CTS validates a bundle after it accepts it, so `CtsBundlePollingJob` (Quartz) fetches the results (LREG-926):
+### CTS
 
-- Each run claims up to `CtsPollingJob__BatchSize` bundles that are `submitted` with a receipt and no
-  `completed_at`, with `FOR UPDATE SKIP LOCKED` (bundles polled longest ago first), so two instances never poll the
-  same bundle in one cycle.
-- It makes one `Get_Register_Births_Validation_Results` call per bundle with the receipt. Each accepted row marks
-  its animal `complete`; each rejected row marks its animal `error` and stores one `submission_animal_errors` row
-  per CTS cause. Rows are matched to animals by `RowNum` through the stored request. Animals CTS has not returned
-  yet, and animals that already have an outcome, are left as they are, so polling the same results twice changes
-  nothing.
-- When every animal has an outcome the bundle is completed: `complete` if CTS accepted them all, otherwise
-  `complete_with_errors`, with `completed_at` and `updated_at` set. A completed bundle is not polled again.
-- "Results not ready" (`CTWS806`), CTS being unavailable and other CTS errors leave the bundle for the next run and
-  are logged with the bundle ID and correlation ID. A receipt CTS does not recognise (`CTWS002`) is retried until
-  `CtsPollingJob__UnknownReceiptMaxAgeHours` after the bundle was sent, then the bundle is marked `error`.
+CTS is told what LIS recorded, and its answers only add to LIS's records: LIS is the primary record. The CTS
+integration (`src/Integrations.Cts`, added by `AddCtsIntegration`) is temporary, so it keeps its own tables in the
+`cts` schema, which can be dropped with it.
+
+AWS.Messaging routes a message by its type alone, so a second integration in the same process cannot also handle
+the cattle events from the topic. CTS therefore takes them in-process: `CattleEventPublisher` hands each event to
+every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` message on the CTS queue in
+`CtsQueue__QueueUrl`. From then on CTS runs on its own queue, read by the shared message bus:
+
+1. `CtsSubmitter` builds the CTSWeb request from the event (`Register_Births_Asynchronous` for births,
+   `Register_Movements_Asynchronous` for moves and deaths, a death being a `Mov` row with `MType` `death` at the
+   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.requests`, once per submission
+   and kind. The request is stored without its `Authentication` element, so no credentials reach the database.
+2. Under a lock on the request row, a request that has not been sent yet is sent through `CtsWebClient`, and the
+   receipt or CTS's rejection is saved. When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, nothing is
+   saved and the message is retried; `CTWS807` (already submitted, its receipt lost) is logged for reconciling.
+3. A sent request gets a `FetchCtsResults` message, delayed by `CtsQueue__ResultsPollDelaySeconds`.
+   `CtsResultsFetcher` asks for the validation results by receipt, records each answered row, and sends another
+   delayed message until CTS has answered every row. "Results not ready" (`CTWS806`), CTS being unavailable and
+   other CTS errors are asked about again later. A receipt CTS does not recognise (`CTWS002`) is asked about again
+   until `CtsQueue__UnknownReceiptMaxAgeHours` after the request was sent, then the request fails.
+
+The answers are recorded on LIS's records by the API's `CtsOutcomeRecorder` (`ICtsOutcomeRecorder`): the
+`cts_status` of each animal a registration created, or of the movement side a move bundle reported (`pending`,
+`sent`, `accepted`, `rejected` or `failed`), with CTS's errors on the animal (source `CTS`) or the movement side. No
+other status changes: an animal CTS rejects stays `pending`, and a move CTS rejects stands in LIS, for reconciling.
+Recording the same answer again changes nothing, and a final answer is never taken back to `sent`.
+
+Each message is retried by SQS until it succeeds and goes to the CTS dead-letter queue after the queue's
+`maxReceiveCount`; `GET /health/detailed` reports `queue:cts` as `Degraded` while that queue holds messages.
 
 ## Prerequisites
 
@@ -439,7 +456,7 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__WaitTimeSeconds` | SQS long-poll wait | `5` |
 | `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue, not the validation queue | none (set in CDP) |
 | `AWS__Queues__{Name}__DeadLetterQueueUrl` | The queue's dead-letter queue. Only read by `GET /health/detailed`, which reports the queue as `Degraded` while it holds messages | none (set in CDP) |
-| `AWS__Queues__{Name}__EnableConsumer` | Read that queue and send its bundles to CTS | `true` |
+| `AWS__Queues__{Name}__EnableConsumer` | Read that queue and store or apply its bundles | `true` |
 | `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. The bus extends it while the bundle is handled; at least 6 | `300` |
 | `AWS__CattleEventsTopicArn` | SNS topic the births, deaths and moves LIS records are published to. Empty: nothing is published | none (set in CDP) |
 | `CadsNotifications__QueueUrl` | SQS queue of cattle events to post to CADS, subscribed to the cattle events topic. Empty: CADS is not notified | none (set in CDP) |
@@ -450,11 +467,11 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `SubmissionValidation__MaxDamAgeInYears` | Maximum dam age | `20` |
 | `SubmissionValidation__MinCalvingIntervalDays` | Minimum days between calvings | `240` |
 | `SubmissionValidation__MaxApplicationLateDays` | Latest days after birth to apply | `27` |
-| `CtsPollingJob__Enabled` | Run the CTS polling job | `true` |
-| `CtsPollingJob__CronSchedule` | Quartz cron schedule | `0/30 * * * * ?` |
-| `CtsPollingJob__PollingIntervalSeconds` | Polling interval | `30` |
-| `CtsPollingJob__BatchSize` | Bundles claimed per run | `10` |
-| `CtsPollingJob__UnknownReceiptMaxAgeHours` | Hours after sending that a bundle whose receipt CTS does not recognise is marked `error` | `24` |
+| `CtsQueue__QueueUrl` | The CTS queue: what to send to CTS, and the delayed results fetches. Unset, nothing is sent to CTS | — |
+| `CtsQueue__DeadLetterQueueUrl` | The CTS queue's dead-letter queue, reported by `GET /health/detailed` | — |
+| `CtsQueue__EnableConsumer` | Read the CTS queue | `true` |
+| `CtsQueue__ResultsPollDelaySeconds` | Seconds before CTS is asked for a request's results, and between asks (at most 900) | `60` |
+| `CtsQueue__UnknownReceiptMaxAgeHours` | Hours after sending that a request whose receipt CTS does not recognise fails | `24` |
 | `CtsWeb__Url` | CTS Web Services `DefraDataTransferPublicNWSE.asmx` URL | `http://lis-fake-service/cts_ws/DefraDataTransferPublicNWSE.asmx` |
 | `CtsWeb__ServiceName` | CTS service name in the `TransferDataHex` envelope | set in CDP |
 | `CtsWeb__DthUsername` | Secret. `TransferDataHex` user name | empty |
@@ -509,7 +526,7 @@ End-to-end journeys are covered by [lis-journey-tests](https://github.com/DEFRA/
 
 ## Monitoring
 
-- Health check: `GET /health` is the platform's liveness probe and only confirms the service is running, so a database or queue outage does not get every instance restarted. `GET /health/detailed` checks the database, the queue and the Quartz scheduler, and returns `503` when any of them is unhealthy or degraded. Both are anonymous.
+- Health check: `GET /health` is the platform's liveness probe and only confirms the service is running, so a database or queue outage does not get every instance restarted. `GET /health/detailed` checks the database and the queues (each queue's dead-letter queue included), and returns `503` when any of them is unhealthy or degraded. Both are anonymous.
 - Logs: OpenSearch dashboard per environment, linked from the [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) under Logs
 - Metrics: Grafana dashboard per environment, linked from the [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) under Metrics
 

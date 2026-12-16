@@ -7,6 +7,7 @@
     <!-- The Liquibase schema, applied to the Testcontainers Postgres by the integration tests. -->
     <None Include="..\..\changelog\schema\**\*.sql" LinkBase="changelog\schema" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Cts\Schemas\*.xsd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Cts\Golden\*.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\Api.csproj" />
