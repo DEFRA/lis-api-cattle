@@ -29,10 +29,13 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
     `ClientSecret`). Nothing reads animal data from CADS: the cattle endpoints
     (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) and submission validation read the API's own
-    `animals` and `movements` tables. The `CadsApi` settings are kept for the CADS notifications still to come.
+    `animals` and `movements` tables.
+  - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
+    [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
   - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth requests. Locally this is
     the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging).
-  - AWS SQS (registration bundles and submission validation) and SNS (validation events).
+  - AWS SQS (registration and move bundles, CADS notifications, submission validation) and SNS (cattle events,
+    validation events).
   - Postgres, through Entity Framework Core.
 
 ### Endpoints
@@ -209,6 +212,29 @@ Move bundles from the cattle-move BFF are submitted the same way (LREG-1061), bu
 - The bus extends a message's visibility timeout while it is being handled, so
   `AWS__Queues__{Name}__VisibilityTimeoutSeconds` only needs to outlast the bus's 5-second extension threshold
   (anything under 6 seconds is raised to 6).
+
+#### Cattle events and CADS notifications
+
+Once a bundle is applied in LIS, the bundle's message handler publishes what it recorded to the SNS topic in
+`AWS__CattleEventsTopicArn`: `BirthsRecorded` for a registration bundle, and `MovesRecorded` or `DeathsRecorded`
+for a move bundle (a death is an `off` move with reason `death`). The contracts are in `src/Messaging/Contracts`.
+
+- Each event is built from what LIS stored for the submission (`CattleEventPublisher`), so it carries LIS's
+  recorded facts, not the request.
+- It is published on every delivery of the bundle's message, including a redelivery the handler had already
+  applied, so an event lost to a failure is sent again. Consumers treat the submission ID as the idempotency key.
+- If publishing fails, the bundle's message is retried. If the topic is not set, nothing is published and a
+  warning is logged.
+
+The CADS integration (`src/Integrations.Cads`, added by `AddCadsIntegration`) reads the queue in
+`CadsNotifications__QueueUrl`, which is subscribed to the topic, and posts each event to CADS (fire and forget):
+
+- Births, moves and deaths go to `CadsApi__BirthsResource`, `CadsApi__MovesResource` and `CadsApi__DeathsResource`,
+  with the submission ID in an `Idempotency-Key` header and the correlation ID in `x-cdp-request-id`. The CADS
+  contract is not yet agreed: the resources and the payload (the event as published) are placeholders.
+- When CADS cannot take a notification, SQS delivers it again, and moves it to the queue's dead-letter queue after
+  its `maxReceiveCount`.
+- `Integrations.Cads/Delta` holds the skeleton of the CADS delta of changes. Nothing implements or reads it yet.
 
 Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
 
@@ -414,6 +440,10 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__Queues__{Name}__DeadLetterQueueUrl` | The queue's dead-letter queue. Only read by `GET /health/detailed`, which reports the queue as `Degraded` while it holds messages | none (set in CDP) |
 | `AWS__Queues__{Name}__EnableConsumer` | Read that queue and send its bundles to CTS | `true` |
 | `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. The bus extends it while the bundle is handled; at least 6 | `300` |
+| `AWS__CattleEventsTopicArn` | SNS topic the births, deaths and moves LIS records are published to. Empty: nothing is published | none (set in CDP) |
+| `CadsNotifications__QueueUrl` | SQS queue of cattle events to post to CADS, subscribed to the cattle events topic. Empty: CADS is not notified | none (set in CDP) |
+| `CadsNotifications__EnableConsumer` | Read that queue and post to CADS | `true` |
+| `CadsNotifications__VisibilityTimeoutSeconds` | How long a received notification is hidden from other instances; at least 6 | `60` |
 | `SubmissionValidation__MinDamAgeInMonths` | Minimum dam age | `15` |
 | `SubmissionValidation__MaxDamAgeInYears` | Maximum dam age | `20` |
 | `SubmissionValidation__MinCalvingIntervalDays` | Minimum days between calvings | `240` |
@@ -449,6 +479,8 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CadsApi__ClientId` | CADS Basic client ID | empty |
 | `CadsApi__ClientSecret` | Secret. CADS Basic client secret | empty |
 | `CadsApi__GatewayApiKey` | Secret. CDP developer API key, for the dev gateway only | none |
+| `CadsApi__BirthsResource`, `CadsApi__MovesResource`, `CadsApi__DeathsResource` | CADS resources the notifications are posted to (placeholders until the CADS contract is agreed) | `api/v1/births`, `api/v1/moves`, `api/v1/deaths` |
+| `CadsApi__NotifyTimeout` | Timeout in ms for posting one notification | `30000` |
 | `CadsApi__CircuitBreakerConsecutiveFailureThreshold` | Consecutive failure threshold for CADS circuit breaker | `5` |
 | `CadsApi__CircuitBreakerFailureRatio` | Failure ratio threshold for CADS circuit breaker | `0.5` |
 | `CadsApi__CircuitBreakerSamplingDuration` | Sampling duration in ms for CADS circuit breaker | `30000` |

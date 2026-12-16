@@ -6,6 +6,7 @@ namespace Defra.Livestock.Api.Tests.Messaging;
 
 using System.Text.Json;
 using AWS.Messaging;
+using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,6 +15,7 @@ using Moq;
 public class MoveBundleMessageHandlerTests
 {
     private readonly Mock<IMoveBundleHandler> inner = new();
+    private readonly Mock<ICattleEventPublisher> events = new();
 
     [Fact]
     public async Task HandleAsync_PassesTheBundleOnWithTheEnvelopeCorrelationId()
@@ -80,6 +82,43 @@ public class MoveBundleMessageHandlerTests
         inner.Verify(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task HandleAsync_PublishesTheEventsTheBundleRecorded_AfterHandlingIt()
+    {
+        // Arrange
+        var handled = false;
+        inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
+            .Callback(() => handled = true)
+            .ReturnsAsync(MoveBundleOutcome.Sent);
+        events.Setup(e => e.PublishMovementsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Callback(() => Assert.True(handled))
+            .Returns(Task.CompletedTask);
+        var message = MoveBundlePublisherTests.Message();
+
+        // Act
+        var status = await CreateHandler().HandleAsync(Envelope(message), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(status.IsSuccess);
+        events.Verify(e => e.PublishMovementsAsync(message.SubmissionId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenTheEventsCannotBePublished_FailsSoSqsDeliversItAgain()
+    {
+        // Arrange
+        inner.Setup(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(MoveBundleOutcome.Sent);
+        events.Setup(e => e.PublishMovementsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("SNS is down"));
+
+        // Act
+        var status = await CreateHandler().HandleAsync(Envelope(MoveBundlePublisherTests.Message()), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(status.IsFailed);
+    }
+
     private static MessageEnvelope<MoveBundleMessage> Envelope(MoveBundleMessage message, string? correlationId = null)
     {
         var envelope = new MessageEnvelope<MoveBundleMessage>
@@ -97,5 +136,5 @@ public class MoveBundleMessageHandlerTests
     }
 
     private MoveBundleMessageHandler CreateHandler() =>
-        new(inner.Object, NullLogger<MoveBundleMessageHandler>.Instance);
+        new(inner.Object, events.Object, NullLogger<MoveBundleMessageHandler>.Instance);
 }

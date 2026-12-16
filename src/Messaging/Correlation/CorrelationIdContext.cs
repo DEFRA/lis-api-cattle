@@ -9,6 +9,9 @@ namespace Defra.Livestock.Messaging.Correlation;
 /// </summary>
 public static class CorrelationIdContext
 {
+    /// <summary>The header that carries the correlation ID on every call to an upstream service.</summary>
+    public const string HeaderName = "x-cdp-request-id";
+
     private static readonly AsyncLocal<string?> CorrelationId = new();
 
     /// <summary>Gets or sets the correlation ID for the current execution flow.</summary>

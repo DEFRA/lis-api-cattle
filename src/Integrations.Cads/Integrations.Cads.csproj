@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The CADS integration for the LIS cattle services: tells CADS about the births, deaths and moves LIS records (fire and forget, retried through SQS), and will read the CADS delta of changes.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Core" />
+    <PackageReference Include="Defra.Livestock.Sdk.Strategies" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Messaging\Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
+  </ItemGroup>
+</Project>

@@ -74,6 +74,49 @@ move_queue_url=$(awslocal sqs create-queue \
 
 echo "SQS Move Bundle Queue created: $move_queue_url (dead-letter queue: $move_dlq_url)"
 
+# The cattle events topic: the births, deaths and moves LIS records. Each integration subscribes its own queue.
+# CADS notifications: a notification CADS does not take is retried, and moves to the DLQ after 5 attempts.
+events_topic_arn=$(awslocal sns create-topic \
+  --name lis_cattle_events \
+  --endpoint-url=http://localhost:4566 \
+  --output text \
+  --query 'TopicArn')
+
+cads_dlq_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_cads_notifications_dlq \
+  --endpoint-url=http://localhost:4566 \
+  --output text \
+  --query 'QueueUrl')
+
+cads_dlq_arn=$(awslocal sqs get-queue-attributes \
+  --queue-url "$cads_dlq_url" \
+  --endpoint-url=http://localhost:4566 \
+  --attribute-name QueueArn \
+  --output text \
+  --query 'Attributes.QueueArn')
+
+cads_queue_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_cads_notifications \
+  --endpoint-url=http://localhost:4566 \
+  --attributes "{\"VisibilityTimeout\":\"60\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$cads_dlq_arn\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+  --output text \
+  --query 'QueueUrl')
+
+cads_queue_arn=$(awslocal sqs get-queue-attributes \
+  --queue-url "$cads_queue_url" \
+  --endpoint-url=http://localhost:4566 \
+  --attribute-name QueueArn \
+  --output text \
+  --query 'Attributes.QueueArn')
+
+awslocal sns subscribe \
+  --topic-arn "$events_topic_arn" \
+  --protocol sqs \
+  --notification-endpoint "$cads_queue_arn" \
+  --endpoint-url=http://localhost:4566
+
+echo "SNS Cattle Events Topic created: $events_topic_arn, subscribed by $cads_queue_url (dead-letter queue: $cads_dlq_url)"
+
 # Get the SQS Queue ARN
 queue_arn=$(awslocal sqs get-queue-attributes \
   --queue-url "$queue_url" \

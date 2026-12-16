@@ -5,20 +5,24 @@
 namespace Defra.Livestock.Api.Messaging.Registration;
 
 using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Messaging;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Takes registration bundles off the SQS queue and passes each to <see cref="IRegistrationBundleHandler"/>. The
-/// message is deleted once the handler has stored the bundle's CTS outcome; if the handler throws, SQS delivers it
-/// again (see <see cref="MessageHandler{TMessage}"/>).
+/// Takes registration bundles off the SQS queue and passes each to <see cref="IRegistrationBundleHandler"/>, then
+/// publishes the births it recorded. The message is deleted once both are done; if either throws, SQS delivers it
+/// again (see <see cref="MessageHandler{TMessage}"/>). The births are published on every delivery, including a
+/// redelivered bundle the handler had already stored, so an event lost to a failure is sent again.
 /// </summary>
 public sealed partial class RegistrationBundleMessageHandler(
     IRegistrationBundleHandler handler,
+    ICattleEventPublisher events,
     ILogger<RegistrationBundleMessageHandler> logger)
     : MessageHandler<RegistrationBundleMessage>(logger)
 {
     private readonly IRegistrationBundleHandler handler = handler.ThrowIfNull();
+    private readonly ICattleEventPublisher events = events.ThrowIfNull();
     private readonly ILogger<RegistrationBundleMessageHandler> logger = logger;
 
     /// <inheritdoc />
@@ -32,6 +36,8 @@ public sealed partial class RegistrationBundleMessageHandler(
 
         var outcome = await handler.HandleAsync(message, cancellationToken);
         LogRegistrationBundleProcessed(message.SubmissionId, outcome);
+
+        await events.PublishBirthsAsync(message.SubmissionId, cancellationToken);
     }
 
     /// <inheritdoc />
