@@ -207,7 +207,7 @@ public class SubjectLoggingTests
 
         // The KRDS client is registered as in Program, so the SDK and HttpClient factory loggers run too.
         builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().ConfigurePrimaryHttpMessageHandler(() => krds);
-        builder.Services.AddStrategies().AddKrdsClient();
+        builder.Services.AddKrdsClient();
         builder.Services.AddSingleton<IValidator<HoldingSearchRequest>, HoldingSearchRequestValidator>();
         builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new KrdsApiOptions
         {

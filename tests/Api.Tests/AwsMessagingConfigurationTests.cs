@@ -38,7 +38,7 @@ public class AwsMessagingConfigurationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(new Mock<Interfaces.ICadsService>().Object);
+        services.AddSingleton(new Mock<Interfaces.ICattleService>().Object);
         services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Livestock.Api.Data.CattleDbContext>(options =>
             Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, "TestDb"));
 
@@ -73,7 +73,7 @@ public class AwsMessagingConfigurationTests
 
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddSingleton(new Mock<Interfaces.ICadsService>().Object);
+        services.AddSingleton(new Mock<Interfaces.ICattleService>().Object);
         services.AddDbContext<Microsoft.EntityFrameworkCore.DbContext, Defra.Livestock.Api.Data.CattleDbContext>(options =>
             Microsoft.EntityFrameworkCore.InMemoryDbContextOptionsExtensions.UseInMemoryDatabase(options, "TestDb2"));
 

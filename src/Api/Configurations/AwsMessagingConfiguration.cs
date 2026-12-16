@@ -69,7 +69,7 @@ public static class AwsMessagingConfiguration
         services.AddScoped<ISubmissionValidationService>(serviceProvider =>
             new SubmissionValidationService(
                 serviceProvider.GetRequiredService<CattleDbContext>(),
-                serviceProvider.GetRequiredService<ICadsService>(),
+                serviceProvider.GetRequiredService<ICattleService>(),
                 serviceProvider.GetRequiredService<IOptions<SubmissionValidationOptions>>(),
                 serviceProvider.GetRequiredService<ILogger<SubmissionValidationService>>()));
         services.AddScoped<ISubmissionValidationQueueProcessor, SubmissionValidationQueueProcessor>();

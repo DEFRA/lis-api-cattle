@@ -13,7 +13,6 @@ using Defra.Livestock.Api.Endpoints.Health;
 using Defra.Livestock.Api.Endpoints.Holding;
 using Defra.Livestock.Api.Endpoints.Move;
 using Defra.Livestock.Api.Endpoints.Registration;
-using Defra.Livestock.Api.Endpoints.S3;
 using Defra.Livestock.Api.Endpoints.Users;
 using Defra.Livestock.Api.Extensions;
 using Defra.Livestock.Api.Interfaces;
@@ -167,7 +166,6 @@ public class OpenApiConfigurationTests
         builder.Services.AddSingleton(Mock.Of<ICattleService>());
         builder.Services.AddSingleton(Mock.Of<IKrdsService>());
         builder.Services.AddSingleton(Mock.Of<ISubmissionValidationService>());
-        builder.Services.AddSingleton(Mock.Of<ICadsDataPatchStore>());
         builder.Services.AddSingleton(Mock.Of<IHealthService>());
         builder.Services.AddSingleton(Mock.Of<IEarTagService>());
         builder.Services.AddHealthChecks();
@@ -179,7 +177,6 @@ public class OpenApiConfigurationTests
         app.MapRegistrationEndpoints();
         app.MapMoveEndpoints();
         app.MapUserEndpoints();
-        app.MapAnimalEnrichmentEndpoints();
         app.MapHealthEndpoints();
         app.MapEarTagEndpoints();
         await app.StartAsync(TestContext.Current.CancellationToken);

@@ -5,8 +5,8 @@ delegates record and manage their animals.
 
 The cattle API is the backend for cattle in LIS. It is a .NET 10 minimal API that returns holdings
 and the cattle on them, creates and validates cattle registration submissions, and keeps the
-accounts of signed-in users. It stores submissions in Postgres, reads holding and animal data from
-KRDS and CADS, and sends submitted bundles to CTS (the Cattle Tracing System) through an SQS queue.
+accounts of signed-in users. It stores submissions and animals in Postgres (LIS is the primary record of
+each animal), reads holding and user data from KRDS, and sends submitted bundles to CTS (the Cattle Tracing System) through an SQS queue.
 
 Deployed on the Core Delivery Platform (CDP). See the
 [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) for
@@ -26,14 +26,13 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   [Correlation ID](#correlation-id)). `/health`, the public OpenAPI document and Scalar are anonymous; the internal
   OpenAPI document needs `x-api-key`.
 - Downstream calls:
-  - KRDS (keeper and holding data) and CADS (the animals on a holding, for submission validation only) over HTTP,
-    each with Basic credentials (`ClientId` and `ClientSecret`). The cattle endpoints
-    (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) read the API's own `animals` and `movements`
-    tables, not CADS.
+  - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
+    `ClientSecret`). Nothing reads animal data from CADS: the cattle endpoints
+    (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) and submission validation read the API's own
+    `animals` and `movements` tables. The `CadsApi` settings are kept for the CADS notifications still to come.
   - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth requests. Locally this is
     the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging).
-  - AWS SQS (registration bundles and submission validation), SNS (validation events) and S3 (the temporary CADS
-    data patch).
+  - AWS SQS (registration bundles and submission validation) and SNS (validation events).
   - Postgres, through Entity Framework Core.
 
 ### Endpoints
@@ -101,9 +100,9 @@ BE4FE always send it; `/health`, the OpenAPI documents and Scalar do not need it
 The `.http` files send a fresh `{{$guid}}`; send your own when calling the API by hand, for example
 `-H 'x-cdp-request-id: local-test-1'`.
 
-### Upstream resilience and circuit breakers (CADS and KRDS)
+### Upstream resilience and circuit breakers (KRDS)
 
-Calls to upstream REST services (KRDS and CADS) are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). KRDS is called by `KrdsClient` in its own assembly (`src/Integrations.Krds`, added by `AddKrdsIntegration`), which returns KRDS's own models; the API's `KrdsService` checks the API's requests and maps those models to its responses. CADS is still called by `CadsService` in the API. Each client uses:
+Calls to KRDS are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). KRDS is called by `KrdsClient` in its own assembly (`src/Integrations.Krds`, added by `AddKrdsIntegration`), which returns KRDS's own models; the API's `KrdsService` checks the API's requests and maps those models to its responses. The client uses:
 
 - **REST strategy factory** (`IRestStrategyFactory<TService>`): handles base URLs, credentials (Basic Auth and optional `x-api-key` developer gateway key), JSON serialization, and HTTP operations.
 - **Circuit breaker strategy factory** (`ICircuitBreakerStrategyFactory<TService>`): wraps upstream operations with specific circuit keys:
@@ -112,9 +111,6 @@ Calls to upstream REST services (KRDS and CADS) are managed through the Defra Li
     - `SearchHoldingsAsync` &rarr; `"search-holdings-from-krds"`
     - `GetUserAccountAsync` &rarr; `"get-user-account-from-krds"`
     - `EnsureUserAccountAsync` &rarr; `"ensure-user-account-in-krds"`
-  - `CadsService`:
-    - `GetAnimalDetailsAsync` &rarr; `"get-animal-details-from-cads"`
-    - `GetAnimalsPagedAsync` &rarr; `"get-animals-on-holding-paged-from-cads"`
 
 The circuit breaker strategy uses the HTTP policy created by `CircuitBreakerPolicyFactory.CreateHttpPolicy()` (`ICircuitBreakerPolicyFactory`) to determine which upstream HTTP errors and exceptions are captured by the circuit breakers, breaking the circuit to prevent cascading failures when upstream services are degraded or failing.
 
@@ -238,11 +234,6 @@ CTS validates a bundle after it accepts it, so `CtsBundlePollingJob` (Quartz) fe
 - "Results not ready" (`CTWS806`), CTS being unavailable and other CTS errors leave the bundle for the next run and
   are logged with the bundle ID and correlation ID. A receipt CTS does not recognise (`CTWS002`) is retried until
   `CtsPollingJob__UnknownReceiptMaxAgeHours` after the bundle was sent, then the bundle is marked `error`.
-
-### Temporary CADS data patch
-
-Until CADS returns the full animal details, the API reads patch files from the S3 bucket in
-`CadsDataPatch__BucketName`: a folder per CPH (`{cph}/`) holding one `{earTag}.json` file per animal.
 
 ## Prerequisites
 
@@ -458,15 +449,11 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CadsApi__ClientId` | CADS Basic client ID | empty |
 | `CadsApi__ClientSecret` | Secret. CADS Basic client secret | empty |
 | `CadsApi__GatewayApiKey` | Secret. CDP developer API key, for the dev gateway only | none |
-| `CadsApi__PageSize` | CADS page size | `500` |
-| `CadsApi__GetAnimalsOnHoldingTimeout` | Timeout in ms for get animals on holding | `60000` |
-| `CadsApi__GetAnimalDetailsTimeout` | Timeout in ms for get animal details | `60000` |
 | `CadsApi__CircuitBreakerConsecutiveFailureThreshold` | Consecutive failure threshold for CADS circuit breaker | `5` |
 | `CadsApi__CircuitBreakerFailureRatio` | Failure ratio threshold for CADS circuit breaker | `0.5` |
 | `CadsApi__CircuitBreakerSamplingDuration` | Sampling duration in ms for CADS circuit breaker | `30000` |
 | `CadsApi__CircuitBreakerDurationOfBreak` | Duration of break in ms for CADS circuit breaker | `30000` |
 | `CadsApi__CircuitBreakerMinimumThroughput` | Minimum throughput for CADS circuit breaker | `10` |
-| `CadsDataPatch__BucketName` | S3 bucket for the temporary CADS data patch | empty |
 | `ApiKeyAuthentication__Keys__0` | Secret. Accepted inbound API key | none |
 | `ApiKeyAuthentication__Keys__1` | Secret. Optional second key for rotation | none |
 | `Serilog__MinimumLevel__Default` | Log level | `Information` |
