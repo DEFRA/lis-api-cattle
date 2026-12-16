@@ -5,6 +5,7 @@
 namespace Defra.Livestock.Api.Tests.Upstream;
 
 using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -25,7 +26,7 @@ public static class RestStrategyTestFactory
         services.AddTransient<IRestHttpClient>(_ =>
             new RestHttpClient(new HttpClient(handler), NullLogger<RestHttpClient>.Instance));
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         configureServices?.Invoke(services);
 

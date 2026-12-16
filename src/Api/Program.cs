@@ -23,6 +23,7 @@ using Defra.Livestock.Api.Exceptions;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Logging;
 using Defra.Livestock.Api.Services;
+using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
@@ -106,18 +107,15 @@ public static class Program
 
         // Upstream connections (CADS animals and KRDS holdings, both faked by lis-fake-service for now).
         // Validated when first used rather than on start-up so the service can boot (and answer /health)
-        // before the upstream secrets are configured.
+        // before the upstream secrets are configured. KRDS binds its own options in AddKrdsIntegration.
         builder.Services.AddOptions<CadsApiOptions>()
             .Bind(builder.Configuration.GetSection(CadsApiOptions.SectionName))
-            .ValidateDataAnnotations();
-
-        builder.Services.AddOptions<KrdsApiOptions>()
-            .Bind(builder.Configuration.GetSection(KrdsApiOptions.SectionName))
             .ValidateDataAnnotations();
 
         // The REST client must be registered before the strategy factories so it carries header propagation.
         builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().AddHeaderPropagation();
         builder.Services.AddStrategies();
+        builder.Services.AddKrdsIntegration(builder.Configuration);
 
         builder.Services.AddCadsDataPatch(builder.Configuration);
         builder.Services.AddScoped<ICadsService, CadsService>();

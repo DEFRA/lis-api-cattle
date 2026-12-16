@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Livestock.Api.Models.Krds;
+namespace Defra.Livestock.Integrations.Krds.Models;
 
 using System.Text.Json.Serialization;
 

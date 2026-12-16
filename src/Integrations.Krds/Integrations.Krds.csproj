@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The keeper data service (KRDS) integration for the LIS cattle services: reads holdings and user accounts. Nothing is pushed to KRDS apart from ensuring a user account.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Core" />
+    <PackageReference Include="Defra.Livestock.Sdk.Strategies" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
+  </ItemGroup>
+</Project>

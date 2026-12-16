@@ -19,6 +19,7 @@ using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Authentication;
 using Defra.Livestock.Api.Tests.Upstream;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
@@ -206,7 +207,7 @@ public class SubjectLoggingTests
 
         // The KRDS client is registered as in Program, so the SDK and HttpClient factory loggers run too.
         builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().ConfigurePrimaryHttpMessageHandler(() => krds);
-        builder.Services.AddStrategies();
+        builder.Services.AddStrategies().AddKrdsClient();
         builder.Services.AddSingleton<IValidator<HoldingSearchRequest>, HoldingSearchRequestValidator>();
         builder.Services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new KrdsApiOptions
         {

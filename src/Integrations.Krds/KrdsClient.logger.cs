@@ -1,13 +1,13 @@
-// <copyright file="KrdsService.logger.cs" company="Defra">
+// <copyright file="KrdsClient.logger.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Livestock.Api.Services;
+namespace Defra.Livestock.Integrations.Krds;
 
 using Microsoft.Extensions.Logging;
 
 // Log messages carry no Defra ID subject: it is personal data (LREG-742). The correlation ID ties them to the request.
-public partial class KrdsService
+public sealed partial class KrdsClient
 {
     [LoggerMessage(LogLevel.Information, "Retrieved holding details for {Cph} from KRDS")]
     partial void LogRetrievedHoldingDetails(string cph);

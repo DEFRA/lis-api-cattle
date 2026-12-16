@@ -6,6 +6,7 @@ namespace Defra.Livestock.Api.Tests;
 
 using System.ComponentModel.DataAnnotations;
 using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Integrations.Krds;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
