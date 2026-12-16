@@ -7,12 +7,6 @@ export AWS_SECRET_ACCESS_KEY=test
 
 set -e
 
-# S3 buckets
-echo "Bootstrapping S3 setup..."
-
-awslocal s3 mb s3://cads-data-patch --endpoint-url=http://localhost:4567
-echo "S3 bucket created: cads-data-patch"
-
 echo "Bootstrapping SQS setup..."
 
 # Create SQS resources

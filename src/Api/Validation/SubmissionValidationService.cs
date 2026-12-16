@@ -16,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 public partial class SubmissionValidationService(
     DbContext dbContext,
-    ICadsService cadsService,
+    ICattleService cattleService,
     IOptions<SubmissionValidationOptions> options,
     ILogger<SubmissionValidationService> logger)
     : ISubmissionValidationService
@@ -25,10 +25,10 @@ public partial class SubmissionValidationService(
 
     public SubmissionValidationService(
         CattleDbContext dbContext,
-        ICadsService cadsService,
+        ICattleService cattleService,
         IOptions<SubmissionValidationOptions> options,
         ILogger<SubmissionValidationService> logger)
-        : this((DbContext)dbContext, cadsService, options, logger)
+        : this((DbContext)dbContext, cattleService, options, logger)
     {
     }
 
@@ -110,7 +110,11 @@ public partial class SubmissionValidationService(
 
     private async Task<SubmissionValidationContext> BuildContextAsync(Submission submission, CancellationToken cancellationToken)
     {
-        var cadsCattle = await GetCadsCattleAsync(submission.CountyParishHolding, cancellationToken);
+        // The animals LIS records as on the holding now: already used tags and dam details (LIS, not CADS, is the
+        // primary record).
+        IReadOnlyList<CattleResponse> holdingCattle = string.IsNullOrWhiteSpace(submission.CountyParishHolding)
+            ? []
+            : [.. await cattleService.GetCattleForHoldingAsync(submission.CountyParishHolding, cancellationToken: cancellationToken)];
 
         // Animals held by other submissions: already used tags, dam details and earlier calvings.
         var existingAnimals = await dbContext.Set<SubmissionAnimal>()
@@ -134,28 +138,9 @@ public partial class SubmissionValidationService(
         return new SubmissionValidationContext(
             submission,
             options,
-            cadsCattle,
+            holdingCattle,
             existingAnimals,
             allocatedEarTags,
             DateOnly.FromDateTime(DateTime.UtcNow));
-    }
-
-    // A CADS failure must not block validation; the tag-in-use and parentage checks simply see no CADS animals.
-    private async Task<IReadOnlyList<CattleResponse>> GetCadsCattleAsync(string? cph, CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(cph))
-        {
-            return [];
-        }
-
-        try
-        {
-            return (await cadsService.GetCattleByCphAsync(cph, cancellationToken)).ToList();
-        }
-        catch (Exception ex)
-        {
-            LogCouldNotFetchCadsCattleForHoldingCph(cph, ex);
-            return [];
-        }
     }
 }

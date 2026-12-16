@@ -40,11 +40,6 @@ public static class RouteNames
     public const string Users = "users";
 
     /// <summary>
-    /// The route segment for animal-enrichment endpoint.
-    /// </summary>
-    public const string AnimalEnrichment = "animal-enrichment";
-
-    /// <summary>
     /// The route segment for ear tag endpoints.
     /// </summary>
     public const string EarTags = "ear-tags";

@@ -26,7 +26,7 @@ public static class RestStrategyTestFactory
         services.AddTransient<IRestHttpClient>(_ =>
             new RestHttpClient(new HttpClient(handler), NullLogger<RestHttpClient>.Instance));
 
-        services.AddStrategies().AddKrdsClient();
+        services.AddKrdsClient();
 
         configureServices?.Invoke(services);
 

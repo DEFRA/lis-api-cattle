@@ -177,7 +177,7 @@ public class CorrelationIdMiddlewareTests
                 services.AddHttpClient<IRestHttpClient, RestHttpClient>()
                     .AddHeaderPropagation()
                     .ConfigurePrimaryHttpMessageHandler(() => upstream);
-                services.AddStrategies().AddKrdsClient();
+                services.AddKrdsClient();
                 services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new KrdsApiOptions
                 {
                     BaseUrl = "http://krds.test/",

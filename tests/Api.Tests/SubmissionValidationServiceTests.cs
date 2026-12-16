@@ -7,6 +7,7 @@ namespace Defra.Livestock.Api.Tests;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Models.Responses;
 using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
@@ -17,7 +18,7 @@ using Xunit;
 
 public class SubmissionValidationServiceTests
 {
-    private readonly Mock<ICadsService> mockCadsService = new();
+    private readonly Mock<ICattleService> mockCattleService = new();
     private readonly SubmissionValidationOptions options = new()
     {
         MinDamAgeInMonths = 15,
@@ -270,11 +271,11 @@ public class SubmissionValidationServiceTests
     }
 
     [Fact]
-    public async Task ValidateSubmissionAsync_EarTagAlreadyUsedInCADS_TriggersCTWS192()
+    public async Task ValidateSubmissionAsync_EarTagOfAnAnimalOnTheHolding_TriggersCTWS192()
     {
-        var (_, service) = CreateService(nameof(ValidateSubmissionAsync_EarTagAlreadyUsedInCADS_TriggersCTWS192));
+        var (_, service) = CreateService(nameof(ValidateSubmissionAsync_EarTagOfAnAnimalOnTheHolding_TriggersCTWS192));
 
-        mockCadsService.Setup(c => c.GetCattleByCphAsync("12/345/6789", It.IsAny<CancellationToken>()))
+        mockCattleService.Setup(c => c.GetCattleForHoldingAsync("12/345/6789", It.IsAny<CattleFilter?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new CattleResponse
                 {
@@ -300,7 +301,7 @@ public class SubmissionValidationServiceTests
         var calfBirthDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-10));
         var damBirthDate = calfBirthDate.AddMonths(-12); // Dam is 12 months old (< 15 months)
 
-        mockCadsService.Setup(c => c.GetCattleByCphAsync("12/345/6789", It.IsAny<CancellationToken>()))
+        mockCattleService.Setup(c => c.GetCattleForHoldingAsync("12/345/6789", It.IsAny<CattleFilter?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new CattleResponse
                 {
@@ -330,7 +331,7 @@ public class SubmissionValidationServiceTests
         var calfBirthDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-10));
         var damBirthDate = calfBirthDate.AddYears(-22); // Dam is 22 years old (> 20 years)
 
-        mockCadsService.Setup(c => c.GetCattleByCphAsync("12/345/6789", It.IsAny<CancellationToken>()))
+        mockCattleService.Setup(c => c.GetCattleForHoldingAsync("12/345/6789", It.IsAny<CattleFilter?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([
                 new CattleResponse
                 {
@@ -390,7 +391,7 @@ public class SubmissionValidationServiceTests
     {
         var (_, service) = CreateService(nameof(ValidateSubmissionAsync_DamRecordedAsMale_TriggersCTWS195));
 
-        mockCadsService.Setup(c => c.GetCattleByCphAsync("12/345/6789", It.IsAny<CancellationToken>()))
+        mockCattleService.Setup(c => c.GetCattleForHoldingAsync("12/345/6789", It.IsAny<CattleFilter?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new CattleResponse { EarTag = "UK999999888888", Sex = "Male" }]);
 
         var submission = new Submission("REF1", "12/345/6789", "USER1");
@@ -524,20 +525,20 @@ public class SubmissionValidationServiceTests
     }
 
     [Fact]
-    public async Task ValidateSubmissionAsync_CadsUnavailable_StillValidatesUsingLocalData()
+    public async Task ValidateSubmissionAsync_WhenTheHoldingsAnimalsCannotBeRead_Fails()
     {
-        var (_, service) = CreateService(nameof(ValidateSubmissionAsync_CadsUnavailable_StillValidatesUsingLocalData));
+        // The holding's animals come from LIS's own database, so a failure there fails validation rather than
+        // letting an ear tag already in use through.
+        var (_, service) = CreateService(nameof(ValidateSubmissionAsync_WhenTheHoldingsAnimalsCannotBeRead_Fails));
 
-        mockCadsService.Setup(c => c.GetCattleByCphAsync("12/345/6789", It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException("CADS unavailable"));
+        mockCattleService.Setup(c => c.GetCattleForHoldingAsync("12/345/6789", It.IsAny<CattleFilter?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("database unavailable"));
 
         var submission = new Submission("REF1", "12/345/6789", "USER1");
-        var animal = submission.AddAnimal("UK123456789012", dateBirth: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-5)));
+        submission.AddAnimal("UK123456789012", dateBirth: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-5)));
 
-        var result = await service.ValidateSubmissionAsync(submission, TestContext.Current.CancellationToken);
-
-        Assert.True(result.IsValid);
-        Assert.Equal(Statuses.Complete, animal.Status);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ValidateSubmissionAsync(submission, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -573,7 +574,7 @@ public class SubmissionValidationServiceTests
 
         var dbContext = new TestDbContext(dbOptions);
         var optionsWrapper = Options.Create(options);
-        var service = new SubmissionValidationService(dbContext, mockCadsService.Object, optionsWrapper, NullLogger<SubmissionValidationService>.Instance);
+        var service = new SubmissionValidationService(dbContext, mockCattleService.Object, optionsWrapper, NullLogger<SubmissionValidationService>.Instance);
 
         return (dbContext, service);
     }

@@ -14,7 +14,4 @@ public partial class SubmissionValidationService
 
     [LoggerMessage(LogLevel.Information, "Validation completed for submission {SubmissionId}. Status: {Status}, Errors: {ErrorCount}")]
     partial void LogValidationCompletedForSubmissionSubmissionidStatusStatusErrorsErrorcount(Guid submissionId, string status, int errorCount);
-
-    [LoggerMessage(LogLevel.Warning, "Could not fetch CADS cattle for holding {Cph}")]
-    partial void LogCouldNotFetchCadsCattleForHoldingCph(string cph, Exception exception);
 }

@@ -17,7 +17,6 @@ using Defra.Livestock.Api.Endpoints.Health;
 using Defra.Livestock.Api.Endpoints.Holding;
 using Defra.Livestock.Api.Endpoints.Move;
 using Defra.Livestock.Api.Endpoints.Registration;
-using Defra.Livestock.Api.Endpoints.S3;
 using Defra.Livestock.Api.Endpoints.Users;
 using Defra.Livestock.Api.Exceptions;
 using Defra.Livestock.Api.Interfaces;
@@ -105,20 +104,10 @@ public static class Program
         // Require x-cdp-request-id and propagate it to every outbound call (Correlation ID standard).
         builder.Services.AddCorrelationId();
 
-        // Upstream connections (CADS animals and KRDS holdings, both faked by lis-fake-service for now).
-        // Validated when first used rather than on start-up so the service can boot (and answer /health)
-        // before the upstream secrets are configured. KRDS binds its own options in AddKrdsIntegration.
-        builder.Services.AddOptions<CadsApiOptions>()
-            .Bind(builder.Configuration.GetSection(CadsApiOptions.SectionName))
-            .ValidateDataAnnotations();
-
-        // The REST client must be registered before the strategy factories so it carries header propagation.
+        // Upstream connections (KRDS holdings and user accounts, faked by lis-fake-service for now). The REST client
+        // must be registered before the strategy factories so it carries header propagation.
         builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().AddHeaderPropagation();
-        builder.Services.AddStrategies();
         builder.Services.AddKrdsIntegration(builder.Configuration);
-
-        builder.Services.AddCadsDataPatch(builder.Configuration);
-        builder.Services.AddScoped<ICadsService, CadsService>();
         builder.Services.AddScoped<IKrdsService, KrdsService>();
 
         builder.Services.AddCtsServices(builder.Configuration);
@@ -153,7 +142,6 @@ public static class Program
         app.MapRegistrationEndpoints();
         app.MapMoveEndpoints();
         app.MapUserEndpoints();
-        app.MapAnimalEnrichmentEndpoints();
         app.MapEarTagEndpoints();
         app.MapHealthEndpoints();
 
