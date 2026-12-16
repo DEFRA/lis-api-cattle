@@ -4,10 +4,8 @@
 
 namespace Defra.Livestock.Api.Messaging.Registration;
 
-using System.Text.Json;
 using Amazon.Runtime;
-using Amazon.SQS;
-using Amazon.SQS.Model;
+using AWS.Messaging;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Extensions;
 using Defra.Livestock.Sdk.Core.Exceptions;
@@ -15,18 +13,15 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 /// <summary>
-/// Sends accepted registration bundles to the SQS queue in <c>AWS:Queues:Registration:QueueUrl</c>.
+/// Sends accepted registration bundles to the SQS queue in <c>AWS:Queues:Registration:QueueUrl</c>, through the message bus.
 /// </summary>
 public partial class RegistrationBundlePublisher(
-    IAmazonSQS sqsClient,
+    IMessagePublisher messagePublisher,
     IOptions<AwsMessagingOptions> options,
     ILogger<RegistrationBundlePublisher> logger)
     : IRegistrationBundlePublisher
 {
-    /// <summary>The JSON options shared by the publisher and the queue worker.</summary>
-    public static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
-
-    private readonly IAmazonSQS sqsClient = sqsClient.ThrowIfNull();
+    private readonly IMessagePublisher messagePublisher = messagePublisher.ThrowIfNull();
     private readonly AwsSqsOptions queue = options.Value.GetQueue(SqsQueueNames.Registration);
 
     /// <inheritdoc />
@@ -34,6 +29,7 @@ public partial class RegistrationBundlePublisher(
     {
         ArgumentNullException.ThrowIfNull(message);
 
+        // The bus has no route for the message when the queue is not configured, so say why rather than fail on that.
         if (string.IsNullOrWhiteSpace(queue.QueueUrl))
         {
             LogRegistrationBundleQueueIsNotConfigured(message.SubmissionId);
@@ -42,25 +38,10 @@ public partial class RegistrationBundlePublisher(
                 new InvalidOperationException("AWS:Queues:Registration:QueueUrl is not set."));
         }
 
-        var request = new SendMessageRequest
-        {
-            QueueUrl = queue.QueueUrl,
-            MessageBody = JsonSerializer.Serialize(message, SerializerOptions),
-        };
-
-        if (!string.IsNullOrWhiteSpace(message.CorrelationId))
-        {
-            request.MessageAttributes = new Dictionary<string, MessageAttributeValue>
-            {
-                [RegistrationBundleMessage.CorrelationIdAttribute] =
-                    new() { DataType = "String", StringValue = message.CorrelationId },
-            };
-        }
-
         try
         {
-            var response = await sqsClient.SendMessageAsync(request, cancellationToken);
-            LogEnqueuedRegistrationBundle(message.SubmissionId, response.MessageId);
+            var response = await messagePublisher.PublishAsync(message, cancellationToken);
+            LogEnqueuedRegistrationBundle(message.SubmissionId, response.MessageId ?? string.Empty);
         }
         catch (Exception ex) when (ex is AmazonServiceException or AmazonClientException or HttpRequestException
                                        or TimeoutException

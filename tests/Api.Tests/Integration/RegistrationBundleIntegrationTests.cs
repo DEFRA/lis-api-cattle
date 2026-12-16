@@ -5,29 +5,32 @@
 namespace Defra.Livestock.Api.Tests.Integration;
 
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
+using Amazon.SQS;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Cts;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Data.Locking;
+using Defra.Livestock.Api.Messaging;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Messaging;
 using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
-using RegistrationBundlePublisher = Defra.Livestock.Api.Messaging.Registration.RegistrationBundlePublisher;
-using RegistrationBundleQueueProcessor = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleQueueProcessor;
 
 /// <summary>
-/// The whole LREG-925 path: the publisher puts a bundle on LocalStack SQS, the queue processor reads it, and the
+/// The whole LREG-925 path: the publisher puts a bundle on LocalStack SQS, the message bus delivers it, and the
 /// handler stores it in Postgres and sends it through <see cref="CtsWebClient"/> to an in-process CTS fake that
 /// speaks the same TransferDataHex protocol as lis-fake-service's <c>/cts_ws</c>. Then the LREG-926 path: the CTS
 /// polling job fetches the bundle's validation results by receipt until it completes.
@@ -41,6 +44,8 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     private const string CtsOnlineUser = "int-cts";
     private const string CtsOnlineSecretValue = "int-cts-secret";
 
+    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(60);
+
     [Fact]
     public async Task ABundleIsQueuedStoredSentToCtsAndItsReceiptStored()
     {
@@ -48,8 +53,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         var cts = new CtsWebFake();
         var message = RegistrationBundleHandlerTests.Message(animals: 2);
 
-        await CreatePublisher(queueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
-        await DrainAsync(CreateProcessor(queueUrl, cts), expected: 1);
+        await PublishAndDrainAsync(queueUrl, cts, message);
 
         await using var db = postgres.CreateDbContext();
         var stored = await db.Set<Submission>().Include(s => s.Animals).Include(s => s.CtsRequest)
@@ -71,20 +75,21 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     [Fact]
     public async Task TwoInstancesWithRedeliveredMessages_StoreAndSendEachBundleExactlyOnce()
     {
-        var (queueUrl, _) = await localStack.CreateQueueAsync(visibilityTimeoutSeconds: 30, maxReceiveCount: 5);
+        var (queueUrl, _) = await localStack.CreateQueueAsync(visibilityTimeoutSeconds: 6, maxReceiveCount: 5);
         var cts = new CtsWebFake { Delay = TimeSpan.FromMilliseconds(50) };
         var messages = Enumerable.Range(0, 8).Select(_ => RegistrationBundleHandlerTests.Message()).ToList();
 
-        // Every bundle is on the queue twice, as SQS's at-least-once delivery allows.
-        var publisher = CreatePublisher(queueUrl);
+        // Every bundle is on the queue twice, as SQS's at-least-once delivery allows, and two instances consume it.
+        using var first = await StartBusAsync(queueUrl, cts, visibilityTimeoutSeconds: 6);
+        using var second = await StartBusAsync(queueUrl, cts, visibilityTimeoutSeconds: 6);
         foreach (var message in messages.Concat(messages))
         {
-            await publisher.PublishAsync(message, TestContext.Current.CancellationToken);
+            await PublishAsync(first, message);
         }
 
-        await Task.WhenAll(
-            DrainAsync(CreateProcessor(queueUrl, cts), expected: null),
-            DrainAsync(CreateProcessor(queueUrl, cts), expected: null));
+        await WaitUntilAsync(async () => await localStack.CountMessagesAsync(queueUrl) == 0);
+        await first.StopAsync(TestContext.Current.CancellationToken);
+        await second.StopAsync(TestContext.Current.CancellationToken);
 
         await using var db = postgres.CreateDbContext();
         var ids = messages.Select(m => m.SubmissionId).ToList();
@@ -117,8 +122,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         var cts = new CtsWebFake { Reject = ("CTWS808", "Request rejected - 'data' XML does not conform to the 'data' XSD") };
         var message = RegistrationBundleHandlerTests.Message();
 
-        await CreatePublisher(queueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
-        await DrainAsync(CreateProcessor(queueUrl, cts), expected: 1);
+        await PublishAndDrainAsync(queueUrl, cts, message);
 
         await using var db = postgres.CreateDbContext();
         var stored = await db.Set<Submission>().SingleAsync(s => s.Id == message.SubmissionId, TestContext.Current.CancellationToken);
@@ -132,21 +136,17 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     [Fact]
     public async Task AMessageThatKeepsFailing_MovesToTheDeadLetterQueue()
     {
-        var (queueUrl, deadLetterQueueUrl) = await localStack.CreateQueueAsync(visibilityTimeoutSeconds: 1, maxReceiveCount: 2);
+        var (queueUrl, deadLetterQueueUrl) = await localStack.CreateQueueAsync(visibilityTimeoutSeconds: 6, maxReceiveCount: 2);
+        using var host = await StartBusAsync(queueUrl, new CtsWebFake(), visibilityTimeoutSeconds: 6);
         using (var sqs = localStack.CreateClient())
         {
             await sqs.SendMessageAsync(queueUrl, "{\"not\":\"a bundle\"}", TestContext.Current.CancellationToken);
         }
 
-        var processor = CreateProcessor(queueUrl, new CtsWebFake(), visibilityTimeoutSeconds: 1, maxReceiveCount: 2);
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline && await localStack.CountMessagesAsync(deadLetterQueueUrl) == 0)
-        {
-            await processor.ProcessMessagesAsync(TestContext.Current.CancellationToken);
-            await Task.Delay(500, TestContext.Current.CancellationToken);
-        }
+        await WaitUntilAsync(async () => await localStack.CountMessagesAsync(deadLetterQueueUrl) == 1);
+        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
 
-        Assert.Equal(1, await localStack.CountMessagesAsync(deadLetterQueueUrl));
+        await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
     [Fact]
@@ -157,8 +157,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         // CTS reports "not ready" first, then releases two more rows on each call; it rejects the second animal.
         var message = RegistrationBundleHandlerTests.Message(animals: 3);
         var cts = new CtsWebFake { RowsReleasedPerPoll = 2, RejectedEarTags = { CtsFormat.EarTag(message.Bundle.Animals[1].EarTag)! } };
-        await CreatePublisher(queueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
-        await DrainAsync(CreateProcessor(queueUrl, cts), expected: 1);
+        await PublishAndDrainAsync(queueUrl, cts, message);
 
         await PollAsync(cts);
         var notReady = await LoadAsync(message.SubmissionId);
@@ -196,8 +195,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         var message = RegistrationBundleHandlerTests.Message(animals: 2);
         var rejectedTag = CtsFormat.EarTag(message.Bundle.Animals[1].EarTag)!;
         var cts = new CtsWebFake { RejectedEarTags = { rejectedTag } };
-        await CreatePublisher(queueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
-        await DrainAsync(CreateProcessor(queueUrl, cts), expected: 1);
+        await PublishAndDrainAsync(queueUrl, cts, message);
 
         var pending = await LoadAnimalRecordsAsync(message.SubmissionId);
         Assert.Equal(2, pending.Count);
@@ -302,22 +300,25 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         Assert.Equal(2, await db.Set<Submission>().CountAsync(s => s.Id == first.SubmissionId || s.Id == second.SubmissionId, TestContext.Current.CancellationToken));
     }
 
-    private static async Task DrainAsync(RegistrationBundleQueueProcessor processor, int? expected)
+    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
     {
-        var handled = 0;
-        var emptyPolls = 0;
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (DateTime.UtcNow < deadline && (expected == null ? emptyPolls < 3 : handled < expected))
+        var until = DateTime.UtcNow + Deadline;
+        while (!await condition())
         {
-            var count = await processor.ProcessMessagesAsync(TestContext.Current.CancellationToken);
-            handled += count;
-            emptyPolls = count == 0 ? emptyPolls + 1 : 0;
-        }
+            if (DateTime.UtcNow > until)
+            {
+                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+            }
 
-        if (expected != null)
-        {
-            Assert.Equal(expected, handled);
+            await Task.Delay(250, TestContext.Current.CancellationToken);
         }
+    }
+
+    private static async Task PublishAsync(IHost host, RegistrationBundleMessage message)
+    {
+        await using var scope = host.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IRegistrationBundlePublisher>()
+            .PublishAsync(message, TestContext.Current.CancellationToken);
     }
 
     private static CtsWebClient CreateCtsClient(CtsWebFake cts) => new(
@@ -375,33 +376,41 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
             .ToListAsync(TestContext.Current.CancellationToken);
     }
 
-    private RegistrationBundlePublisher CreatePublisher(string queueUrl) =>
-        new(localStack.CreateClient(), Options.Create(new AwsMessagingOptions { Queues = { [SqsQueueNames.Registration] = new() { QueueUrl = queueUrl } } }), NullLogger<RegistrationBundlePublisher>.Instance);
-
-    private RegistrationBundleQueueProcessor CreateProcessor(string queueUrl, CtsWebFake cts, int visibilityTimeoutSeconds = 30, int maxReceiveCount = 5)
+    private async Task PublishAndDrainAsync(string queueUrl, CtsWebFake cts, RegistrationBundleMessage message)
     {
-        var services = new ServiceCollection();
-        services.AddScoped<DbContext>(_ => postgres.CreateRetryingDbContext());
-        services.AddScoped<IRegistrationBundleHandler>(sp => CreateHandler(sp.GetRequiredService<DbContext>(), cts));
-        var provider = services.BuildServiceProvider();
+        using var host = await StartBusAsync(queueUrl, cts, visibilityTimeoutSeconds: 30);
+        await PublishAsync(host, message);
+        await WaitUntilAsync(async () => await localStack.CountMessagesAsync(queueUrl) == 0);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
 
-        return new RegistrationBundleQueueProcessor(
-            localStack.CreateClient(),
-            provider.GetRequiredService<IServiceScopeFactory>(),
-            Options.Create(new AwsMessagingOptions
-            {
-                Queues =
-                {
-                    [SqsQueueNames.Registration] = new()
-                    {
-                        QueueUrl = queueUrl,
-                        VisibilityTimeoutSeconds = visibilityTimeoutSeconds,
-                        MaxReceiveCount = maxReceiveCount,
-                    },
-                },
-                WaitTimeSeconds = 1,
-            }),
-            NullLogger<RegistrationBundleQueueProcessor>.Instance);
+    // The registration queue on the shared message bus, wired exactly as the API wires it, with the handler storing in
+    // the test database and sending to the CTS fake.
+    private async Task<IHost> StartBusAsync(string queueUrl, CtsWebFake cts, int visibilityTimeoutSeconds)
+    {
+        var builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["AWS:Region"] = "eu-west-2",
+            ["AWS:WaitTimeSeconds"] = "1",
+            ["AWS:Queues:Registration:QueueUrl"] = queueUrl,
+            ["AWS:Queues:Registration:VisibilityTimeoutSeconds"] = visibilityTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
+            ["AWS:Queues:Move:EnableConsumer"] = "false",
+        });
+
+        builder.Services.AddAwsMessagingServices(builder.Configuration);
+        foreach (var descriptor in builder.Services.Where(d => d.ImplementationType == typeof(SubmissionValidationBackgroundService)).ToList())
+        {
+            builder.Services.Remove(descriptor);
+        }
+
+        builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
+        builder.Services.AddScoped<DbContext>(_ => postgres.CreateRetryingDbContext());
+        builder.Services.AddScoped<IRegistrationBundleHandler>(sp => CreateHandler(sp.GetRequiredService<DbContext>(), cts));
+
+        var host = builder.Build();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        return host;
     }
 
     /// <summary>

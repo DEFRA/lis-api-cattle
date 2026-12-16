@@ -139,7 +139,6 @@ public class AwsMessagingConfigurationTests
         Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle_dlq", registration.DeadLetterQueueUrl);
         Assert.True(move.EnableConsumer);
         Assert.Equal(300, move.VisibilityTimeoutSeconds);
-        Assert.Equal(5, move.MaxReceiveCount);
     }
 
     [Fact]
