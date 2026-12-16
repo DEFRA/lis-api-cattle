@@ -11,6 +11,7 @@ using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Models.Responses;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;

@@ -6,6 +6,7 @@ namespace Defra.Livestock.Api.Correlation;
 
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Logging;
+using Defra.Livestock.Messaging.Correlation;
 using Serilog.Context;
 
 /// <summary>

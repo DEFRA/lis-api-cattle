@@ -14,6 +14,7 @@ using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Upstream;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Messaging.Correlation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;

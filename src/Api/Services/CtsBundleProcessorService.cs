@@ -14,6 +14,7 @@ using Defra.Livestock.Api.Data.Locking;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
