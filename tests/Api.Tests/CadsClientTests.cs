@@ -1,0 +1,101 @@
+// <copyright file="CadsClientTests.cs" company="Defra">
+// Copyright (c) Defra. All rights reserved.
+// </copyright>
+
+namespace Defra.Livestock.Api.Tests;
+
+using System.Net;
+using System.Text.Json;
+using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Integrations.Cads;
+using Defra.Livestock.Messaging.Contracts;
+using Defra.Livestock.Sdk.Strategies.Exceptions;
+using Defra.Livestock.Sdk.Strategies.Operations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+public class CadsClientTests
+{
+    private readonly StubHttpMessageHandler handler = new();
+
+    [Fact]
+    public async Task NotifyDeathsAsync_PostsTheDeathsToTheDeathsResource()
+    {
+        // Arrange
+        handler.RespondWith(HttpStatusCode.Accepted);
+        var deaths = new DeathsRecorded
+        {
+            SubmissionId = Guid.NewGuid(),
+            Cph = "20/202/2020",
+            RecordedAt = DateTimeOffset.UtcNow,
+            Deaths = [new RecordedDeath("UK123456100001", new DateOnly(2026, 11, 20))],
+        };
+
+        // Act
+        await CreateClient().NotifyDeathsAsync(deaths, TestContext.Current.CancellationToken);
+
+        // Assert
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal("/cads/api/v1/deaths", request.RequestUri!.AbsolutePath);
+        Assert.False(request.Headers.Contains("x-api-key"));
+        using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies)!);
+        Assert.Equal("2026-11-20", body.RootElement.GetProperty("deaths")[0].GetProperty("dateOfDeath").GetString());
+    }
+
+    [Fact]
+    public async Task NotifyMovesAsync_SendsTheGatewayApiKeyWhenConfigured()
+    {
+        // Arrange
+        handler.RespondWith(HttpStatusCode.Accepted);
+
+        // Act
+        await CreateClient(gatewayApiKey: "cads-gateway-key").NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(["cads-gateway-key"], Assert.Single(handler.Requests).Headers.GetValues("x-api-key"));
+    }
+
+    [Fact]
+    public async Task NotifyMovesAsync_WhenCadsFails_Throws()
+    {
+        // Arrange
+        handler.RespondWith(HttpStatusCode.InternalServerError, """{"error":"down"}""");
+
+        // Act & Assert
+        await Assert.ThrowsAsync<RestResponseException>(() =>
+            CreateClient().NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken));
+    }
+
+    private static MovesRecorded Moves() => new()
+    {
+        SubmissionId = Guid.NewGuid(),
+        Cph = "10/081/1234",
+        Direction = MovesRecorded.On,
+        RecordedAt = DateTimeOffset.UtcNow,
+        Moves = [new RecordedMove("UK123456100001", new DateOnly(2026, 11, 1))],
+    };
+
+    private CadsClient CreateClient(string? gatewayApiKey = null)
+    {
+        var options = Microsoft.Extensions.Options.Options.Create(new CadsApiOptions
+        {
+            BaseUrl = "http://cads.test/cads/",
+            ClientId = "cads-client",
+            ClientSecret = "cads-passphrase",
+            GatewayApiKey = gatewayApiKey,
+            CircuitBreakerConsecutiveFailureThreshold = 5,
+        });
+        var provider = RestStrategyTestFactory.CreateServiceProvider(handler, services =>
+        {
+            services.AddSingleton(options);
+            services.AddCadsClient();
+        });
+
+        return new CadsClient(
+            provider.GetRequiredService<IRestStrategyFactory<CadsClient>>(),
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<CadsClient>>(),
+            options,
+            NullLogger<CadsClient>.Instance);
+    }
+}

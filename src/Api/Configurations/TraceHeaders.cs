@@ -9,5 +9,5 @@ namespace Defra.Livestock.Api.Configurations;
 /// </summary>
 public static class TraceHeaders
 {
-    public const string CdpRequestId = "x-cdp-request-id";
+    public const string CdpRequestId = Defra.Livestock.Messaging.Correlation.CorrelationIdContext.HeaderName;
 }

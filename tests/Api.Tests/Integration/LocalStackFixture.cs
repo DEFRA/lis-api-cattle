@@ -5,20 +5,22 @@
 namespace Defra.Livestock.Api.Tests.Integration;
 
 using Amazon.Runtime;
+using Amazon.SimpleNotificationService;
+using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 
 /// <summary>
-/// LocalStack SQS in a container, the same image as the repo's compose files.
+/// LocalStack SQS and SNS in a container, the same image as the repo's compose files.
 /// </summary>
 public sealed class LocalStackFixture : IAsyncLifetime
 {
     private const int Port = 4566;
 
     private readonly IContainer container = new ContainerBuilder("localstack/localstack:4.10.0")
-        .WithEnvironment("SERVICES", "sqs")
+        .WithEnvironment("SERVICES", "sqs,sns")
         .WithPortBinding(Port, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(Port).ForPath("/_localstack/health")))
         .Build();
@@ -32,6 +34,26 @@ public sealed class LocalStackFixture : IAsyncLifetime
     public IAmazonSQS CreateClient() => new AmazonSQSClient(
         new BasicAWSCredentials("test", "test"),
         new AmazonSQSConfig { ServiceURL = ServiceUrl, AuthenticationRegion = "eu-west-2" });
+
+    public IAmazonSimpleNotificationService CreateSnsClient() => new AmazonSimpleNotificationServiceClient(
+        new BasicAWSCredentials("test", "test"),
+        new AmazonSimpleNotificationServiceConfig { ServiceURL = ServiceUrl, AuthenticationRegion = "eu-west-2" });
+
+    /// <summary>
+    /// Creates a topic with <paramref name="queueUrl"/> subscribed to it, as compose/start-localstack.sh does for the
+    /// cattle events topic. The subscription is not raw, so the queue receives SNS notifications, as in CDP.
+    /// </summary>
+    /// <param name="queueUrl">The queue to subscribe.</param>
+    /// <returns>The topic ARN.</returns>
+    public async Task<string> CreateTopicSubscribedToAsync(string queueUrl)
+    {
+        using var sqs = CreateClient();
+        using var sns = CreateSnsClient();
+        var queueArn = (await sqs.GetQueueAttributesAsync(new GetQueueAttributesRequest(queueUrl, ["QueueArn"]))).QueueARN;
+        var topicArn = (await sns.CreateTopicAsync($"lis_cattle_events_{Guid.NewGuid():N}")).TopicArn;
+        await sns.SubscribeAsync(new SubscribeRequest { TopicArn = topicArn, Protocol = "sqs", Endpoint = queueArn });
+        return topicArn;
+    }
 
     /// <summary>
     /// Creates a queue with its own dead-letter queue, as compose/start-localstack.sh does.

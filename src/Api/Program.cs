@@ -22,6 +22,7 @@ using Defra.Livestock.Api.Exceptions;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Logging;
 using Defra.Livestock.Api.Services;
+using Defra.Livestock.Integrations.Cads;
 using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
@@ -120,6 +121,7 @@ public static class Program
         if (!isGeneratingOpenApi)
         {
             builder.Services.AddAwsMessagingServices(builder.Configuration);
+            builder.Services.AddCadsIntegration(builder.Configuration);
             builder.Services.AddQuartzServices(builder.Configuration);
         }
     }

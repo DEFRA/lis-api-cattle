@@ -20,6 +20,8 @@
         "AWS__Queues__Move__QueueUrl": "http://localhost:4567/000000000000/lis_cattle_move_bundle",
         "AWS__Queues__Registration__DeadLetterQueueUrl": "http://localhost:4567/000000000000/lis_cattle_registration_bundle_dlq",
         "AWS__Queues__Move__DeadLetterQueueUrl": "http://localhost:4567/000000000000/lis_cattle_move_bundle_dlq",
+        "AWS__CattleEventsTopicArn": "arn:aws:sns:eu-west-2:000000000000:lis_cattle_events",
+        "CadsNotifications__QueueUrl": "http://localhost:4567/000000000000/lis_cattle_cads_notifications",
         "CadsApi__BaseUrl": "http://localhost:3010/cads/",
         "CadsApi__ClientId": "local-dev-cads-client",
         "CadsApi__ClientSecret": "local-dev-cads-secret",

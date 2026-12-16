@@ -10,10 +10,12 @@ using Amazon.SQS;
 using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Messaging;
+using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Messaging;
+using Defra.Livestock.Messaging.Contracts;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -79,10 +81,29 @@ public static class AwsMessagingConfiguration
             services.AddHostedService<SubmissionValidationBackgroundService>();
         }
 
+        AddCattleEvents(services, awsOptions);
         AddRegistrationSubmission(services, awsOptions);
         AddMoveSubmission(services, awsOptions);
 
         return services;
+    }
+
+    // The births, deaths and moves LIS records are published to one SNS topic once each bundle is applied. Each
+    // integration that acts on them subscribes its own queue to the topic: CADS now (Integrations.Cads), CTS later.
+    private static void AddCattleEvents(IServiceCollection services, AwsMessagingOptions awsOptions)
+    {
+        services.AddScoped<ICattleEventPublisher, CattleEventPublisher>();
+        services.AddLivestockMessaging(bus =>
+        {
+            if (string.IsNullOrWhiteSpace(awsOptions.CattleEventsTopicArn))
+            {
+                return;
+            }
+
+            bus.AddSNSPublisher<BirthsRecorded>(awsOptions.CattleEventsTopicArn, BirthsRecorded.MessageType);
+            bus.AddSNSPublisher<MovesRecorded>(awsOptions.CattleEventsTopicArn, MovesRecorded.MessageType);
+            bus.AddSNSPublisher<DeathsRecorded>(awsOptions.CattleEventsTopicArn, DeathsRecorded.MessageType);
+        });
     }
 
     // LREG-925: bundles are queued by POST /v1/registrations, then stored and sent to CTS by this consumer.
@@ -131,14 +152,11 @@ public static class AwsMessagingConfiguration
             }
 
             bus.AddMessageHandler<THandler, TMessage>(messageType);
-            bus.AddSQSPoller(queue.QueueUrl, poller =>
+            bus.AddSqsConsumer(queue.QueueUrl, new SqsConsumerOptions
             {
-                poller.MaxNumberOfConcurrentMessages = awsOptions.MaxNumberOfMessages is > 0 ? awsOptions.MaxNumberOfMessages : 10;
-                poller.WaitTimeSeconds = awsOptions.WaitTimeSeconds is >= 0 and <= 20 ? awsOptions.WaitTimeSeconds : 20;
-
-                // The bus extends the visibility timeout while the handler runs, once it is within the extension
-                // threshold of expiring, so the timeout must be longer than that threshold.
-                poller.VisibilityTimeout = Math.Max(poller.VisibilityTimeoutExtensionThreshold + 1, queue.VisibilityTimeoutSeconds);
+                MaxNumberOfConcurrentMessages = awsOptions.MaxNumberOfMessages,
+                WaitTimeSeconds = awsOptions.WaitTimeSeconds,
+                VisibilityTimeoutSeconds = queue.VisibilityTimeoutSeconds,
             });
         });
     }

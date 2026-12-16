@@ -9,12 +9,14 @@ using System.Globalization;
 using Amazon.SQS;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Messaging;
+using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Tests.Messaging;
 using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Moq;
 
 /// <summary>
 /// The move queue on the shared message bus (AWS.Messaging), against a real SQS in LocalStack, wired exactly as the
@@ -132,10 +134,12 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
 
         builder.Services.AddAwsMessagingServices(builder.Configuration);
 
-        // Only the move queue is under test: drop the other consumers, talk to LocalStack, and record what is handled.
+        // Only the move queue is under test: drop the other consumers, talk to LocalStack, record what is handled, and
+        // publish no cattle events (there is no database here to build them from).
         RemoveHostedService(builder.Services, typeof(SubmissionValidationBackgroundService));
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
         builder.Services.AddSingleton<IMoveBundleHandler>(handler);
+        builder.Services.AddSingleton(Mock.Of<ICattleEventPublisher>());
 
         var host = builder.Build();
         await host.StartAsync(TestContext.Current.CancellationToken);
