@@ -23,13 +23,13 @@ jobs:
     environment: release
     steps:
       - name: Publish container image
-        uses: DEFRA/lis-github-actions/actions/publish-container@67aae72286d76570cab8dda7ce0f4d5af5bff3ba # v0.12.0
+        uses: DEFRA/lis-github-actions/actions/publish-container@b93e1be10e89fa6d73eedf1c665821733844a35d # v0.13.0
         with:
           version: ${{ github.ref_name }}
           aws-account-id: ${{ secrets.LIS_AWS_ACCOUNT_ID }}
 
       - name: Publish database migrations
-        uses: DEFRA/lis-github-actions/actions/publish-liquibase@67aae72286d76570cab8dda7ce0f4d5af5bff3ba # v0.12.0
+        uses: DEFRA/lis-github-actions/actions/publish-liquibase@b93e1be10e89fa6d73eedf1c665821733844a35d # v0.13.0
         with:
           version: ${{ github.ref_name }}
           aws-account-id: ${{ secrets.LIS_AWS_ACCOUNT_ID }}
