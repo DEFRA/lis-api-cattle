@@ -1,4 +1,4 @@
-// <copyright file="MoveBundleMessageBusIntegrationTests.cs" company="Defra">
+﻿// <copyright file="MoveBundleMessageBusIntegrationTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -165,7 +165,7 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
             }
 
             Handled.Enqueue((message, CorrelationIdContext.Value));
-            return Task.FromResult(MoveBundleOutcome.Sent);
+            return Task.FromResult(MoveBundleOutcome.Applied);
         }
     }
 }

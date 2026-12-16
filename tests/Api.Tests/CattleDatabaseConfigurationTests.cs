@@ -1,4 +1,4 @@
-// <copyright file="CattleDatabaseConfigurationTests.cs" company="Defra">
+﻿// <copyright file="CattleDatabaseConfigurationTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -161,14 +161,12 @@ public class CattleDatabaseConfigurationTests
     }
 
     [Fact]
-    public void AddCattleDatabaseConfigurations_RegistersLockers()
+    public void AddCattleDatabaseConfigurations_RegistersTheAnimalLocker()
     {
         // Arrange
         using var serviceProvider = BuildCattleDatabaseServices();
 
         // Act & Assert
-        Assert.IsType<PostgresSubmissionBatchClaimer>(serviceProvider.GetRequiredService<ISubmissionBatchClaimer>());
-        Assert.IsType<PostgresSubmissionLocker>(serviceProvider.GetRequiredService<ISubmissionLocker>());
         Assert.IsType<PostgresAnimalLocker>(serviceProvider.GetRequiredService<IAnimalLocker>());
     }
 

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The cattle tracing system (CTS) integration for the LIS cattle services: sends births, deaths and moves to the CTSWeb TransferDataHex SOAP service and fetches their validation results. CTS is temporary: everything for it lives here, so removing it means removing this project.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Core" />
+    <PackageReference Include="Defra.Livestock.Sdk.Storage.Postgres" />
+    <PackageReference Include="Microsoft.Extensions.Http" VersionOverride="10.0.15" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Messaging\Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,4 +1,4 @@
-﻿// <copyright file="HealthServiceTests.cs" company="Defra">
+// <copyright file="HealthServiceTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -8,7 +8,6 @@ using Amazon.SQS;
 using Amazon.SQS.Model;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Data;
-using Defra.Livestock.Api.Jobs;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Messaging;
@@ -17,14 +16,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
-using Quartz;
 
 public sealed class HealthServiceTests : IDisposable
 {
     private readonly Mock<ILogger<HealthService>> mockLogger = new();
     private readonly Mock<IAmazonSQS> mockSqs = new();
-    private readonly Mock<ISchedulerFactory> mockSchedulerFactory = new();
-    private readonly Mock<IScheduler> mockScheduler = new();
     private readonly CattleDbContext defaultDbContext;
 
     public HealthServiceTests()
@@ -46,9 +42,7 @@ public sealed class HealthServiceTests : IDisposable
             logger,
             defaultDbContext,
             mockSqs.Object,
-            mockSchedulerFactory.Object,
-            Options.Create(new AwsMessagingOptions()),
-            Options.Create(new CtsPollingJobOptions()));
+            Options.Create(new AwsMessagingOptions()));
 
         // Assert
         Assert.Throws<ArgumentNullException>(act);
@@ -65,9 +59,7 @@ public sealed class HealthServiceTests : IDisposable
             mockLogger.Object,
             dbContext,
             mockSqs.Object,
-            mockSchedulerFactory.Object,
-            Options.Create(new AwsMessagingOptions()),
-            Options.Create(new CtsPollingJobOptions()));
+            Options.Create(new AwsMessagingOptions()));
 
         // Assert
         Assert.Throws<ArgumentNullException>(act);
@@ -84,28 +76,7 @@ public sealed class HealthServiceTests : IDisposable
             mockLogger.Object,
             defaultDbContext,
             sqsClient,
-            mockSchedulerFactory.Object,
-            Options.Create(new AwsMessagingOptions()),
-            Options.Create(new CtsPollingJobOptions()));
-
-        // Assert
-        Assert.Throws<ArgumentNullException>(act);
-    }
-
-    [Fact]
-    public void Constructor_ThrowsArgumentNullException_WhenSchedulerFactoryIsNull()
-    {
-        // Arrange
-        ISchedulerFactory schedulerFactory = null!;
-
-        // Act
-        var act = () => new HealthService(
-            mockLogger.Object,
-            defaultDbContext,
-            mockSqs.Object,
-            schedulerFactory,
-            Options.Create(new AwsMessagingOptions()),
-            Options.Create(new CtsPollingJobOptions()));
+            Options.Create(new AwsMessagingOptions()));
 
         // Assert
         Assert.Throws<ArgumentNullException>(act);
@@ -122,28 +93,7 @@ public sealed class HealthServiceTests : IDisposable
             mockLogger.Object,
             defaultDbContext,
             mockSqs.Object,
-            mockSchedulerFactory.Object,
-            awsOptions,
-            Options.Create(new CtsPollingJobOptions()));
-
-        // Assert
-        Assert.Throws<ArgumentNullException>(act);
-    }
-
-    [Fact]
-    public void Constructor_ThrowsArgumentNullException_WhenCtsJobOptionsIsNull()
-    {
-        // Arrange
-        IOptions<CtsPollingJobOptions> ctsJobOptions = null!;
-
-        // Act
-        var act = () => new HealthService(
-            mockLogger.Object,
-            defaultDbContext,
-            mockSqs.Object,
-            mockSchedulerFactory.Object,
-            Options.Create(new AwsMessagingOptions()),
-            ctsJobOptions);
+            awsOptions);
 
         // Assert
         Assert.Throws<ArgumentNullException>(act);
@@ -409,19 +359,6 @@ public sealed class HealthServiceTests : IDisposable
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GetQueueAttributesResponse());
 
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        var header = CreateTriggerHeader(
-            new TriggerKey("test-trigger"),
-            TriggerState.Normal,
-            DateTimeOffset.UtcNow.AddMinutes(1));
-        var pagedResult = new PagedResult<TriggerHeader>([header], false);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(pagedResult);
-
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
@@ -429,12 +366,11 @@ public sealed class HealthServiceTests : IDisposable
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Status);
-        Assert.Equal(5, healthCheckResponse.Entries.Count);
+        Assert.Equal(4, healthCheckResponse.Entries.Count);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:registration"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:move"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["quartz"].Status);
     }
 
     [Fact]
@@ -447,10 +383,6 @@ public sealed class HealthServiceTests : IDisposable
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AmazonSQSException("Queue is down"));
-
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
 
         var service = CreateHealthService(awsOptions: awsOptions);
 
@@ -491,227 +423,6 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQuartzHealthAsync_WhenSchedulerIsShutdown_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Shutdown);
-        mockScheduler.Setup(s => s.SchedulerName).Returns("TestScheduler");
-
-        var service = CreateHealthService();
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("shutdown", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenJobEnabledAndRegisteredWithTrigger_ReturnsHealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s =>
-                s.Exists(It.Is<JobKey>(k => k.Name == nameof(CtsBundlePollingJob)), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        var nextFire = DateTimeOffset.UtcNow.AddMinutes(5);
-        var header = CreateTriggerHeader(new TriggerKey("test-trigger"), TriggerState.Normal, nextFire);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([header], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Contains("scheduled", result.Description, StringComparison.OrdinalIgnoreCase);
-        Assert.NotNull(result.Data);
-        Assert.Equal(nextFire.ToString("o"), result.Data["nextFireTimeUtc"]);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenJobEnabledButNotRegistered_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("not registered", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenTriggerInErrorState_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        var header = CreateTriggerHeader(new TriggerKey("error-trigger"), TriggerState.Error);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([header], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("Error state", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenSchedulerTimesOut_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .Returns(async (CancellationToken ct) =>
-            {
-                await Task.Delay(TimeSpan.FromSeconds(2), ct);
-                return mockScheduler.Object;
-            });
-
-        var service = CreateHealthService(
-            checkTimeout: TimeSpan.FromMilliseconds(50));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("timed out", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenSchedulerFactoryReturnsNull_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IScheduler)null!);
-
-        var service = CreateHealthService();
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Equal("Quartz scheduler instance could not be obtained.", result.Description);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenJobDisabled_ReturnsHealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = false }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Contains("disabled by configuration", result.Description, StringComparison.OrdinalIgnoreCase);
-        Assert.NotNull(result.Data);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenJobHasNoTriggers_ReturnsDegraded()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Degraded), result.Status);
-        Assert.Contains("has no triggers scheduled", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenTriggerInPausedState_ReturnsDegraded()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        var header = CreateTriggerHeader(new TriggerKey("paused-trigger"), TriggerState.Paused);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([header], false));
-
-        var service = CreateHealthService(
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Degraded), result.Status);
-        Assert.Contains("Paused", result.Description, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task CheckQuartzHealthAsync_WhenSchedulerThrowsException_ReturnsUnhealthy()
-    {
-        // Arrange
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Scheduler crash"));
-
-        var service = CreateHealthService();
-
-        // Act
-        var result = await service.CheckQuartzHealthAsync(TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("Scheduler crash", result.Description);
-    }
-
-    [Fact]
     public async Task CheckHealthAsync_WhenComponentIsDegraded_ReturnsDegradedOverall()
     {
         // Arrange
@@ -721,17 +432,14 @@ public sealed class HealthServiceTests : IDisposable
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GetQueueAttributesResponse());
 
-        mockSchedulerFactory.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(mockScheduler.Object);
-        mockScheduler.Setup(s => s.Status).Returns(SchedulerStatus.Running);
-        mockScheduler.Setup(s => s.Exists(It.IsAny<JobKey>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        mockScheduler.Setup(s => s.QueryTriggers(It.IsAny<TriggerQuery>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PagedResult<TriggerHeader>([], false));
+        const string cadsQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_cads_notifications";
+        const string cadsDlqUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_cads_notifications_dlq";
+        SetUpMessageCount(cadsQueueUrl, "0");
+        SetUpMessageCount(cadsDlqUrl, "1");
 
         var service = CreateHealthService(
             awsOptions: awsOptions,
-            ctsJobOptions: Options.Create(new CtsPollingJobOptions { Enabled = true }));
+            monitoredQueues: [new MonitoredQueue("cads-notifications", cadsQueueUrl, cadsDlqUrl)]);
 
         // Act
         var response = await service.CheckHealthAsync(TestContext.Current.CancellationToken);
@@ -740,7 +448,7 @@ public sealed class HealthServiceTests : IDisposable
         Assert.Equal(nameof(HealthStatus.Degraded), response.Status);
         Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["database"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["queue"].Status);
-        Assert.Equal(nameof(HealthStatus.Degraded), response.Entries["quartz"].Status);
+        Assert.Equal(nameof(HealthStatus.Degraded), response.Entries["queue:cads-notifications"].Status);
     }
 
     [Fact]
@@ -949,28 +657,6 @@ public sealed class HealthServiceTests : IDisposable
         defaultDbContext.Dispose();
     }
 
-    private static TriggerHeader CreateTriggerHeader(
-        TriggerKey key,
-        TriggerState state,
-        DateTimeOffset? nextFireTimeUtc = null)
-    {
-        return new TriggerHeader(
-            key,
-            new JobKey("test"),
-            "test-type",
-            "test-desc",
-            state,
-            DateTimeOffset.UtcNow,
-            null,
-            nextFireTimeUtc,
-            null,
-            null,
-            0,
-            null,
-            null,
-            0);
-    }
-
     private void SetUpMessageCount(string queueUrl, string count) =>
         mockSqs.Setup(s => s.GetQueueAttributesAsync(
                 It.Is<GetQueueAttributesRequest>(r => r.QueueUrl == queueUrl),
@@ -983,9 +669,7 @@ public sealed class HealthServiceTests : IDisposable
     private HealthService CreateHealthService(
         CattleDbContext? dbContext = null,
         IAmazonSQS? sqsClient = null,
-        ISchedulerFactory? schedulerFactory = null,
         IOptions<AwsMessagingOptions>? awsOptions = null,
-        IOptions<CtsPollingJobOptions>? ctsJobOptions = null,
         TimeSpan? checkTimeout = null,
         IEnumerable<MonitoredQueue>? monitoredQueues = null)
     {
@@ -993,9 +677,7 @@ public sealed class HealthServiceTests : IDisposable
             mockLogger.Object,
             dbContext ?? defaultDbContext,
             sqsClient ?? mockSqs.Object,
-            schedulerFactory ?? mockSchedulerFactory.Object,
             awsOptions ?? Options.Create(new AwsMessagingOptions()),
-            ctsJobOptions ?? Options.Create(new CtsPollingJobOptions()),
             checkTimeout,
             monitoredQueues);
     }

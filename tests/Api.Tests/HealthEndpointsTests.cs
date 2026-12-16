@@ -226,7 +226,7 @@ public class HealthEndpointsTests
             TimeSpan.FromMilliseconds(20),
             new Dictionary<string, ComponentHealthResult>
             {
-                ["quartz"] = new(nameof(HealthStatus.Degraded), "Quartz Degraded"),
+                ["queue:move"] = new(nameof(HealthStatus.Degraded), "Its dead-letter queue holds messages"),
             });
 
         mockHealthService.Setup(s => s.CheckHealthAsync(It.IsAny<CancellationToken>()))

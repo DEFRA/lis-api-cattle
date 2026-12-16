@@ -22,10 +22,4 @@ public partial class HealthService
 
     [LoggerMessage(LogLevel.Warning, "Dead-letter queue {DeadLetterQueueUrl} holds {MessageCount} message(s)")]
     partial void LogDeadLetterQueueHasMessages(string deadLetterQueueUrl, int messageCount);
-
-    [LoggerMessage(LogLevel.Warning, "Quartz health check timed out after {Timeout}")]
-    partial void LogQuartzHealthCheckTimedOut(TimeSpan timeout, Exception exception);
-
-    [LoggerMessage(LogLevel.Error, "Quartz health check failed")]
-    partial void LogQuartzHealthCheckFailed(Exception exception);
 }

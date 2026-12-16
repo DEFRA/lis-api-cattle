@@ -1,4 +1,4 @@
-// <copyright file="CattleServiceTests.cs" company="Defra">
+﻿// <copyright file="CattleServiceTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -160,11 +160,12 @@ public class CattleServiceTests
             "UK123456700001",
             cph,
             new DateOnly(2026, 3, 1),
-            animal => animal.RecordCtsRejected([("CTWS192", "Ear tag already allocated")], DateTimeOffset.UtcNow));
+            animal => animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS192", "Ear tag already allocated")], DateTimeOffset.UtcNow));
 
         var animal = Assert.Single(await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken));
 
-        Assert.Equal(AnimalStatuses.Error, animal.Status);
+        // CTS only adds to LIS's record: the animal stays pending until its passport is issued.
+        Assert.Equal(AnimalStatuses.Pending, animal.Status);
         var error = Assert.Single(animal.Errors);
         Assert.Equal("CTWS192", error.ErrorCode);
         Assert.Equal("Ear tag already allocated", error.ErrorText);

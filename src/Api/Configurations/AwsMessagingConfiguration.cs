@@ -88,8 +88,9 @@ public static class AwsMessagingConfiguration
         return services;
     }
 
-    // The births, deaths and moves LIS records are published to one SNS topic once each bundle is applied. Each
-    // integration that acts on them subscribes its own queue to the topic: CADS now (Integrations.Cads), CTS later.
+    // The births, deaths and moves LIS records are published to one SNS topic once each bundle is applied, which
+    // CADS's queue subscribes to (Integrations.Cads). AWS.Messaging routes a message by its type alone, so CTS
+    // (Integrations.Cts) cannot also handle the events in this process: it takes them as an ICattleEventSubscriber.
     private static void AddCattleEvents(IServiceCollection services, AwsMessagingOptions awsOptions)
     {
         services.AddScoped<ICattleEventPublisher, CattleEventPublisher>();
@@ -106,7 +107,7 @@ public static class AwsMessagingConfiguration
         });
     }
 
-    // LREG-925: bundles are queued by POST /v1/registrations, then stored and sent to CTS by this consumer.
+    // LREG-925: bundles are queued by POST /v1/registrations, then stored in LIS by this consumer.
     private static void AddRegistrationSubmission(IServiceCollection services, AwsMessagingOptions awsOptions)
     {
         services.AddScoped<IRegistrationBundlePublisher, RegistrationBundlePublisher>();
@@ -117,8 +118,8 @@ public static class AwsMessagingConfiguration
             services, awsOptions, SqsQueueNames.Registration, RegistrationBundleMessage.MessageType);
     }
 
-    // LREG-1061: move bundles from the cattle-move BFF are queued by POST /v1/moves, then sent to CTS as one
-    // Movement request by this consumer. Nothing is stored; the CTS receipt is logged.
+    // LREG-1061: move bundles from the cattle-move BFF are queued by POST /v1/moves, then applied to LIS by this
+    // consumer.
     private static void AddMoveSubmission(IServiceCollection services, AwsMessagingOptions awsOptions)
     {
         services.AddScoped<IMoveBundlePublisher, MoveBundlePublisher>();

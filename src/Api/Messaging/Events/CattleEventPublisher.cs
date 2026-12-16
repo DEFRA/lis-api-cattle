@@ -8,23 +8,27 @@ using AWS.Messaging;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Messaging;
 using Defra.Livestock.Messaging.Contracts;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 /// <summary>
-/// Builds each cattle event from what LIS stored for a submission and publishes it on the message bus, which sends it
-/// to the SNS topic in <c>AWS:CattleEventsTopicArn</c>.
+/// Builds each cattle event from what LIS stored for a submission, publishes it on the message bus, which sends it to
+/// the SNS topic in <c>AWS:CattleEventsTopicArn</c>, and hands it to each <see cref="ICattleEventSubscriber"/> in the
+/// process (CTS).
 /// </summary>
 public sealed partial class CattleEventPublisher(
     DbContext dbContext,
     IMessagePublisher messagePublisher,
+    IEnumerable<ICattleEventSubscriber> subscribers,
     IOptions<AwsMessagingOptions> options,
     ILogger<CattleEventPublisher> logger)
     : ICattleEventPublisher
 {
-    private readonly bool enabled = !string.IsNullOrWhiteSpace(options.Value.CattleEventsTopicArn);
+    private readonly bool topicConfigured = !string.IsNullOrWhiteSpace(options.Value.CattleEventsTopicArn);
+    private readonly List<ICattleEventSubscriber> subscribers = [.. subscribers];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CattleEventPublisher"/> class with the read-write context, so it
@@ -32,26 +36,22 @@ public sealed partial class CattleEventPublisher(
     /// </summary>
     /// <param name="dbContext">The read-write Postgres context.</param>
     /// <param name="messagePublisher">The message bus.</param>
+    /// <param name="subscribers">The integrations in the process that take each event.</param>
     /// <param name="options">The AWS messaging options.</param>
     /// <param name="logger">The logger.</param>
     public CattleEventPublisher(
         CattleDbContext dbContext,
         IMessagePublisher messagePublisher,
+        IEnumerable<ICattleEventSubscriber> subscribers,
         IOptions<AwsMessagingOptions> options,
         ILogger<CattleEventPublisher> logger)
-        : this((DbContext)dbContext, messagePublisher, options, logger)
+        : this((DbContext)dbContext, messagePublisher, subscribers, options, logger)
     {
     }
 
     /// <inheritdoc />
     public async Task PublishBirthsAsync(Guid submissionId, CancellationToken cancellationToken = default)
     {
-        if (!enabled)
-        {
-            LogNotPublished(submissionId);
-            return;
-        }
-
         var submission = await LoadSubmissionAsync(submissionId, cancellationToken);
         var births = await dbContext.Set<Animal>()
             .AsNoTracking()
@@ -81,12 +81,6 @@ public sealed partial class CattleEventPublisher(
     /// <inheritdoc />
     public async Task PublishMovementsAsync(Guid submissionId, CancellationToken cancellationToken = default)
     {
-        if (!enabled)
-        {
-            LogNotPublished(submissionId);
-            return;
-        }
-
         var submission = await LoadSubmissionAsync(submissionId, cancellationToken);
 
         // A move bundle reports one side of each journey: the off side, or the on side.
@@ -145,13 +139,31 @@ public sealed partial class CattleEventPublisher(
     private async Task PublishAsync<TEvent>(TEvent cattleEvent, Guid submissionId, int count, CancellationToken cancellationToken)
         where TEvent : class
     {
-        var response = await messagePublisher.PublishAsync(cattleEvent, cancellationToken);
-        LogPublished(typeof(TEvent).Name, submissionId, count, response.MessageId ?? string.Empty);
+        if (topicConfigured)
+        {
+            var response = await messagePublisher.PublishAsync(cattleEvent, cancellationToken);
+            LogPublished(typeof(TEvent).Name, submissionId, count, response.MessageId ?? string.Empty);
+        }
+        else
+        {
+            LogNotPublished(typeof(TEvent).Name, submissionId);
+        }
+
+        foreach (var subscriber in subscribers)
+        {
+            await (cattleEvent switch
+            {
+                BirthsRecorded births => subscriber.OnBirthsRecordedAsync(births, cancellationToken),
+                MovesRecorded moves => subscriber.OnMovesRecordedAsync(moves, cancellationToken),
+                DeathsRecorded deaths => subscriber.OnDeathsRecordedAsync(deaths, cancellationToken),
+                _ => throw new InvalidOperationException($"{typeof(TEvent).Name} is not a cattle event."),
+            });
+        }
     }
 
     [LoggerMessage(LogLevel.Information, "Published {EventType} for submission {SubmissionId} ({Count} animals). MessageId: {MessageId}")]
     private partial void LogPublished(string eventType, Guid submissionId, int count, string messageId);
 
-    [LoggerMessage(LogLevel.Warning, "Cattle events for submission {SubmissionId} were not published because AWS:CattleEventsTopicArn is not set")]
-    private partial void LogNotPublished(Guid submissionId);
+    [LoggerMessage(LogLevel.Warning, "{EventType} for submission {SubmissionId} was not published to the topic because AWS:CattleEventsTopicArn is not set")]
+    private partial void LogNotPublished(string eventType, Guid submissionId);
 }

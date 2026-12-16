@@ -5,7 +5,7 @@
 namespace Defra.Livestock.Api.Messaging.Move;
 
 /// <summary>
-/// Sends a queued move bundle to CTS.
+/// Applies a queued move bundle to LIS.
 /// </summary>
 public interface IMoveBundleHandler
 {
@@ -15,6 +15,6 @@ public interface IMoveBundleHandler
     /// <param name="message">The queued bundle.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The outcome. Once this returns, the message can be deleted.</returns>
-    /// <exception cref="Defra.Livestock.Sdk.Core.Exceptions.ServiceUnavailableException">CTS could not be reached. The message should be retried.</exception>
+    /// <exception cref="Exception">The bundle could not be applied. The message should be retried.</exception>
     Task<MoveBundleOutcome> HandleAsync(MoveBundleMessage message, CancellationToken cancellationToken = default);
 }

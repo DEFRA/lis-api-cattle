@@ -117,6 +117,30 @@ awslocal sns subscribe \
 
 echo "SNS Cattle Events Topic created: $events_topic_arn, subscribed by $cads_queue_url (dead-letter queue: $cads_dlq_url)"
 
+# The CTS queue: the births, deaths and moves to send to CTS, and the delayed messages that fetch CTS's results. A
+# message CTS cannot take is retried, and moves to the DLQ after 5 attempts.
+cts_dlq_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_cts_dlq \
+  --endpoint-url=http://localhost:4566 \
+  --output text \
+  --query 'QueueUrl')
+
+cts_dlq_arn=$(awslocal sqs get-queue-attributes \
+  --queue-url "$cts_dlq_url" \
+  --endpoint-url=http://localhost:4566 \
+  --attribute-name QueueArn \
+  --output text \
+  --query 'Attributes.QueueArn')
+
+cts_queue_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_cts \
+  --endpoint-url=http://localhost:4566 \
+  --attributes "{\"VisibilityTimeout\":\"120\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$cts_dlq_arn\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+  --output text \
+  --query 'QueueUrl')
+
+echo "SQS CTS Queue created: $cts_queue_url (dead-letter queue: $cts_dlq_url)"
+
 # Get the SQS Queue ARN
 queue_arn=$(awslocal sqs get-queue-attributes \
   --queue-url "$queue_url" \

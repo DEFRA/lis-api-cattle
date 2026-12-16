@@ -1,4 +1,4 @@
-// <copyright file="AnimalTests.cs" company="Defra">
+﻿// <copyright file="AnimalTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
@@ -57,26 +57,37 @@ public class AnimalTests
     }
 
     [Fact]
-    public void RecordCtsAccepted_RegistersAPendingAnimalOnce()
+    public void Constructor_StartsWithACtsStatusOfPending()
+    {
+        Assert.Equal(CtsStatuses.Pending, NewAnimal().CtsStatus);
+    }
+
+    [Fact]
+    public void RecordCtsOutcome_WhenCtsAccepts_RecordsItOnceAndLeavesTheAnimalPending()
     {
         var animal = NewAnimal();
 
-        Assert.True(animal.RecordCtsAccepted(At));
-        Assert.Equal(AnimalStatuses.Registered, animal.Status);
+        Assert.True(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At));
+        Assert.Equal(CtsStatuses.Accepted, animal.CtsStatus);
+        Assert.Equal(AnimalStatuses.Pending, animal.Status);
         Assert.Equal(At, animal.UpdatedAt);
 
-        Assert.False(animal.RecordCtsAccepted(At.AddMinutes(1)));
+        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At.AddMinutes(1)));
         Assert.Equal(At, animal.UpdatedAt);
     }
 
     [Fact]
-    public void RecordCtsRejected_MovesAPendingAnimalToErrorWithOneErrorPerCode()
+    public void RecordCtsOutcome_WhenCtsRejects_AddsOneCtsErrorPerCodeAndLeavesTheAnimalPending()
     {
         var animal = NewAnimal();
 
-        Assert.True(animal.RecordCtsRejected([("CTWS014", "Invalid Breed Code"), ("CTWS003", "Missing Ear Tag"), ("CTWS014", "Invalid Breed Code")], At));
+        Assert.True(animal.RecordCtsOutcome(
+            CtsStatuses.Rejected,
+            [("CTWS014", "Invalid Breed Code"), ("CTWS003", "Missing Ear Tag"), ("CTWS014", "Invalid Breed Code")],
+            At));
 
-        Assert.Equal(AnimalStatuses.Error, animal.Status);
+        Assert.Equal(CtsStatuses.Rejected, animal.CtsStatus);
+        Assert.Equal(AnimalStatuses.Pending, animal.Status);
         Assert.Equal(At, animal.UpdatedAt);
         Assert.Equal(["CTWS003", "CTWS014"], animal.Errors.Select(e => e.ErrorCode).Order(StringComparer.Ordinal));
         Assert.All(animal.Errors, e =>
@@ -88,38 +99,41 @@ public class AnimalTests
     }
 
     [Fact]
-    public void RecordCtsRejected_WhenTheSameErrorsAreRecordedAgain_AddsNothing()
+    public void RecordCtsOutcome_WhenTheSameRejectionIsRecordedAgain_ChangesNothing()
     {
         var animal = NewAnimal();
-        animal.RecordCtsRejected([("CTWS014", "Invalid Breed Code")], At);
+        animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS014", "Invalid Breed Code")], At);
 
-        Assert.False(animal.RecordCtsRejected([("CTWS014", "Invalid Breed Code")], At.AddMinutes(1)));
+        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS014", "Invalid Breed Code")], At.AddMinutes(1)));
 
         Assert.Single(animal.Errors);
         Assert.Equal(At, animal.UpdatedAt);
     }
 
     [Fact]
-    public void RecordCtsRejected_SkipsBlankCodesAndUsesTheCodeWhenTheTextIsBlank()
+    public void RecordCtsOutcome_SkipsBlankCodesAndUsesTheCodeWhenTheTextIsBlank()
     {
         var animal = NewAnimal();
 
-        animal.RecordCtsRejected([(string.Empty, "No code"), ("CTWS204", " ")], At);
+        animal.RecordCtsOutcome(CtsStatuses.Failed, [(string.Empty, "No code"), ("CTWS204", " ")], At);
 
         var error = Assert.Single(animal.Errors);
         Assert.Equal("CTWS204", error.ErrorCode);
         Assert.Equal("CTWS204", error.ErrorText);
     }
 
-    [Fact]
-    public void RecordCtsRejected_DoesNotChangeTheStatusOfARegisteredAnimal()
+    [Theory]
+    [InlineData(CtsStatuses.Accepted)]
+    [InlineData(CtsStatuses.Rejected)]
+    [InlineData(CtsStatuses.Failed)]
+    public void RecordCtsOutcome_NeverTakesAFinalAnswerBackToSent(string final)
     {
         var animal = NewAnimal();
-        animal.RecordCtsAccepted(At);
+        animal.RecordCtsOutcome(final, [], At);
 
-        animal.RecordCtsRejected([("CTWS014", "Invalid Breed Code")], At.AddMinutes(1));
+        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Sent, [], At.AddMinutes(1)));
 
-        Assert.Equal(AnimalStatuses.Registered, animal.Status);
+        Assert.Equal(final, animal.CtsStatus);
     }
 
     private static Animal NewAnimal()

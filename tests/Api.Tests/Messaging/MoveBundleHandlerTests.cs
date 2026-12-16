@@ -1,10 +1,9 @@
-// <copyright file="MoveBundleHandlerTests.cs" company="Defra">
+﻿// <copyright file="MoveBundleHandlerTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
 namespace Defra.Livestock.Api.Tests.Messaging;
 
-using System.Xml.Linq;
 using Defra.Livestock.Api.Cts;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Data.Locking;
@@ -12,10 +11,8 @@ using Defra.Livestock.Api.Data.Mappings;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Validation;
-using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using MoveBundleHandler = Defra.Livestock.Api.Messaging.Move.MoveBundleHandler;
 
 public class MoveBundleHandlerTests
@@ -28,27 +25,18 @@ public class MoveBundleHandlerTests
     private static readonly DateOnly Moved = new(2026, 11, 1);
 
     private readonly TestDbContext context = new(new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-    private readonly Mock<ICtsWebClient> cts = new();
     private readonly FixedTimeProvider clock = new(new DateTimeOffset(2026, 12, 10, 10, 0, 0, TimeSpan.Zero));
     private readonly InMemoryLocker locker = new();
-    private readonly List<string> sentPayloads = [];
-
-    public MoveBundleHandlerTests()
-    {
-        cts.Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, CancellationToken>((_, payload, _) => sentPayloads.Add(payload))
-            .ReturnsAsync(CtsSubmitResult.Accepted(123456));
-    }
 
     [Fact]
-    public async Task Off_FromTheHoldingTheAnimalIsOn_StartsAJourneyTakesItOffTheHoldingAndSendsIt()
+    public async Task Off_FromTheHoldingTheAnimalIsOn_StartsAJourneyAndTakesItOffTheHolding()
     {
         var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
         var message = Message(Farm, "off", "UK 12 3456 100001");
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(MovementReasons.Move, journey.Reason);
         Assert.Equal(Farm, journey.OffCph);
@@ -58,7 +46,7 @@ public class MoveBundleHandlerTests
         Assert.Equal(clock.GetUtcNow(), journey.OffConfirmedAt);
         Assert.Equal(clock.GetUtcNow(), journey.OffReportedAt);
         Assert.Equal(message.SubmissionId, journey.OffSubmissionId);
-        Assert.Equal(MovementCtsStatuses.Sent, journey.OffCtsStatus);
+        Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
         Assert.Null(journey.OnCph);
         Assert.Null(journey.OnStatus);
 
@@ -69,27 +57,21 @@ public class MoveBundleHandlerTests
         var submission = await LoadSubmissionAsync(message.SubmissionId);
         Assert.Equal(SubmissionTypes.Move, submission.Type);
         Assert.Equal(Farm, submission.CountyParishHolding);
-        Assert.Equal(123456, submission.CtsReceiptNumber);
+        Assert.Equal(Statuses.Submitted, submission.Status);
         Assert.Equal(Statuses.Submitted, Assert.Single(submission.Animals).Status);
-
-        var mov = Assert.Single(XElement.Parse(Assert.Single(sentPayloads)).Descendants(CtsMovementRequestBuilder.Namespace + "Mov"));
-        Assert.Equal("off", mov.Attribute("MType")?.Value);
-        Assert.Equal("UK123456100001", mov.Attribute("Etg")?.Value);
-        Assert.True(locker.Committed);
     }
 
     [Fact]
-    public async Task Off_FromAHoldingTheAnimalIsNotOn_IsRejectedAndNothingIsSent()
+    public async Task Off_FromAHoldingTheAnimalIsNotOn_IsRejected()
     {
         var animal = await SeedAnimalAsync("UK 12 3456 100001", Buyer);
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.NothingToSend, outcome);
+        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
         await AssertRejectedAsync(MoveRuleCodes.NotOnHolding);
         Assert.Empty(await JourneysAsync(animal.Id));
         Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
-        cts.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Theory]
@@ -99,7 +81,7 @@ public class MoveBundleHandlerTests
     {
         var outcome = await Handle(Message(Farm, direction, "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.NothingToSend, outcome);
+        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
         await AssertRejectedAsync(MoveRuleCodes.AnimalNotFound);
     }
 
@@ -110,7 +92,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(Farm, journey.OffCph);
         Assert.Equal(MovementSideStatuses.Expected, journey.OffStatus);
@@ -118,7 +100,7 @@ public class MoveBundleHandlerTests
         Assert.Null(journey.OffCtsStatus);
         Assert.Equal(Buyer, journey.OnCph);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(MovementCtsStatuses.Sent, journey.OnCtsStatus);
+        Assert.Equal(CtsStatuses.Pending, journey.OnCtsStatus);
 
         var stored = await LoadAnimalAsync(animal.Id);
         Assert.Equal(Buyer, stored.CurrentCph);
@@ -134,12 +116,12 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(sellerReport);
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
         Assert.Equal(Moved.AddDays(-1), journey.OffDate);
         Assert.Equal(sellerReport.SubmissionId, journey.OffSubmissionId);
-        Assert.Equal(MovementCtsStatuses.Sent, journey.OffCtsStatus);
+        Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
         Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
     }
@@ -171,7 +153,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.NothingToSend, outcome);
+        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
         await AssertRejectedAsync(MoveRuleCodes.AlreadyOnHolding);
     }
 
@@ -182,7 +164,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001", date: Born.AddDays(-30)));
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
     }
 
@@ -194,7 +176,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001", reason: "death"));
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(MovementReasons.Death, journey.Reason);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
@@ -234,7 +216,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.NothingToSend, outcome);
+        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
         var errors = await context.Set<SubmissionAnimalError>().ToListAsync(TestContext.Current.CancellationToken);
         Assert.Contains(errors, e => e.ErrorCode == MoveRuleCodes.AnimalDead);
     }
@@ -248,7 +230,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.NothingToSend, outcome);
+        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
         var errors = await context.Set<SubmissionAnimalError>().ToListAsync(TestContext.Current.CancellationToken);
         Assert.Contains(errors, e => e.ErrorCode == MoveRuleCodes.AnimalDead);
     }
@@ -261,7 +243,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Abattoir, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(Abattoir, journey.OnCph);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
@@ -271,7 +253,7 @@ public class MoveBundleHandlerTests
     }
 
     [Fact]
-    public async Task ABundle_SendsOnlyTheAnimalsLisAccepted_AndRejectsARepeatedEarTag()
+    public async Task ABundle_AppliesOnlyTheAnimalsLisAccepts_AndRejectsARepeatedEarTag()
     {
         await SeedAnimalAsync("UK 12 3456 100001", Farm);
         await SeedAnimalAsync("UK 12 3456 100002", Buyer);
@@ -279,20 +261,17 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
+        Assert.Equal(MoveBundleOutcome.Applied, outcome);
         var submission = await LoadSubmissionAsync(message.SubmissionId);
         Assert.Equal(3, submission.Animals.Count);
         Assert.Single(submission.Animals, a => a.Status == Statuses.Submitted);
         Assert.Single(submission.Animals, a => a.Errors.Any(e => e.ErrorCode == MoveRuleCodes.NotOnHolding));
         Assert.Single(submission.Animals, a => a.Errors.Any(e => e.ErrorCode == ValidationRuleCodes.Ctws204));
-
-        var mov = Assert.Single(XElement.Parse(Assert.Single(sentPayloads)).Descendants(CtsMovementRequestBuilder.Namespace + "Mov"));
-        Assert.Equal("UK123456100001", mov.Attribute("Etg")?.Value);
-        Assert.Equal(submission.CtsRequest!.Payload, sentPayloads[0]);
+        Assert.Equal(Statuses.Submitted, submission.Status);
     }
 
     [Fact]
-    public async Task ARedeliveredMessage_IsNotAppliedOrSentTwice()
+    public async Task ARedeliveredMessage_IsNotAppliedTwice()
     {
         var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
         var message = Message(Farm, "off", "UK 12 3456 100001");
@@ -300,63 +279,9 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.AlreadyHandled, outcome);
+        Assert.Equal(MoveBundleOutcome.AlreadyApplied, outcome);
         Assert.Single(await JourneysAsync(animal.Id));
         Assert.Equal(1, await context.Set<Submission>().CountAsync(s => s.Type == SubmissionTypes.Move, TestContext.Current.CancellationToken));
-        cts.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task WhenCtsRejectsTheRequest_TheMovesStandInLisWithTheirCtsStateFailed()
-    {
-        var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
-        RespondWith(CtsSubmitResult.Failed("CTWS808", "Request rejected (invalid XML)", isTransient: false));
-        var message = Message(Farm, "off", "UK 12 3456 100001");
-
-        var outcome = await Handle(message);
-
-        Assert.Equal(MoveBundleOutcome.Rejected, outcome);
-        var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Equal(MovementCtsStatuses.Failed, journey.OffCtsStatus);
-        Assert.Equal("CTWS808: Request rejected (invalid XML)", journey.OffCtsError);
-        Assert.Null((await LoadAnimalAsync(animal.Id)).CurrentCph);
-        var submission = await LoadSubmissionAsync(message.SubmissionId);
-        Assert.Equal(Statuses.Error, submission.Status);
-        Assert.Equal("CTWS808", submission.ErrorCode);
-    }
-
-    [Fact]
-    public async Task WhenCtsAlreadyHasTheTransaction_ReturnsAlreadySubmittedForReconciliation()
-    {
-        await SeedAnimalAsync("UK 12 3456 100001", Farm);
-        RespondWith(CtsSubmitResult.Failed(CtsSubmitResult.AlreadySubmittedExNum, "Request rejected (submitted already)", isTransient: false));
-
-        var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001"));
-
-        Assert.Equal(MoveBundleOutcome.AlreadySubmitted, outcome);
-    }
-
-    [Fact]
-    public async Task WhenCtsIsUnavailable_ThrowsSoTheMessageIsRetried_AndTheRetrySendsTheStoredRequestOnce()
-    {
-        var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
-        RespondWith(CtsSubmitResult.Failed(CtsSubmitResult.UnavailableCode, "timeout", isTransient: true));
-        var message = Message(Farm, "off", "UK 12 3456 100001");
-
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() => Handle(message));
-
-        Assert.False(locker.Committed);
-        var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementCtsStatuses.Pending, journey.OffCtsStatus);
-
-        RespondWith(CtsSubmitResult.Accepted(42));
-        var outcome = await Handle(message);
-
-        Assert.Equal(MoveBundleOutcome.Sent, outcome);
-        Assert.Single(await JourneysAsync(animal.Id));
-        Assert.Equal(MovementCtsStatuses.Sent, (await SingleJourneyAsync(animal.Id)).OffCtsStatus);
-        Assert.Equal(42, (await LoadSubmissionAsync(message.SubmissionId)).CtsReceiptNumber);
     }
 
     /// <summary>A valid one-animal off bundle, for tests of the queue around the handler.</summary>
@@ -386,16 +311,8 @@ public class MoveBundleHandlerTests
     };
 
     private Task<MoveBundleOutcome> Handle(MoveBundleMessage message) =>
-        new MoveBundleHandler(context, locker, locker, cts.Object, clock, NullLogger<MoveBundleHandler>.Instance)
+        new MoveBundleHandler(context, locker, clock, NullLogger<MoveBundleHandler>.Instance)
             .HandleAsync(message, TestContext.Current.CancellationToken);
-
-    private void RespondWith(CtsSubmitResult result)
-    {
-        cts.Reset();
-        cts.Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, CancellationToken>((_, payload, _) => sentPayloads.Add(payload))
-            .ReturnsAsync(result);
-    }
 
     /// <summary>
     /// An animal LIS registered on <paramref name="cph"/>, as the registration handler leaves it.
@@ -440,7 +357,6 @@ public class MoveBundleHandlerTests
         context.ChangeTracker.Clear();
         return await context.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
-            .Include(s => s.CtsRequest)
             .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
     }
 
@@ -453,7 +369,6 @@ public class MoveBundleHandlerTests
         Assert.Equal(Statuses.Error, item.Status);
         Assert.Equal(code, Assert.Single(item.Errors).ErrorCode);
         Assert.Equal(Statuses.Error, submission.Status);
-        Assert.Null(submission.CtsRequest);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
@@ -461,31 +376,12 @@ public class MoveBundleHandlerTests
         public override DateTimeOffset GetUtcNow() => now;
     }
 
-    private sealed class InMemoryLocker : ISubmissionLocker, ISubmissionLock, IAnimalLocker, IAnimalLock
+    private sealed class InMemoryLocker : IAnimalLocker, IAnimalLock
     {
-        private DbContext? dbContext;
-        private Guid submissionId;
-
-        public bool Found => dbContext!.Set<Submission>().Any(s => s.Id == submissionId);
-
-        public bool Committed { get; private set; }
-
-        public Task<ISubmissionLock> LockAsync(DbContext dbContext, Guid submissionId, CancellationToken cancellationToken = default)
-        {
-            this.dbContext = dbContext;
-            this.submissionId = submissionId;
-            Committed = false;
-            return Task.FromResult<ISubmissionLock>(this);
-        }
-
         public Task<IAnimalLock> LockAsync(DbContext dbContext, IReadOnlyCollection<string> earTags, CancellationToken cancellationToken = default) =>
             Task.FromResult<IAnimalLock>(this);
 
-        public Task CommitAsync(CancellationToken cancellationToken = default)
-        {
-            Committed = true;
-            return Task.CompletedTask;
-        }
+        public Task CommitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
@@ -500,9 +396,7 @@ public class MoveBundleHandlerTests
             {
                 builder.HasKey(e => e.Id);
                 builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.Ignore(e => e.HasCtsOutcome);
                 builder.HasMany(e => e.Animals).WithOne(a => a.Submission).HasForeignKey(a => a.SubmissionId);
-                builder.HasOne(e => e.CtsRequest).WithOne(r => r.Submission).HasForeignKey<CtsRequest>(r => r.SubmissionId);
             });
 
             modelBuilder.Entity<SubmissionAnimal>(builder =>
@@ -513,12 +407,6 @@ public class MoveBundleHandlerTests
             });
 
             modelBuilder.Entity<SubmissionAnimalError>(builder => builder.HasKey(e => e.Id));
-            modelBuilder.Entity<CtsRequest>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-
             modelBuilder.Entity<Animal>(builder =>
             {
                 builder.HasKey(e => e.Id);

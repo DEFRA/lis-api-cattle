@@ -44,7 +44,7 @@ jobs:
             ConnectionStrings__ReadWritePostgresConnection=Host=postgres;Port=5432;Database=smoke;Username=smoke;Password=smoke
             ConnectionStrings__ReadOnlyPostgresConnection=Host=postgres;Port=5432;Database=smoke;Username=smoke;Password=smoke
             AWS__EnableBackgroundConsumer=false
-            CtsPollingJob__Enabled=false
+            CtsQueue__EnableConsumer=false
 
   sonar-analysis:
     name: 'Sonar Analysis'

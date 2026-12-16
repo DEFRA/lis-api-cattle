@@ -36,6 +36,9 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
             .HasColumnName(nameof(Animal.Status).ToSnakeCase())
             .IsRequired();
 
+        builder.Property(e => e.CtsStatus)
+            .HasColumnName(nameof(Animal.CtsStatus).ToSnakeCase());
+
         builder.Property(e => e.DateBirth)
             .HasColumnName(nameof(Animal.DateBirth).ToSnakeCase());
 
