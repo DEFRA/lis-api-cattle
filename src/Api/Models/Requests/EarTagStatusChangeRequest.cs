@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Requests;
+namespace Defra.Livestock.Api.Models.Requests;
 
 /// <summary>
 /// The body of a request to change an ear tag's status: use, cancel, reinstate, death or resurrect.

@@ -2,12 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Messaging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Messaging.Move;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using MoveBundleBackgroundService = Defra.Livestock.Api.Messaging.Move.MoveBundleBackgroundService;
 
 public class MoveBundleBackgroundServiceTests
 {

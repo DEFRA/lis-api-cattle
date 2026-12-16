@@ -2,15 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Models.Requests;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Models.Requests;
 using FluentValidation;
 
 /// <summary>
-/// Checks the shape of a move bundle before it is queued. Business rules (the animal is on the holding, the move
-/// date is allowed) are left to the downstream processing.
+/// Checks the shape of a move bundle before it is queued. Business rules (the animal exists, is alive and is on the
+/// holding) are applied when the bundle is processed, under a lock on the animals (LREG-1061).
 /// </summary>
 public class MoveBundleRequestValidator : AbstractValidator<MoveBundleRequest>
 {
@@ -25,6 +25,12 @@ public class MoveBundleRequestValidator : AbstractValidator<MoveBundleRequest>
 
     /// <summary>The direction of a move off the holding.</summary>
     public const string OffDirection = "off";
+
+    /// <summary>The reason for an ordinary move between holdings (the default).</summary>
+    public const string MoveReason = "move";
+
+    /// <summary>The reason for a move off the holding to a slaughterhouse or knackers yard.</summary>
+    public const string DeathReason = "death";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="MoveBundleRequestValidator"/> class.
@@ -50,6 +56,15 @@ public class MoveBundleRequestValidator : AbstractValidator<MoveBundleRequest>
             .Must(BeADirection)
             .WithMessage($"The direction must be '{OnDirection}' or '{OffDirection}'.");
 
+        RuleFor(x => x.Reason)
+            .Must(BeAReason)
+            .WithMessage($"The reason must be '{MoveReason}' or '{DeathReason}'.");
+
+        RuleFor(x => x.Direction)
+            .Must(direction => string.Equals(direction, OffDirection, StringComparison.OrdinalIgnoreCase))
+            .WithMessage($"A '{DeathReason}' move must be an '{OffDirection}' move.")
+            .When(x => IsDeath(x.Reason));
+
         RuleFor(x => x.Animals)
             .NotEmpty()
             .WithMessage("A move bundle must contain at least one animal.")
@@ -69,9 +84,19 @@ public class MoveBundleRequestValidator : AbstractValidator<MoveBundleRequest>
             });
     }
 
+    /// <summary>Whether the bundle's reason is a death.</summary>
+    /// <param name="reason">The bundle's reason.</param>
+    /// <returns><see langword="true"/> for a death bundle.</returns>
+    public static bool IsDeath(string? reason) => string.Equals(reason?.Trim(), DeathReason, StringComparison.OrdinalIgnoreCase);
+
     private static bool BeADirection(string? direction) =>
         string.Equals(direction, OnDirection, StringComparison.OrdinalIgnoreCase)
         || string.Equals(direction, OffDirection, StringComparison.OrdinalIgnoreCase);
+
+    private static bool BeAReason(string? reason) =>
+        string.IsNullOrWhiteSpace(reason)
+        || string.Equals(reason.Trim(), MoveReason, StringComparison.OrdinalIgnoreCase)
+        || IsDeath(reason);
 
     private static bool BeAnEarTag(string? earTag) =>
         CtsFormat.EarTag(earTag) is { Length: <= CtsFormat.MaxEarTagLength };

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Logging;
+namespace Defra.Livestock.Api.Logging;
 
 using Serilog.Core;
 using Serilog.Events;

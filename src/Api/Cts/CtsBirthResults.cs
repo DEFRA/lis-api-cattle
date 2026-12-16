@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 /// <summary>
 /// The outcome of asking CTS for a bundle's birth validation results. Rows missing from both lists have not been

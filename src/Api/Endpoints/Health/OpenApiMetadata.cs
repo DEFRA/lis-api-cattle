@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Health;
+namespace Defra.Livestock.Api.Endpoints.Health;
 
 /// <summary>
 /// Contains OpenAPI metadata for health endpoints.

@@ -2,27 +2,35 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Responses;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public class EarTagService : IEarTagService
 {
     private readonly DbContext dbContext;
+    private readonly DbContext readDbContext;
 
-    public EarTagService(PostgresDbContext dbContext)
-        : this((DbContext)dbContext)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="EarTagService"/> class. Reads run on the read-only context (the
+    /// cluster's reader endpoint); status changes read and write on the read-write context.
+    /// </summary>
+    /// <param name="dbContext">The read-write context.</param>
+    /// <param name="readDbContext">The read-only context.</param>
+    public EarTagService(CattleDbContext dbContext, CattleReadDbContext readDbContext)
+        : this((DbContext)dbContext, (DbContext)readDbContext)
     {
     }
 
-    public EarTagService(DbContext dbContext)
+    public EarTagService(DbContext dbContext, DbContext readDbContext)
     {
         this.dbContext = dbContext;
+        this.readDbContext = readDbContext;
     }
 
     public async Task<IReadOnlyList<EarTagSummaryResponse>> GetForHoldingAsync(
@@ -32,7 +40,7 @@ public class EarTagService : IEarTagService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cph);
 
-        var query = dbContext.Set<EarTag>().AsNoTracking().Where(t => t.Cph == cph);
+        var query = readDbContext.Set<EarTag>().AsNoTracking().Where(t => t.Cph == cph);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -54,7 +62,7 @@ public class EarTagService : IEarTagService
     }
 
     public async Task<EarTagResponse> GetAsync(string tag, CancellationToken cancellationToken) =>
-        EarTagResponse.From(await FindAsync(tag, tracked: false, cancellationToken));
+        EarTagResponse.From(await FindAsync(readDbContext.Set<EarTag>().AsNoTracking(), tag, cancellationToken));
 
     public Task<EarTagResponse> MarkUsedAsync(string tag, string changedBy, CancellationToken cancellationToken) =>
         ChangeStatusAsync(tag, earTag => earTag.MarkUsed(changedBy), cancellationToken);
@@ -71,12 +79,22 @@ public class EarTagService : IEarTagService
     public Task<EarTagResponse> ResurrectAsync(string tag, string? reason, string changedBy, CancellationToken cancellationToken) =>
         ChangeStatusAsync(tag, earTag => earTag.Resurrect(reason, changedBy), cancellationToken);
 
+    private static async Task<EarTag> FindAsync(IQueryable<EarTag> query, string tag, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
+
+        var normalised = EarTag.Normalise(tag);
+
+        return await query.SingleOrDefaultAsync(t => t.Tag == normalised, cancellationToken)
+            ?? throw new NotFoundException($"Ear tag '{normalised}' was not found.");
+    }
+
     private async Task<EarTagResponse> ChangeStatusAsync(
         string tag,
         Action<EarTag> change,
         CancellationToken cancellationToken)
     {
-        var earTag = await FindAsync(tag, tracked: true, cancellationToken);
+        var earTag = await FindAsync(dbContext.Set<EarTag>(), tag, cancellationToken);
 
         try
         {
@@ -98,16 +116,5 @@ public class EarTagService : IEarTagService
         }
 
         return EarTagResponse.From(earTag);
-    }
-
-    private async Task<EarTag> FindAsync(string tag, bool tracked, CancellationToken cancellationToken)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(tag);
-
-        var normalised = EarTag.Normalise(tag);
-        var query = tracked ? dbContext.Set<EarTag>() : dbContext.Set<EarTag>().AsNoTracking();
-
-        return await query.SingleOrDefaultAsync(t => t.Tag == normalised, cancellationToken)
-            ?? throw new NotFoundException($"Ear tag '{normalised}' was not found.");
     }
 }

@@ -2,15 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Messaging;
+namespace Defra.Livestock.Api.Messaging;
 
-using System;
 using System.Text.Json;
 using Amazon.SimpleNotificationService;
 using Amazon.SimpleNotificationService.Model;
 using Amazon.SQS;
 using Amazon.SQS.Model;
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

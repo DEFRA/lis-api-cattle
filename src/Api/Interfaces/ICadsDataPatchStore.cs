@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
-using Defra.Lis.Api.Models.Cads;
+using Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// Reads the temporary CADS data patch: animals held per CPH that CADS does not yet return.

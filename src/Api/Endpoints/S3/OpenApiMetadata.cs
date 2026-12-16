@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.S3;
+namespace Defra.Livestock.Api.Endpoints.S3;
 
 /// <summary>Contains OpenAPI metadata for animal enrichment endpoints.</summary>
 public static class OpenApiMetadata

@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
-using Defra.Lis.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Requests;
 using FluentValidation;
 
 /// <summary>

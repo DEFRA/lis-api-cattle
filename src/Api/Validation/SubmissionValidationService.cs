@@ -2,14 +2,14 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Responses;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +24,7 @@ public partial class SubmissionValidationService(
     private readonly SubmissionValidationOptions options = options.Value;
 
     public SubmissionValidationService(
-        PostgresDbContext dbContext,
+        CattleDbContext dbContext,
         ICadsService cadsService,
         IOptions<SubmissionValidationOptions> options,
         ILogger<SubmissionValidationService> logger)

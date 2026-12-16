@@ -2,13 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Database.Postgres;
-using Defra.Lis.Database;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -33,7 +31,7 @@ public class DatabaseSeederTests
     }
 
     [Fact]
-    public async Task SeedDevelopmentDatabaseAsync_WhenPostgresDbContextNotRegistered_LogsAndReturnsGracefully()
+    public async Task SeedDevelopmentDatabaseAsync_WhenCattleDbContextNotRegistered_LogsAndReturnsGracefully()
     {
         // Arrange
         var mockEnv = new Mock<IHostEnvironment>();
@@ -43,7 +41,7 @@ public class DatabaseSeederTests
         services.AddLogging();
         services.AddSingleton(mockEnv.Object);
 
-        // Do not register PostgresDbContext in DI
+        // Do not register CattleDbContext in DI
         var hostServices = services.BuildServiceProvider();
         var mockHost = new Mock<IHost>();
         mockHost.Setup(h => h.Services).Returns(hostServices);
@@ -62,14 +60,13 @@ public class DatabaseSeederTests
         var dbName = "TestDb_Empty_" + Guid.NewGuid();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddDbContext<PostgresDbContext>(options =>
+        services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseInMemoryDatabase(dbName);
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
         });
 
         await using var serviceProvider = services.BuildServiceProvider();
-        await using var context = serviceProvider.GetRequiredService<PostgresDbContext>();
+        await using var context = serviceProvider.GetRequiredService<CattleDbContext>();
 
         // Act
         await DatabaseSeeder.SeedDevelopmentDataAsync(
@@ -141,14 +138,13 @@ public class DatabaseSeederTests
         var dbName = "TestDb_NotEmpty_" + Guid.NewGuid();
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddDbContext<PostgresDbContext>(options =>
+        services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseInMemoryDatabase(dbName);
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
         });
 
         await using var serviceProvider = services.BuildServiceProvider();
-        await using var context = serviceProvider.GetRequiredService<PostgresDbContext>();
+        await using var context = serviceProvider.GetRequiredService<CattleDbContext>();
 
         var existing = new Submission("EXISTING-01", "99/999/9999", "TEST-USER", Statuses.Complete);
         await context.Set<Submission>().AddAsync(existing, TestContext.Current.CancellationToken);
@@ -177,10 +173,9 @@ public class DatabaseSeederTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(mockEnv.Object);
-        services.AddDbContext<PostgresDbContext>(options =>
+        services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseInMemoryDatabase(dbName);
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
         });
 
         var hostServices = services.BuildServiceProvider();
@@ -191,7 +186,7 @@ public class DatabaseSeederTests
         await mockHost.Object.SeedDevelopmentDatabaseAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        await using var context = hostServices.GetRequiredService<PostgresDbContext>();
+        await using var context = hostServices.GetRequiredService<CattleDbContext>();
         var submissions = await context.Set<Submission>().ToListAsync(TestContext.Current.CancellationToken);
         Assert.NotEmpty(submissions);
     }
@@ -211,10 +206,9 @@ public class DatabaseSeederTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(mockEnv.Object);
-        services.AddDbContext<PostgresDbContext>(options =>
+        services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseInMemoryDatabase(dbName);
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
         });
 
         var hostServices = services.BuildServiceProvider();
@@ -225,7 +219,7 @@ public class DatabaseSeederTests
         await mockHost.Object.SeedDevelopmentDatabaseAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        await using var context = hostServices.GetRequiredService<PostgresDbContext>();
+        await using var context = hostServices.GetRequiredService<CattleDbContext>();
         var submissions = await context.Set<Submission>().ToListAsync(TestContext.Current.CancellationToken);
         Assert.Empty(submissions);
     }
@@ -242,11 +236,10 @@ public class DatabaseSeederTests
         services.AddSingleton(mockEnv.Object);
 
         // Configure with a non-existent connection string that will fail to connect
-        services.AddDbContext<PostgresDbContext>(options =>
+        services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseNpgsql(
                 "Host=nonexistent-host;Database=lis_test;Username=user;Password=pass;Timeout=1;CommandTimeout=1");
-            options.ReplaceService<IModelCustomizer, CattleModelCustomizer>();
         });
 
         var hostServices = services.BuildServiceProvider();

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 /// <summary>A row CTS rejected.</summary>
 /// <param name="RowNum">The row number from the Birth request.</param>

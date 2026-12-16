@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
-using Defra.Lis.Api.Models;
+using Defra.Livestock.Api.Models;
 
 public interface IHealthService
 {

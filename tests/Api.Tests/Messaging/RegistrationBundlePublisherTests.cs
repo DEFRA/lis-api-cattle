@@ -2,17 +2,18 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
 using System.Text.Json;
 using Amazon.SQS;
 using Amazon.SQS.Model;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Messaging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using RegistrationBundlePublisher = Defra.Livestock.Api.Messaging.Registration.RegistrationBundlePublisher;
 
 public class RegistrationBundlePublisherTests
 {

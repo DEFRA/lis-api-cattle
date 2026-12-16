@@ -2,18 +2,19 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
 using System.Xml.Linq;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Database.Claims;
-using Defra.Lis.Database.Configurations;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Locking;
+using Defra.Livestock.Api.Data.Mappings;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Models.Requests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
 
 public class RegistrationBundleHandlerTests
 {
@@ -218,6 +219,49 @@ public class RegistrationBundleHandlerTests
         Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
         Assert.Equal(stored.CtsRequest!.Payload, sentPayload);
         Assert.Equal(2, XElement.Parse(sentPayload!).Descendants(CtsBirthRequestBuilder.Namespace + "Birth").Count());
+    }
+
+    [Fact]
+    public async Task HandleAsync_PutsEachNewAnimalOnItsBirthHoldingWithAConfirmedBirthJourney()
+    {
+        AcceptEveryRequest();
+        var message = Message(animals: 2);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        var births = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, births.Count);
+        foreach (var record in records)
+        {
+            Assert.Equal("10/081/1234", record.CurrentCph);
+            Assert.Equal(record.DateBirth, record.CurrentCphSince);
+
+            var birth = Assert.Single(births, m => m.AnimalId == record.Id);
+            Assert.Equal(MovementReasons.Birth, birth.Reason);
+            Assert.Null(birth.OffCph);
+            Assert.Null(birth.OffStatus);
+            Assert.Equal("10/081/1234", birth.OnCph);
+            Assert.Equal(record.DateBirth, birth.OnDate);
+            Assert.Equal(MovementSideStatuses.Confirmed, birth.OnStatus);
+            Assert.Equal("test user", birth.OnConfirmedBy);
+            Assert.Equal(clock.GetUtcNow(), birth.OnConfirmedAt);
+            Assert.Equal(message.SubmissionId, birth.OnSubmissionId);
+            Assert.Null(birth.OnCtsStatus);
+        }
+    }
+
+    [Fact]
+    public async Task HandleAsync_GivesARejectedEarTagNoBirthJourney()
+    {
+        AcceptEveryRequest();
+        var message = Message(animals: 2);
+        message.Bundle.Animals[1].EarTag = message.Bundle.Animals[0].EarTag;
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, await context.Set<Movement>().CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -507,6 +551,12 @@ public class RegistrationBundleHandlerTests
             });
 
             modelBuilder.Entity<AnimalError>(builder =>
+            {
+                builder.HasKey(e => e.Id);
+                builder.Property(e => e.Id).ValueGeneratedNever();
+            });
+
+            modelBuilder.Entity<Movement>(builder =>
             {
                 builder.HasKey(e => e.Id);
                 builder.Property(e => e.Id).ValueGeneratedNever();

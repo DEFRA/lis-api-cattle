@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services.Upstream;
+namespace Defra.Livestock.Api.Services.Upstream;
 
 using System.Text.Json;
 

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Cads;
+namespace Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// The animal carried by the CADS bovine animal-details endpoint. Richer than the list item

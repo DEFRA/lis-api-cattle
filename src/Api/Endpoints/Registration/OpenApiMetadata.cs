@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Registration;
+namespace Defra.Livestock.Api.Endpoints.Registration;
 
 /// <summary>
 /// Contains OpenAPI metadata for cattle registration endpoints.

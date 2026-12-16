@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Responses;
+namespace Defra.Livestock.Api.Models.Responses;
 
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 
 /// <summary>
 /// An ear tag issued to a holding and its current status.

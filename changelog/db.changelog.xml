@@ -11,4 +11,5 @@
     <include file="schema/05/eartag_initial_build.sql" />
     <include file="schema/06/animals.sql" />
     <include file="schema/07/eartag_lifecycle.sql" />
+    <include file="schema/08/movements.sql" />
 </databaseChangeLog>

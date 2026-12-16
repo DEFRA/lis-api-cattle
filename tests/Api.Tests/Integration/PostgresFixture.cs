@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
-using Defra.Lis.Database.Configurations;
+using Defra.Livestock.Api.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -15,7 +15,7 @@ using Testcontainers.PostgreSql;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private static readonly string[] ChangelogFiles = ["schema/01/initial.sql", "schema/02/update_status_check.sql", "schema/03/cts_requests.sql", "schema/04/cts_results_polling.sql", "schema/06/animals.sql", "schema/05/eartag_initial_build.sql", "schema/07/eartag_lifecycle.sql"];
+    private static readonly string[] ChangelogFiles = ["schema/01/initial.sql", "schema/02/update_status_check.sql", "schema/03/cts_requests.sql", "schema/04/cts_results_polling.sql", "schema/06/animals.sql", "schema/05/eartag_initial_build.sql", "schema/07/eartag_lifecycle.sql", "schema/08/movements.sql"];
 
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
@@ -47,7 +47,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public CattleDbContext CreateDbContext() => CreateDbContext(ConnectionString);
 
     /// <summary>
-    /// A context that retries transient failures, as PostgresDbContext does in the deployed service.
+    /// A context that retries transient failures, as the SDK registration does in the deployed service.
     /// </summary>
     /// <returns></returns>
     public CattleDbContext CreateRetryingDbContext() => new(
@@ -64,14 +64,4 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     private static CattleDbContext CreateDbContext(string connectionString) => new(
         new DbContextOptionsBuilder<CattleDbContext>().UseNpgsql(connectionString).Options);
-
-    /// <summary>
-    /// The production entity configurations on a plain context, standing in for PostgresDbContext (which
-    /// signs in with IAM).
-    /// </summary>
-    public sealed class CattleDbContext(DbContextOptions<CattleDbContext> options) : DbContext(options)
-    {
-        protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.ApplyConfigurationsFromAssembly(typeof(SubmissionConfiguration).Assembly);
-    }
 }

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
 public interface ICtsBundleProcessorService
 {

@@ -2,21 +2,21 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
 using Asp.Versioning;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Exceptions;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -199,9 +199,9 @@ public class RegistrationEndpointsTests
     public async Task ValidateRegistrationBundle_CallsValidationServiceAndReturnsResult()
     {
         // Arrange
-        var mockValidationService = new Mock<Validation.ISubmissionValidationService>();
+        var mockValidationService = new Mock<ISubmissionValidationService>();
         var submissionId = Guid.NewGuid();
-        var expectedResult = new Validation.SubmissionValidationResult
+        var expectedResult = new SubmissionValidationResult
         {
             SubmissionId = submissionId,
             IsValid = true,
@@ -230,7 +230,7 @@ public class RegistrationEndpointsTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<Validation.SubmissionValidationResult>(TestContext.Current.CancellationToken);
+        var result = await response.Content.ReadFromJsonAsync<SubmissionValidationResult>(TestContext.Current.CancellationToken);
         Assert.NotNull(result);
         Assert.True(result.IsValid);
         Assert.Equal(Statuses.Complete, result.Status);
@@ -307,7 +307,7 @@ public class RegistrationEndpointsTests
     {
         // Arrange
         var submissionId = Guid.NewGuid();
-        var mockValidationService = new Mock<Validation.ISubmissionValidationService>();
+        var mockValidationService = new Mock<ISubmissionValidationService>();
         mockValidationService
             .Setup(v => v.ValidateSubmissionByIdAsync(submissionId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new KeyNotFoundException($"Submission {submissionId} was not found."));

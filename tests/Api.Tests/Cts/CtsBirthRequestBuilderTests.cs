@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Cts;
+namespace Defra.Livestock.Api.Tests.Cts;
 
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
 
 public class CtsBirthRequestBuilderTests
 {

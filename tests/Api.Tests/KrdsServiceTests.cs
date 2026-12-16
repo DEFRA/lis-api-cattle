@@ -2,17 +2,17 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Upstream;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations;

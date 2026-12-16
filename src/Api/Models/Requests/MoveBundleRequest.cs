@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Requests;
+namespace Defra.Livestock.Api.Models.Requests;
 
 using System.ComponentModel;
 
@@ -34,6 +34,13 @@ public class MoveBundleRequest
     /// </summary>
     [Description("The direction of every move in the bundle relative to the holding: 'on' or 'off'.")]
     public required string Direction { get; set; }
+
+    /// <summary>
+    /// Gets or sets why the animals are moving: 'move' (the default) or 'death'. A death bundle moves the animals
+    /// off the holding to a slaughterhouse or knackers yard, and they are recorded as dead.
+    /// </summary>
+    [Description("Why the animals are moving: 'move' (the default) or 'death'. A death bundle must be an 'off' move, and the animals are recorded as dead.")]
+    public string? Reason { get; set; }
 
     /// <summary>
     /// Gets or sets the list of animal moves included in the bundle.

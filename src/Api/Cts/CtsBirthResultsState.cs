@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 /// <summary>The state of a <c>Get_Register_Births_Validation_Results</c> call.</summary>
 public enum CtsBirthResultsState

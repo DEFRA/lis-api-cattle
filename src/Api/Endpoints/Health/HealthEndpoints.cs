@@ -2,14 +2,14 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Health;
+namespace Defra.Livestock.Api.Endpoints.Health;
 
 using System.Net.Mime;
 using System.Text.Json;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Microsoft.AspNetCore.Builder;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;

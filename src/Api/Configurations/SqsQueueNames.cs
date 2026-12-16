@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 /// <summary>
 /// The keys under <c>AWS:Queues</c>. In CDP app-config each is set as, for example, <c>AWS__Queues__Move__QueueUrl</c>.

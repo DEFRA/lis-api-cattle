@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
 /// <summary>
 /// Browses and manages files in S3 buckets.

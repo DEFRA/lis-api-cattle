@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.EarTag;
+namespace Defra.Livestock.Api.Endpoints.EarTag;
 
 /// <summary>Contains OpenAPI metadata for ear tag endpoints.</summary>
 public static class OpenApiMetadata

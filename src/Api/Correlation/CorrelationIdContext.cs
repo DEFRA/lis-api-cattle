@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Correlation;
+namespace Defra.Livestock.Api.Correlation;
 
 /// <summary>
 /// Holds the correlation ID for the current execution flow so it follows async calls (Correlation ID standard).

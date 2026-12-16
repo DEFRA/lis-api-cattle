@@ -2,21 +2,22 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using Asp.Versioning;
-using Defra.Lis.Api.Endpoints.Cattle;
-using Defra.Lis.Api.Endpoints.Holding;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Endpoints.Cattle;
+using Defra.Livestock.Api.Endpoints.Holding;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using FluentValidation;
 using Microsoft.AspNetCore.Builder;
@@ -321,7 +322,7 @@ public class HoldingEndpointsTests
         builder.Services.AddApiVersioning(options => options.ApiVersionReader = new UrlSegmentApiVersionReader());
         builder.Services.AddLogging();
         builder.Services.AddProblemDetails();
-        builder.Services.AddExceptionHandler<Defra.Lis.Api.Exceptions.ApiExceptionHandler>();
+        builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.Services.AddSingleton(mockKrds.Object);
         var app = builder.Build();
         app.UseExceptionHandler();
@@ -454,7 +455,7 @@ public class HoldingEndpointsTests
         builder.Services.AddApiVersioning(options => options.ApiVersionReader = new UrlSegmentApiVersionReader());
         builder.Services.AddLogging();
         builder.Services.AddProblemDetails();
-        builder.Services.AddExceptionHandler<Defra.Lis.Api.Exceptions.ApiExceptionHandler>();
+        builder.Services.AddExceptionHandler<ApiExceptionHandler>();
         builder.Services.AddSingleton(mockService.Object);
         var app = builder.Build();
         app.UseExceptionHandler();

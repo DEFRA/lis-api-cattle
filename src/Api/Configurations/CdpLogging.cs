@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
-using Defra.Lis.Api.Logging;
+using Defra.Livestock.Api.Logging;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Soap.Client;
 using Serilog;

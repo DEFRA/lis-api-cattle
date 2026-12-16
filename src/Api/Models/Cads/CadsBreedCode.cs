@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Cads;
+namespace Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// Represents breed code information for an animal returned by the CADS API.

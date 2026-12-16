@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Requests;
+namespace Defra.Livestock.Api.Models.Requests;
 
 /// <summary>
 /// Query parameters for searching holding details.

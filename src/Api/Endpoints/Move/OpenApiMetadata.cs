@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Move;
+namespace Defra.Livestock.Api.Endpoints.Move;
 
 /// <summary>
 /// Contains OpenAPI metadata for cattle move endpoints.

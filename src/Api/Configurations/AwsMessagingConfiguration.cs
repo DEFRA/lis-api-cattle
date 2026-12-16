@@ -2,14 +2,17 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 using Amazon;
 using Amazon.SimpleNotificationService;
 using Amazon.SQS;
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Messaging;
+using Defra.Livestock.Api.Messaging.Move;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Validation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -64,8 +67,8 @@ public static class AwsMessagingConfiguration
         services.AddScoped<ISubmissionMessagePublisher, SubmissionMessagePublisher>();
         services.AddScoped<ISubmissionValidationService>(serviceProvider =>
             new SubmissionValidationService(
-                serviceProvider.GetRequiredService<PostgresDbContext>(),
-                serviceProvider.GetRequiredService<Defra.Lis.Api.Interfaces.ICadsService>(),
+                serviceProvider.GetRequiredService<CattleDbContext>(),
+                serviceProvider.GetRequiredService<ICadsService>(),
                 serviceProvider.GetRequiredService<IOptions<SubmissionValidationOptions>>(),
                 serviceProvider.GetRequiredService<ILogger<SubmissionValidationService>>()));
         services.AddScoped<ISubmissionValidationQueueProcessor, SubmissionValidationQueueProcessor>();

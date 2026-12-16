@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models;
+namespace Defra.Livestock.Api.Models;
 
 /// <summary>
 /// Configuration options for the CTS (Cattle Tracing System) bundle polling background job.

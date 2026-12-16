@@ -2,12 +2,12 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 using Amazon;
 using Amazon.S3;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Services;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Services;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 

@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 
 public class SubmissionCtsResultsTests
 {

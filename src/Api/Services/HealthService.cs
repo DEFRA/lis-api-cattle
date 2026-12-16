@@ -2,16 +2,16 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
 using System.Diagnostics;
 using Amazon.SQS;
 using Amazon.SQS.Model;
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Jobs;
-using Defra.Lis.Api.Models;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Jobs;
+using Defra.Livestock.Api.Models;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -19,7 +19,7 @@ using Quartz;
 
 public partial class HealthService(
     ILogger<HealthService> logger,
-    PostgresDbContext dbContext,
+    CattleDbContext dbContext,
     IAmazonSQS sqsClient,
     ISchedulerFactory schedulerFactory,
     IOptions<AwsMessagingOptions> awsOptions,
@@ -28,7 +28,7 @@ public partial class HealthService(
     : IHealthService
 {
     private static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
-    private readonly PostgresDbContext dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
+    private readonly CattleDbContext dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     private readonly IAmazonSQS sqsClient = sqsClient ?? throw new ArgumentNullException(nameof(sqsClient));
     private readonly ISchedulerFactory schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
     private readonly AwsMessagingOptions awsOptions = awsOptions?.Value ?? throw new ArgumentNullException(nameof(awsOptions));
@@ -139,7 +139,8 @@ public partial class HealthService(
 
     /// <summary>
     /// Checks every bundle queue: each name in <see cref="SqsQueueNames"/>, plus any other key under
-    /// <c>AWS:Queues</c>. Each result is keyed <c>queue:{name}</c>, in lower case.
+    /// <c>AWS:Queues</c>. Each result is keyed <c>queue:{name}</c>, in lower case. A queue whose dead-letter queue
+    /// holds messages, or cannot be checked, is Degraded.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, ComponentHealthResult>> CheckBundleQueuesHealthAsync(
         CancellationToken cancellationToken = default)
@@ -150,7 +151,7 @@ public partial class HealthService(
             .ToList();
 
         var results = await Task.WhenAll(names.Select(name =>
-            CheckSqsQueueAsync(awsOptions.GetQueue(name).QueueUrl, cancellationToken)));
+            CheckBundleQueueAsync(awsOptions.GetQueue(name), cancellationToken)));
 
         return names
             .Select((name, index) => (Key: $"queue:{name.ToLowerInvariant()}", Result: results[index]))
@@ -325,6 +326,63 @@ public partial class HealthService(
         var trimmed = queueUrl.TrimEnd('/');
         var lastSlashIndex = trimmed.LastIndexOf('/');
         return lastSlashIndex >= 0 ? trimmed[(lastSlashIndex + 1)..] : trimmed;
+    }
+
+    private async Task<ComponentHealthResult> CheckBundleQueueAsync(AwsSqsOptions queue, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(queue.DeadLetterQueueUrl))
+        {
+            return await CheckSqsQueueAsync(queue.QueueUrl, cancellationToken);
+        }
+
+        var queueTask = CheckSqsQueueAsync(queue.QueueUrl, cancellationToken);
+        var deadLetterTask = CheckSqsQueueAsync(queue.DeadLetterQueueUrl, cancellationToken);
+        await Task.WhenAll(queueTask, deadLetterTask);
+
+        var result = await queueTask;
+        var deadLetter = await deadLetterTask;
+
+        // An unhealthy or skipped queue is reported as it is: the dead-letter queue adds nothing to that.
+        if (result.Status != nameof(HealthStatus.Healthy) || result.Data == null)
+        {
+            return result;
+        }
+
+        var data = new Dictionary<string, object>(result.Data)
+        {
+            ["deadLetterQueueUrl"] = deadLetter.Data?.GetValueOrDefault("queueUrl") ?? queue.DeadLetterQueueUrl,
+        };
+
+        if (deadLetter.Status != nameof(HealthStatus.Healthy))
+        {
+            return result with
+            {
+                Status = nameof(HealthStatus.Degraded),
+                Description = $"SQS queue is healthy, but its dead-letter queue could not be checked: {deadLetter.Description}",
+                Data = data,
+            };
+        }
+
+        var deadLetterCount = deadLetter.Data?.GetValueOrDefault("approximateNumberOfMessages") as int? ?? 0;
+        data["deadLetterApproximateNumberOfMessages"] = deadLetterCount;
+
+        if (deadLetterCount > 0)
+        {
+            LogDeadLetterQueueHasMessages(queue.DeadLetterQueueUrl, deadLetterCount);
+
+            return result with
+            {
+                Status = nameof(HealthStatus.Degraded),
+                Description = $"SQS queue is healthy, but its dead-letter queue holds {deadLetterCount} message(s). See docs/messaging.md.",
+                Data = data,
+            };
+        }
+
+        return result with
+        {
+            Description = "SQS queue and its dead-letter queue are healthy and accessible.",
+            Data = data,
+        };
     }
 
     private async Task<ComponentHealthResult> CheckSqsQueueAsync(string queueUrl, CancellationToken cancellationToken)

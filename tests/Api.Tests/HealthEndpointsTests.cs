@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;

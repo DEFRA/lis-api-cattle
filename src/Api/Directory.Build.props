@@ -13,6 +13,7 @@
     <PackageReference Include="Asp.Versioning.OpenApi" />
     <PackageReference Include="Defra.Livestock.Sdk.Api.Strategies" />
     <PackageReference Include="Defra.Livestock.Sdk.Core" />
+    <PackageReference Include="Defra.Livestock.Sdk.Storage.Postgres" />
     <PackageReference Include="Elastic.CommonSchema.Serilog"/>
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions"/>

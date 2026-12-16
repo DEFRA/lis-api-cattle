@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Microsoft.AspNetCore.Builder;
+namespace Defra.Livestock.Api.Extensions;
 
-using Defra.Lis.Api.Configurations.Metadata;
+using Defra.Livestock.Api.Configurations.Metadata;
 
 public static class OpenApiExtensions
 {

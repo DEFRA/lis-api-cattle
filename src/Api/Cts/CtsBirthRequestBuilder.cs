@@ -2,11 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 using System.Globalization;
 using System.Xml.Linq;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 
 /// <summary>
 /// Builds the CTSWeb <c>Register_Births_Asynchronous</c> request (register_births_request-V1-0.xsd) for a bundle.

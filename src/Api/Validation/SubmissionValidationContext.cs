@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
 using System.Text.RegularExpressions;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Models.Responses;
 
 /// <summary>
 /// Everything the per-animal rules need that is computed once per submission:

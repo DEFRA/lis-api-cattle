@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>

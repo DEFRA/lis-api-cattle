@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Upstream;
+namespace Defra.Livestock.Api.Tests.Upstream;
 
 using System.Net;
 using System.Text;

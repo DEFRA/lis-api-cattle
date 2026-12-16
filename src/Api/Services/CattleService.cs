@@ -2,91 +2,118 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Services;
+namespace Defra.Livestock.Api.Services;
 
-using Defra.Database.Postgres;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 
 public class CattleService : ICattleService
 {
-    private readonly ICadsService cadsService;
+    private const string Species = "Cattle";
+    private const string AliveState = "Alive";
+    private const string DeadState = "Dead";
+    private const string GeneticDamType = "genetic";
+    private const string SurrogateDamType = "surrogate";
+
     private readonly DbContext dbContext;
 
-    public CattleService(ICadsService cadsService, PostgresDbContext dbContext)
-        : this(cadsService, (DbContext)dbContext)
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CattleService"/> class. Every query here only reads, so it runs
+    /// on the read-only context (the cluster's reader endpoint).
+    /// </summary>
+    /// <param name="dbContext">The read-only context.</param>
+    public CattleService(CattleReadDbContext dbContext)
+        : this((DbContext)dbContext)
     {
     }
 
-    public CattleService(ICadsService cadsService, DbContext dbContext)
+    public CattleService(DbContext dbContext)
     {
-        this.cadsService = cadsService;
         this.dbContext = dbContext;
     }
 
+    /// <summary>
+    /// Lists the animals LIS records as being on the holding now (LREG-1061: LIS, not CADS, is the primary record of
+    /// where each animal is). An animal that has moved off, or died, has no current holding, so is not listed.
+    /// </summary>
     public async Task<IEnumerable<CattleResponse>> GetCattleForHoldingAsync(string cph, CattleFilter? filter = null, CancellationToken cancellationToken = default)
     {
-        // 1. Fetch from CADS
-        var cadsCattle = await cadsService.GetCattleByCphAsync(cph, cancellationToken);
-        var resultList = cadsCattle.ToList();
+        var storedCph = NormaliseCph(cph);
 
-        // 2. Fetch from local database (bundle list for processing or error entries)
-        // Bundles are typically submissions that are not yet "completed" or have errors.
-        // Assuming status 'submitted' or presence of errors means they haven't been delivered to CADS yet.
-        var localCattle = await dbContext.Set<SubmissionAnimal>()
-            .Where(a => a.Submission.CountyParishHolding == cph &&
-                        (a.Submission.Status == Statuses.Submitted || a.Errors.Any()))
-            .Select(a => new CattleResponse
-            {
-                EarTag = a.EarTag,
-                DateBirth = a.DateBirth,
-                Sex = a.Sex,
-                Breed = a.Breed,
-                Status = a.Status,
-                Errors = a.Errors.Select(e => new CattleErrorResponse
-                {
-                    ErrorCode = e.ErrorCode,
-                    ErrorText = e.ErrorText,
-                }).ToList(),
-            })
+        var animals = await dbContext.Set<Animal>()
+            .AsNoTracking()
+            .Include(a => a.Errors)
+            .Where(a => a.CurrentCph == storedCph)
+            .OrderBy(a => a.EarTag)
             .ToListAsync(cancellationToken);
 
-        // 3. Enhance/Merge
-        // The issue says: "The result from this list will then need to be enhanced with any details
-        // that are held by the cattle API from the bundle list for processing or error entries"
-        foreach (var localItem in localCattle)
-        {
-            var existing = resultList.FirstOrDefault(c => c.EarTag == localItem.EarTag);
-            if (existing != null)
-            {
-                // Enhance existing CADS record with local details/errors
-                existing.Status = localItem.Status;
-                existing.Errors.AddRange(localItem.Errors);
-            }
-            else
-            {
-                // Add new local record that isn't in CADS yet
-                resultList.Add(localItem);
-            }
-        }
+        var cattle = animals.Select(ToCattleResponse);
 
-        // 4. Apply optional search filters after the merge so local records are searchable too
-        if (filter is { IsEmpty: false })
-        {
-            return resultList.Where(filter.Matches).ToList();
-        }
-
-        return resultList;
+        return filter is { IsEmpty: false }
+            ? cattle.Where(filter.Matches).ToList()
+            : cattle.ToList();
     }
 
-    public Task<CattleDetailsResponse> GetCattleDetailsAsync(string earTag, CancellationToken cancellationToken = default)
+    /// <summary>
+    /// Gets what LIS records about one animal (LREG-1061: LIS, not CADS, is the primary record). Its registered and
+    /// death locations come from its birth and death journeys; journeys whose side was rejected are ignored.
+    /// </summary>
+    /// <exception cref="NotFoundException">LIS has no record of the animal.</exception>
+    public async Task<CattleDetailsResponse> GetCattleDetailsAsync(string earTag, CancellationToken cancellationToken = default)
     {
-        // Details come from CADS alone. An animal that exists only in a local submission bundle is
-        // listed against its holding but has no CADS record yet, so it is reported as not found.
-        return cadsService.GetAnimalDetailsAsync(earTag, cancellationToken);
+        var storedEarTag = CtsFormat.EarTag(earTag)
+            ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
+
+        var animal = await dbContext.Set<Animal>()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.EarTag == storedEarTag, cancellationToken)
+            ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
+
+        var journeys = await dbContext.Set<Movement>()
+            .AsNoTracking()
+            .Where(m => m.AnimalId == animal.Id
+                        && (m.Reason == MovementReasons.Birth || m.Reason == MovementReasons.Death)
+                        && m.OnCph != null
+                        && m.OnStatus != MovementSideStatuses.Rejected)
+            .ToListAsync(cancellationToken);
+
+        var birthCph = journeys
+            .Where(m => m.Reason == MovementReasons.Birth)
+            .OrderBy(m => m.OnDate)
+            .Select(m => m.OnCph)
+            .FirstOrDefault();
+        var deathCph = journeys
+            .Where(m => m.Reason == MovementReasons.Death)
+            .OrderByDescending(m => m.OnDate)
+            .Select(m => m.OnCph)
+            .FirstOrDefault();
+
+        return new CattleDetailsResponse
+        {
+            EarTag = animal.EarTag,
+            Species = Species,
+            Sex = animal.Sex,
+            DateBirth = animal.DateBirth,
+            DateRegistered = DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime),
+            DateOnCph = animal.CurrentCph is null ? null : animal.CurrentCphSince,
+            CurrentLocation = ToLocation(animal.CurrentCph),
+            RegisteredLocation = ToLocation(birthCph),
+            DeathLocation = ToLocation(deathCph),
+            Breed = animal.Breed,
+            BreedCode = animal.Breed,
+            State = animal.IsDead ? DeadState : AliveState,
+            DamType = DamTypeOf(animal),
+            GeneticDamEarTag = animal.DamGeneticEarTag,
+            SurrogateDamEarTag = animal.DamSurrogateEarTag,
+            SireEarTag = animal.SireEarTag,
+            SireName = animal.SireName,
+        };
     }
 
     public async Task<IEnumerable<BundleResponse>> GetBundlesForHoldingAsync(string cph)
@@ -132,4 +159,60 @@ public class CattleService : ICattleService
             }).ToList(),
         }).ToList();
     }
+
+    /// <summary>
+    /// Holdings are stored as NN/NNN/NNNN. The single-segment route can't carry slashes unencoded, so a CPH given
+    /// with other separators, or none, is put into the stored form; anything else is matched as given.
+    /// </summary>
+    private static string NormaliseCph(string cph)
+    {
+        var digits = new string(cph.Where(char.IsAsciiDigit).ToArray());
+        return digits.Length == 9 && cph.Trim().All(c => char.IsAsciiDigit(c) || c is '/' or '-' or ' ')
+            ? $"{digits[..2]}/{digits[2..5]}/{digits[5..]}"
+            : cph.Trim();
+    }
+
+    /// <summary>
+    /// LIS holds a location only as its CPH; the holding's name and premises type are KRDS data.
+    /// </summary>
+    private static CattleLocationResponse? ToLocation(string? cph) =>
+        cph is null ? null : new CattleLocationResponse { Identifier = cph, FullIdentifier = cph };
+
+    /// <summary>
+    /// The dam type given at registration, lower-cased; when none was given, it is worked out from the dams recorded,
+    /// as the CADS response did: surrogate if a surrogate dam is present, otherwise genetic if a genetic dam is.
+    /// </summary>
+    private static string? DamTypeOf(Animal animal)
+    {
+        if (!string.IsNullOrWhiteSpace(animal.DamType))
+        {
+            return animal.DamType.Trim().ToLowerInvariant();
+        }
+
+        if (!string.IsNullOrWhiteSpace(animal.DamSurrogateEarTag))
+        {
+            return SurrogateDamType;
+        }
+
+        return string.IsNullOrWhiteSpace(animal.DamGeneticEarTag) ? null : GeneticDamType;
+    }
+
+    /// <summary>
+    /// LIS stores the breed code given at registration and has no breed names, so the code fills both the breed and
+    /// breed code fields, which the breed filter matches.
+    /// </summary>
+    private static CattleResponse ToCattleResponse(Animal animal) => new()
+    {
+        EarTag = animal.EarTag,
+        DateBirth = animal.DateBirth,
+        DateOnCph = animal.CurrentCphSince,
+        Sex = animal.Sex,
+        Breed = animal.Breed,
+        BreedCode = animal.Breed,
+        Status = animal.Status,
+        Errors = animal.Errors
+            .OrderBy(e => e.CreatedAt)
+            .Select(e => new CattleErrorResponse { ErrorCode = e.ErrorCode, ErrorText = e.ErrorText })
+            .ToList(),
+    };
 }

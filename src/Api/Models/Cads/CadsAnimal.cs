@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Cads;
+namespace Defra.Livestock.Api.Models.Cads;
 
 /// <summary>
 /// A list item from the CADS bovine animals-on-holding endpoint.

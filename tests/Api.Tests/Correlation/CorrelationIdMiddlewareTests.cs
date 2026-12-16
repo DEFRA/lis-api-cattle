@@ -2,18 +2,18 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Correlation;
+namespace Defra.Livestock.Api.Tests.Correlation;
 
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Upstream;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;

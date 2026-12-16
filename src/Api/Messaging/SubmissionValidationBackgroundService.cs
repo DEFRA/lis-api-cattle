@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Messaging;
+namespace Defra.Livestock.Api.Messaging;
 
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;

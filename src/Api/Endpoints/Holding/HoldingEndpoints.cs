@@ -2,14 +2,15 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Holding;
+namespace Defra.Livestock.Api.Endpoints.Holding;
 
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Validation;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;

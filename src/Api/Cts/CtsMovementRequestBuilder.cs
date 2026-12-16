@@ -2,11 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 using System.Globalization;
 using System.Xml.Linq;
-using Defra.Lis.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Requests;
 
 /// <summary>
 /// Builds the CTSWeb <c>Register_Movements_Asynchronous</c> request (register_movements_request-V1-0.xsd) for a

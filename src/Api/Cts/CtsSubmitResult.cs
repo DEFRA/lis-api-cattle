@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Cts;
+namespace Defra.Livestock.Api.Cts;
 
 /// <summary>
 /// The outcome of sending a request to CTS: a receipt number, or the error CTS (or the transport) returned.

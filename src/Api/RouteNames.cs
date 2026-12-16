@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api;
+namespace Defra.Livestock.Api;
 
 /// <summary>
 /// Provides route segment and path constants for API endpoints.

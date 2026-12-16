@@ -26,8 +26,10 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   [Correlation ID](#correlation-id)). `/health`, the public OpenAPI document and Scalar are anonymous; the internal
   OpenAPI document needs `x-api-key`.
 - Downstream calls:
-  - KRDS (keeper and holding data) and CADS (animals on a holding) over HTTP, each with Basic
-    credentials (`ClientId` and `ClientSecret`).
+  - KRDS (keeper and holding data) and CADS (the animals on a holding, for submission validation only) over HTTP,
+    each with Basic credentials (`ClientId` and `ClientSecret`). The cattle endpoints
+    (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) read the API's own `animals` and `movements`
+    tables, not CADS.
   - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth requests. Locally this is
     the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging).
   - AWS SQS (registration bundles and submission validation), SNS (validation events) and S3 (the temporary CADS
@@ -411,6 +413,7 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__MaxNumberOfMessages` | Messages read per poll | `10` |
 | `AWS__WaitTimeSeconds` | SQS long-poll wait | `5` |
 | `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue, not the validation queue | none (set in CDP) |
+| `AWS__Queues__{Name}__DeadLetterQueueUrl` | The queue's dead-letter queue. Only read by `GET /health/detailed`, which reports the queue as `Degraded` while it holds messages | none (set in CDP) |
 | `AWS__Queues__{Name}__EnableConsumer` | Read that queue and send its bundles to CTS | `true` |
 | `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. Longer than the worst-case processing time | `300` |
 | `AWS__Queues__{Name}__MaxReceiveCount` | The queue's redrive `maxReceiveCount`, used to log the last attempt | `5` |
