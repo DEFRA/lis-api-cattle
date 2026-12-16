@@ -7,12 +7,12 @@ namespace Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Models.Requests;
 
 /// <summary>
-/// The SQS message that carries an accepted move bundle to the queue worker.
+/// The message that carries an accepted move bundle to <see cref="MoveBundleMessageHandler"/> over SQS.
 /// </summary>
 public sealed class MoveBundleMessage
 {
-    /// <summary>The name of the SQS message attribute that carries the correlation ID (Correlation ID standard).</summary>
-    public const string CorrelationIdAttribute = "CorrelationId";
+    /// <summary>The message type written on the envelope. Versioned, so a changed shape gets a new type.</summary>
+    public const string MessageType = "defra.livestock.cattle.move-bundle.v1";
 
     /// <summary>Gets or sets the submission ID the API gave the bundle. It is the idempotency key.</summary>
     public Guid SubmissionId { get; set; }

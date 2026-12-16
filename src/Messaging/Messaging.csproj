@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>Messaging for the LIS cattle services: one way to publish and handle SQS and SNS messages, on AWS.Messaging.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AWS.Messaging" />
+    <PackageReference Include="AWSSDK.SQS" />
+    <PackageReference Include="AWSSDK.SimpleNotificationService" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
+  </ItemGroup>
+</Project>

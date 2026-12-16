@@ -13,6 +13,7 @@ using Defra.Livestock.Api.Messaging;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Messaging;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -99,16 +100,36 @@ public static class AwsMessagingConfiguration
     }
 
     // LREG-1061: move bundles from the cattle-move BFF are queued by POST /v1/moves, then sent to CTS as one
-    // Movement request by this consumer. Nothing is stored; the CTS receipt is logged.
+    // Movement request by this consumer. Nothing is stored; the CTS receipt is logged. This is the first queue on the
+    // shared message bus (Defra.Livestock.Messaging): the bus polls the queue and calls MoveBundleMessageHandler.
     private static void AddMoveSubmission(IServiceCollection services, AwsMessagingOptions awsOptions)
     {
         services.AddScoped<IMoveBundlePublisher, MoveBundlePublisher>();
         services.AddScoped<IMoveBundleHandler, MoveBundleHandler>();
-        services.AddSingleton<IMoveBundleQueueProcessor, MoveBundleQueueProcessor>();
 
-        if (awsOptions.EnableBackgroundConsumer && awsOptions.GetQueue(SqsQueueNames.Move).EnableConsumer)
+        var queue = awsOptions.GetQueue(SqsQueueNames.Move);
+        services.AddLivestockMessaging(bus =>
         {
-            services.AddHostedService<MoveBundleBackgroundService>();
-        }
+            if (string.IsNullOrWhiteSpace(queue.QueueUrl))
+            {
+                return;
+            }
+
+            bus.AddSQSPublisher<MoveBundleMessage>(queue.QueueUrl, MoveBundleMessage.MessageType);
+
+            if (awsOptions.EnableBackgroundConsumer && queue.EnableConsumer)
+            {
+                bus.AddMessageHandler<MoveBundleMessageHandler, MoveBundleMessage>(MoveBundleMessage.MessageType);
+                bus.AddSQSPoller(queue.QueueUrl, poller =>
+                {
+                    poller.MaxNumberOfConcurrentMessages = awsOptions.MaxNumberOfMessages is > 0 ? awsOptions.MaxNumberOfMessages : 10;
+                    poller.WaitTimeSeconds = awsOptions.WaitTimeSeconds is >= 0 and <= 20 ? awsOptions.WaitTimeSeconds : 20;
+
+                    // The bus extends the visibility timeout while the handler runs, once it is within the extension
+                    // threshold of expiring, so the timeout must be longer than that threshold.
+                    poller.VisibilityTimeout = Math.Max(poller.VisibilityTimeoutExtensionThreshold + 1, queue.VisibilityTimeoutSeconds);
+                });
+            }
+        });
     }
 }

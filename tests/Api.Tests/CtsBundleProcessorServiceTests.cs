@@ -12,6 +12,7 @@ using Defra.Livestock.Api.Data.Locking;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Cts;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;

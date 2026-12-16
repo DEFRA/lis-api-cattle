@@ -4,9 +4,10 @@
 
 namespace Defra.Livestock.Api.Tests.Messaging;
 
-using System.Text.Json;
 using Amazon.SQS;
-using Amazon.SQS.Model;
+using AWS.Messaging;
+using AWS.Messaging.Publishers;
+using AWS.Messaging.Publishers.SQS;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Models.Requests;
@@ -20,39 +21,30 @@ public class MoveBundlePublisherTests
 {
     private const string QueueUrl = "http://localhost:4566/000000000000/lis_cattle_move_bundle";
 
-    private readonly Mock<IAmazonSQS> sqs = new();
+    private readonly Mock<IMessagePublisher> bus = new();
 
     [Fact]
-    public async Task PublishAsync_SendsTheBundleWithTheCorrelationIdAttribute()
+    public async Task PublishAsync_PublishesTheBundleOnTheBus()
     {
         // Arrange
-        SendMessageRequest? sent = null;
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<SendMessageRequest, CancellationToken>((r, _) => sent = r)
-            .ReturnsAsync(new SendMessageResponse { MessageId = "m-1" });
+        MoveBundleMessage? published = null;
+        bus.Setup(b => b.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<MoveBundleMessage, CancellationToken>((m, _) => published = m)
+            .ReturnsAsync(new SQSSendResponse { MessageId = "m-1" });
         var message = Message();
 
         // Act
         await CreatePublisher(QueueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(sent);
-        Assert.Equal(QueueUrl, sent.QueueUrl);
-        Assert.Equal("corr-1061", sent.MessageAttributes[MoveBundleMessage.CorrelationIdAttribute].StringValue);
-        var body = JsonSerializer.Deserialize<MoveBundleMessage>(sent.MessageBody, MoveBundlePublisher.SerializerOptions);
-        Assert.NotNull(body);
-        Assert.Equal(message.SubmissionId, body.SubmissionId);
-        Assert.Equal("corr-1061", body.CorrelationId);
-        Assert.Equal("MOV-1061", body.Bundle.ClientReference);
-        Assert.Equal("on", body.Bundle.Direction);
-        Assert.Equal(new DateOnly(2026, 11, 1), Assert.Single(body.Bundle.Animals).DateOfMove);
+        Assert.Same(message, published);
     }
 
     [Fact]
     public async Task PublishAsync_WhenSqsFails_ThrowsServiceUnavailable()
     {
         // Arrange
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
+        bus.Setup(b => b.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AmazonSQSException("Service unavailable"));
 
         // Act & Assert
@@ -64,7 +56,7 @@ public class MoveBundlePublisherTests
     public async Task PublishAsync_WhenSqsCannotBeReached_ThrowsServiceUnavailable()
     {
         // Arrange
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
+        bus.Setup(b => b.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Connection refused"));
 
         // Act & Assert
@@ -73,7 +65,7 @@ public class MoveBundlePublisherTests
     }
 
     [Fact]
-    public async Task PublishAsync_WhenTheQueueIsNotConfigured_ThrowsServiceUnavailableAndSendsNothing()
+    public async Task PublishAsync_WhenTheQueueIsNotConfigured_ThrowsServiceUnavailableAndPublishesNothing()
     {
         // Arrange
         var publisher = CreatePublisher(string.Empty);
@@ -81,12 +73,10 @@ public class MoveBundlePublisherTests
         // Act & Assert
         await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
             publisher.PublishAsync(Message(), TestContext.Current.CancellationToken));
-
-        // Assert
-        sqs.Verify(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        bus.Verify(b => b.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    private static MoveBundleMessage Message() => new()
+    internal static MoveBundleMessage Message() => new()
     {
         SubmissionId = Guid.NewGuid(),
         CorrelationId = "corr-1061",
@@ -103,7 +93,7 @@ public class MoveBundlePublisherTests
 
     private MoveBundlePublisher CreatePublisher(string queueUrl) =>
         new(
-            sqs.Object,
+            bus.Object,
             Options.Create(new AwsMessagingOptions { Queues = { [SqsQueueNames.Move] = new() { QueueUrl = queueUrl } } }),
             NullLogger<MoveBundlePublisher>.Instance);
 }

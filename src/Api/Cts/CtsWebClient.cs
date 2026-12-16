@@ -12,6 +12,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

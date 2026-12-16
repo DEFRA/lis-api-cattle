@@ -198,14 +198,18 @@ Move bundles from the cattle-move BFF are submitted the same way (LREG-1061), bu
   one to 1,000 animals each with an ear tag and `dateOfMove`), gives it a submission ID, and sends it to the SQS
   queue in `AWS__Queues__Move__QueueUrl`. It returns `200` with the ID, `400` for an invalid shape, or `503` when SQS
   cannot take the message.
-- `MoveBundleBackgroundService` reads the queue. For each message `MoveBundleHandler` builds the CTSWeb
+- The queue is read by the shared message bus (`src/Messaging`, on AWS.Messaging), which calls
+  `MoveBundleMessageHandler` with the request's correlation ID restored from the message envelope. Messages on this
+  queue are CloudEvents envelopes of type `defra.livestock.cattle.move-bundle.v1`; anything else goes to the
+  dead-letter queue. For each message `MoveBundleHandler` builds the CTSWeb
   `Register_Movements_Asynchronous` request (`RegMovs`: one `Mov` row per animal at the holding CPH, `MType` = the
   direction, `TxnId` = the submission ID) and sends it through `CtsWebClient`. The receipt, or the CTS error, is
   logged with the submission and correlation IDs. Nothing is written to Postgres, and move results are not polled.
 - The message is deleted once CTS has answered: accepted, rejected, or already submitted (`CTWS807`, a redelivery
   of a bundle CTS already has). When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, or the message
   cannot be read, it is left on the queue for redelivery and goes to the dead-letter queue after the queue's
-  `maxReceiveCount`.
+  `maxReceiveCount`. The bus extends the visibility timeout while a message is being handled, so
+  `AWS__Queues__Move__VisibilityTimeoutSeconds` only needs to cover one poll (at least 6 seconds).
 
 Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
 

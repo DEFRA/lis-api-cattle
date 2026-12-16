@@ -15,6 +15,9 @@
     <PackageReference Remove="Defra.Livestock.Sdk.Api.Strategies" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\Messaging\Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
   </ItemGroup>
   <Target Name="CollectOpenApiDocuments" AfterTargets="GenerateOpenApiDocuments"

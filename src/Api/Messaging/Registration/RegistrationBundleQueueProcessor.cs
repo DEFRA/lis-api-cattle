@@ -11,6 +11,7 @@ using Amazon.SQS.Model;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Correlation;
 using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
