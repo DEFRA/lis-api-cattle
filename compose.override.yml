@@ -102,6 +102,7 @@ services:
       AWS__Queues__Move__DeadLetterQueueUrl: "http://localstack:4567/000000000000/lis_cattle_move_bundle_dlq"
       AWS__CattleEventsTopicArn: "arn:aws:sns:eu-west-2:000000000000:lis_cattle_events"
       CadsNotifications__QueueUrl: "http://localstack:4567/000000000000/lis_cattle_cads_notifications"
+      CadsNotifications__DeadLetterQueueUrl: "http://localstack:4567/000000000000/lis_cattle_cads_notifications_dlq"
       # The lis-fake-service CTS Web Services fake and its public local credentials (LREG-925).
       CtsWeb__Url: http://host.docker.internal:3000/cts_ws/DefraDataTransferPublicNWSE.asmx
       CtsWeb__ServiceName: DEFRA-CTWS-FULL-PROVING

@@ -53,4 +53,25 @@ public static class MessagingServiceCollectionExtensions
 
         return services;
     }
+
+    /// <summary>
+    /// Adds a queue to the detailed health check. Nothing is added when <paramref name="queueUrl"/> is empty.
+    /// </summary>
+    /// <param name="services">The service collection.</param>
+    /// <param name="name">The name the queue is reported under.</param>
+    /// <param name="queueUrl">The queue.</param>
+    /// <param name="deadLetterQueueUrl">The queue's dead-letter queue, when known.</param>
+    /// <returns>The service collection.</returns>
+    public static IServiceCollection AddMonitoredQueue(this IServiceCollection services, string name, string? queueUrl, string? deadLetterQueueUrl)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+
+        if (!string.IsNullOrWhiteSpace(queueUrl))
+        {
+            services.AddSingleton(new MonitoredQueue(name.ToLowerInvariant(), queueUrl, deadLetterQueueUrl ?? string.Empty));
+        }
+
+        return services;
+    }
 }

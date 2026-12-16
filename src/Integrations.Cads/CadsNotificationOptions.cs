@@ -15,6 +15,12 @@ public sealed class CadsNotificationOptions
     /// <summary>Gets or sets the queue. When empty, CADS is not notified.</summary>
     public string QueueUrl { get; set; } = string.Empty;
 
+    /// <summary>
+    /// Gets or sets the queue's dead-letter queue. Only read by the detailed health check, which reports the queue as
+    /// Degraded while it holds messages.
+    /// </summary>
+    public string DeadLetterQueueUrl { get; set; } = string.Empty;
+
     /// <summary>Gets or sets a value indicating whether this instance reads the queue.</summary>
     public bool EnableConsumer { get; set; } = true;
 

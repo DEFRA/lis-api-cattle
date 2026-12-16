@@ -11,6 +11,7 @@ using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Jobs;
 using Defra.Livestock.Api.Models;
 using Defra.Livestock.Api.Services;
+using Defra.Livestock.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
@@ -925,6 +926,24 @@ public sealed class HealthServiceTests : IDisposable
         Assert.Equal(nameof(HealthStatus.Unhealthy), results["queue:move"].Status);
     }
 
+    [Fact]
+    public async Task CheckBundleQueuesHealthAsync_ReportsAnIntegrationsMonitoredQueue_DegradedWhileItsDeadLetterQueueHoldsMessages()
+    {
+        const string cadsQueueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_cads_notifications";
+        const string cadsDlqUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_cads_notifications_dlq";
+        SetUpMessageCount(cadsQueueUrl, "0");
+        SetUpMessageCount(cadsDlqUrl, "4");
+
+        var service = CreateHealthService(monitoredQueues: [new MonitoredQueue("cads-notifications", cadsQueueUrl, cadsDlqUrl)]);
+
+        var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
+
+        var cads = results["queue:cads-notifications"];
+        Assert.Equal(nameof(HealthStatus.Degraded), cads.Status);
+        Assert.Equal(4, cads.Data!["deadLetterApproximateNumberOfMessages"]);
+        Assert.Contains("queue:move", results.Keys);
+    }
+
     public void Dispose()
     {
         defaultDbContext.Dispose();
@@ -967,7 +986,8 @@ public sealed class HealthServiceTests : IDisposable
         ISchedulerFactory? schedulerFactory = null,
         IOptions<AwsMessagingOptions>? awsOptions = null,
         IOptions<CtsPollingJobOptions>? ctsJobOptions = null,
-        TimeSpan? checkTimeout = null)
+        TimeSpan? checkTimeout = null,
+        IEnumerable<MonitoredQueue>? monitoredQueues = null)
     {
         return new HealthService(
             mockLogger.Object,
@@ -976,6 +996,7 @@ public sealed class HealthServiceTests : IDisposable
             schedulerFactory ?? mockSchedulerFactory.Object,
             awsOptions ?? Options.Create(new AwsMessagingOptions()),
             ctsJobOptions ?? Options.Create(new CtsPollingJobOptions()),
-            checkTimeout);
+            checkTimeout,
+            monitoredQueues);
     }
 }
