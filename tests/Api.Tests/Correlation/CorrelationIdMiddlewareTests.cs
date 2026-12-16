@@ -14,6 +14,7 @@ using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Upstream;
 using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Messaging.Correlation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
@@ -176,7 +177,7 @@ public class CorrelationIdMiddlewareTests
                 services.AddHttpClient<IRestHttpClient, RestHttpClient>()
                     .AddHeaderPropagation()
                     .ConfigurePrimaryHttpMessageHandler(() => upstream);
-                services.AddStrategies();
+                services.AddStrategies().AddKrdsClient();
                 services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new KrdsApiOptions
                 {
                     BaseUrl = "http://krds.test/",

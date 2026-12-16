@@ -10,6 +10,7 @@ using System.Text;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Strategies.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
@@ -55,15 +56,15 @@ public class StrategyConfigurationTests
             new StubHttpMessageHandler());
 
         // Act
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         using var provider = services.BuildServiceProvider();
 
         // Assert
         Assert.NotNull(provider.GetService<IRestStrategyFactory<CadsService>>());
-        Assert.NotNull(provider.GetService<IRestStrategyFactory<KrdsService>>());
+        Assert.NotNull(provider.GetService<IRestStrategyFactory<KrdsClient>>());
         Assert.NotNull(provider.GetService<ICircuitBreakerStrategyFactory<CadsService>>());
-        Assert.NotNull(provider.GetService<ICircuitBreakerStrategyFactory<KrdsService>>());
+        Assert.NotNull(provider.GetService<ICircuitBreakerStrategyFactory<KrdsClient>>());
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, new KrdsApiOptions(), handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
         var factory = provider.GetRequiredService<IRestStrategyFactory<CadsService>>();
@@ -127,7 +128,7 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, new KrdsApiOptions(), handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
 
@@ -165,11 +166,11 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(new CadsApiOptions(), krdsOptions, handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
 
-        var factory = provider.GetRequiredService<IRestStrategyFactory<KrdsService>>();
+        var factory = provider.GetRequiredService<IRestStrategyFactory<KrdsClient>>();
 
         var strategy = factory.BuildRestStrategy();
 
@@ -211,10 +212,10 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(new CadsApiOptions(), krdsOptions, handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
-        var factory = provider.GetRequiredService<IRestStrategyFactory<KrdsService>>();
+        var factory = provider.GetRequiredService<IRestStrategyFactory<KrdsClient>>();
 
         var strategy = factory.BuildRestStrategy();
 
@@ -262,12 +263,12 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, krdsOptions, new StubHttpMessageHandler());
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         using var provider = services.BuildServiceProvider();
 
         var cadsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<CadsService>>();
-        var krdsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>();
+        var krdsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsClient>>();
 
         // Act
         var cadsCbStrategy = cadsCbFactory.BuildCircuitBreakerStrategy();
@@ -306,12 +307,12 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, krdsOptions, new StubHttpMessageHandler());
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         using var provider = services.BuildServiceProvider();
 
         var cadsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<CadsService>>();
-        var krdsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>();
+        var krdsCbFactory = provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsClient>>();
 
         // Act
         var cadsCbStrategy = cadsCbFactory.BuildCircuitBreakerStrategy();
@@ -348,7 +349,7 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, krdsOptions, handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
 
@@ -360,8 +361,8 @@ public class StrategyConfigurationTests
             1);
 
         await AssertCircuitOpensAfterFailures(
-            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>(),
-            provider.GetRequiredService<IRestStrategyFactory<KrdsService>>(),
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsClient>>(),
+            provider.GetRequiredService<IRestStrategyFactory<KrdsClient>>(),
             "krds-consecutive-failure",
             1);
     }
@@ -398,7 +399,7 @@ public class StrategyConfigurationTests
 
         var services = CreateServices(cadsOptions, krdsOptions, handler);
 
-        services.AddStrategies();
+        services.AddStrategies().AddKrdsClient();
 
         await using var provider = services.BuildServiceProvider();
 
@@ -410,8 +411,8 @@ public class StrategyConfigurationTests
             2);
 
         await AssertCircuitOpensAfterFailures(
-            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>(),
-            provider.GetRequiredService<IRestStrategyFactory<KrdsService>>(),
+            provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsClient>>(),
+            provider.GetRequiredService<IRestStrategyFactory<KrdsClient>>(),
             "krds-ratio-failure",
             2);
     }

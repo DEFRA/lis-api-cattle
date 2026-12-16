@@ -103,11 +103,11 @@ The `.http` files send a fresh `{{$guid}}`; send your own when calling the API b
 
 ### Upstream resilience and circuit breakers (CADS and KRDS)
 
-Calls to upstream REST services (KRDS and CADS) are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). Each service (`KrdsService` and `CadsService`) uses:
+Calls to upstream REST services (KRDS and CADS) are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). KRDS is called by `KrdsClient` in its own assembly (`src/Integrations.Krds`, added by `AddKrdsIntegration`), which returns KRDS's own models; the API's `KrdsService` checks the API's requests and maps those models to its responses. CADS is still called by `CadsService` in the API. Each client uses:
 
 - **REST strategy factory** (`IRestStrategyFactory<TService>`): handles base URLs, credentials (Basic Auth and optional `x-api-key` developer gateway key), JSON serialization, and HTTP operations.
 - **Circuit breaker strategy factory** (`ICircuitBreakerStrategyFactory<TService>`): wraps upstream operations with specific circuit keys:
-  - `KrdsService`:
+  - `KrdsClient`:
     - `GetHoldingAsync` &rarr; `"get-holding-from-krds"`
     - `SearchHoldingsAsync` &rarr; `"search-holdings-from-krds"`
     - `GetUserAccountAsync` &rarr; `"get-user-account-from-krds"`
