@@ -10,7 +10,6 @@ using Amazon.SQS;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Messaging;
 using Defra.Livestock.Api.Messaging.Move;
-using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Tests.Messaging;
 using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Configuration;
@@ -135,7 +134,6 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
 
         // Only the move queue is under test: drop the other consumers, talk to LocalStack, and record what is handled.
         RemoveHostedService(builder.Services, typeof(SubmissionValidationBackgroundService));
-        RemoveHostedService(builder.Services, typeof(RegistrationBundleBackgroundService));
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
         builder.Services.AddSingleton<IMoveBundleHandler>(handler);
 

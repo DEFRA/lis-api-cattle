@@ -4,9 +4,10 @@
 
 namespace Defra.Livestock.Api.Tests.Messaging;
 
-using System.Text.Json;
 using Amazon.SQS;
-using Amazon.SQS.Model;
+using AWS.Messaging;
+using AWS.Messaging.Publishers;
+using AWS.Messaging.Publishers.SQS;
 using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Sdk.Core.Exceptions;
@@ -19,80 +20,64 @@ public class RegistrationBundlePublisherTests
 {
     private const string QueueUrl = "http://localhost:4566/000000000000/lis_cattle_registration_bundle";
 
-    private readonly Mock<IAmazonSQS> sqs = new();
+    private readonly Mock<IMessagePublisher> bus = new();
 
     [Fact]
-    public async Task PublishAsync_SendsTheBundleWithTheCorrelationIdAttribute()
+    public async Task PublishAsync_PublishesTheBundleOnTheBus()
     {
         // Arrange
-        SendMessageRequest? sent = null;
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<SendMessageRequest, CancellationToken>((r, _) => sent = r)
-            .ReturnsAsync(new SendMessageResponse { MessageId = "m-1" });
+        RegistrationBundleMessage? published = null;
+        bus.Setup(b => b.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<RegistrationBundleMessage, CancellationToken>((m, _) => published = m)
+            .ReturnsAsync(new SQSSendResponse { MessageId = "m-1" });
         var message = RegistrationBundleHandlerTests.Message();
 
         // Act
         await CreatePublisher(QueueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(sent);
-        Assert.Equal(QueueUrl, sent.QueueUrl);
-        Assert.Equal("corr-925", sent.MessageAttributes[RegistrationBundleMessage.CorrelationIdAttribute].StringValue);
-        var body = JsonSerializer.Deserialize<RegistrationBundleMessage>(
-            sent.MessageBody,
-            RegistrationBundlePublisher.SerializerOptions);
-        Assert.NotNull(body);
-        Assert.Equal(message.SubmissionId, body.SubmissionId);
-        Assert.Equal("corr-925", body.CorrelationId);
-        Assert.Equal("REG-925", body.Bundle.ClientReference);
+        Assert.Same(message, published);
     }
 
     [Fact]
     public async Task PublishAsync_WhenSqsFails_ThrowsServiceUnavailable()
     {
         // Arrange
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
+        bus.Setup(b => b.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new AmazonSQSException("Service unavailable"));
 
         // Act & Assert
         await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
-            CreatePublisher(QueueUrl).PublishAsync(
-                RegistrationBundleHandlerTests.Message(),
-                TestContext.Current.CancellationToken));
+            CreatePublisher(QueueUrl).PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task PublishAsync_WhenSqsCannotBeReached_ThrowsServiceUnavailable()
     {
         // Arrange
-        sqs.Setup(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()))
+        bus.Setup(b => b.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Connection refused"));
 
         // Act & Assert
         await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
-            CreatePublisher(QueueUrl).PublishAsync(
-                RegistrationBundleHandlerTests.Message(),
-                TestContext.Current.CancellationToken));
+            CreatePublisher(QueueUrl).PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task PublishAsync_WhenTheQueueIsNotConfigured_ThrowsServiceUnavailableAndSendsNothing()
+    public async Task PublishAsync_WhenTheQueueIsNotConfigured_ThrowsServiceUnavailableAndPublishesNothing()
     {
         // Arrange
         var publisher = CreatePublisher(string.Empty);
-        var message = RegistrationBundleHandlerTests.Message();
 
         // Act & Assert
         await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
-            publisher.PublishAsync(message, TestContext.Current.CancellationToken));
-
-        // Assert
-        sqs.Verify(s => s.SendMessageAsync(It.IsAny<SendMessageRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+            publisher.PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
+        bus.Verify(b => b.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     private RegistrationBundlePublisher CreatePublisher(string queueUrl) =>
         new(
-            sqs.Object,
+            bus.Object,
             Options.Create(new AwsMessagingOptions { Queues = { [SqsQueueNames.Registration] = new() { QueueUrl = queueUrl } } }),
             NullLogger<RegistrationBundlePublisher>.Instance);
 }

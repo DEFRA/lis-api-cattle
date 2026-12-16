@@ -19,12 +19,7 @@ public class AwsSqsOptions
     // Whether this instance reads the queue. AWS:EnableBackgroundConsumer must also be true.
     public bool EnableConsumer { get; set; } = true;
 
-    // How long a received message stays hidden from other instances. It must be longer than the worst-case
-    // processing time (every CTS attempt, plus Postgres where the handler stores anything), or a second instance
-    // could pick the message up too.
+    // How long a received message stays hidden from other instances. The message bus extends it while the handler
+    // runs, so it only needs to outlast the bus's extension threshold (at least 6 seconds; less is raised to that).
     public int VisibilityTimeoutSeconds { get; set; } = 300;
-
-    // The queue's redrive maxReceiveCount. The worker logs an error on the last attempt before SQS moves the
-    // message to the dead-letter queue.
-    public int MaxReceiveCount { get; set; } = 5;
 }
