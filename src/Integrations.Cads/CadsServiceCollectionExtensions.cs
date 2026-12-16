@@ -41,6 +41,7 @@ public static class CadsServiceCollectionExtensions
 
         var notifications = configuration.GetSection(CadsNotificationOptions.SectionName).Get<CadsNotificationOptions>()
                             ?? new CadsNotificationOptions();
+        services.AddMonitoredQueue("cads-notifications", notifications.QueueUrl, notifications.DeadLetterQueueUrl);
         return services.AddLivestockMessaging(bus =>
         {
             if (string.IsNullOrWhiteSpace(notifications.QueueUrl) || !notifications.EnableConsumer)

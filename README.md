@@ -233,7 +233,8 @@ The CADS integration (`src/Integrations.Cads`, added by `AddCadsIntegration`) re
   with the submission ID in an `Idempotency-Key` header and the correlation ID in `x-cdp-request-id`. The CADS
   contract is not yet agreed: the resources and the payload (the event as published) are placeholders.
 - When CADS cannot take a notification, SQS delivers it again, and moves it to the queue's dead-letter queue after
-  its `maxReceiveCount`.
+  its `maxReceiveCount`. `GET /health/detailed` reports `queue:cads-notifications` as `Degraded` while that
+  dead-letter queue holds messages.
 - `Integrations.Cads/Delta` holds the skeleton of the CADS delta of changes. Nothing implements or reads it yet.
 
 Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
@@ -442,6 +443,7 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. The bus extends it while the bundle is handled; at least 6 | `300` |
 | `AWS__CattleEventsTopicArn` | SNS topic the births, deaths and moves LIS records are published to. Empty: nothing is published | none (set in CDP) |
 | `CadsNotifications__QueueUrl` | SQS queue of cattle events to post to CADS, subscribed to the cattle events topic. Empty: CADS is not notified | none (set in CDP) |
+| `CadsNotifications__DeadLetterQueueUrl` | That queue's dead-letter queue. Only read by `GET /health/detailed`, which reports `queue:cads-notifications` as `Degraded` while it holds messages | none (set in CDP) |
 | `CadsNotifications__EnableConsumer` | Read that queue and post to CADS | `true` |
 | `CadsNotifications__VisibilityTimeoutSeconds` | How long a received notification is hidden from other instances; at least 6 | `60` |
 | `SubmissionValidation__MinDamAgeInMonths` | Minimum dam age | `15` |

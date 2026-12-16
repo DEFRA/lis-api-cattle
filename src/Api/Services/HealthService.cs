@@ -12,6 +12,7 @@ using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Jobs;
 using Defra.Livestock.Api.Models;
+using Defra.Livestock.Messaging;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -24,7 +25,8 @@ public partial class HealthService(
     ISchedulerFactory schedulerFactory,
     IOptions<AwsMessagingOptions> awsOptions,
     IOptions<CtsPollingJobOptions> ctsJobOptions,
-    TimeSpan? checkTimeout = null)
+    TimeSpan? checkTimeout = null,
+    IEnumerable<MonitoredQueue>? monitoredQueues = null)
     : IHealthService
 {
     private static readonly TimeSpan DefaultCheckTimeout = TimeSpan.FromSeconds(10);
@@ -139,22 +141,25 @@ public partial class HealthService(
 
     /// <summary>
     /// Checks every bundle queue: each name in <see cref="SqsQueueNames"/>, plus any other key under
-    /// <c>AWS:Queues</c>. Each result is keyed <c>queue:{name}</c>, in lower case. A queue whose dead-letter queue
-    /// holds messages, or cannot be checked, is Degraded.
+    /// <c>AWS:Queues</c>, and every queue an integration registered as a <see cref="MonitoredQueue"/>. Each result is
+    /// keyed <c>queue:{name}</c>, in lower case. A queue whose dead-letter queue holds messages, or cannot be checked,
+    /// is Degraded.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, ComponentHealthResult>> CheckBundleQueuesHealthAsync(
         CancellationToken cancellationToken = default)
     {
-        var names = new[] { SqsQueueNames.Registration, SqsQueueNames.Move }
+        var queues = new[] { SqsQueueNames.Registration, SqsQueueNames.Move }
             .Concat(awsOptions.Queues.Keys)
             .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Select(name => (Name: name.ToLowerInvariant(), Queue: awsOptions.GetQueue(name)))
+            .Concat((monitoredQueues ?? []).Select(q => (q.Name, Queue: new AwsSqsOptions { QueueUrl = q.QueueUrl, DeadLetterQueueUrl = q.DeadLetterQueueUrl })))
+            .DistinctBy(q => q.Name)
             .ToList();
 
-        var results = await Task.WhenAll(names.Select(name =>
-            CheckBundleQueueAsync(awsOptions.GetQueue(name), cancellationToken)));
+        var results = await Task.WhenAll(queues.Select(q => CheckBundleQueueAsync(q.Queue, cancellationToken)));
 
-        return names
-            .Select((name, index) => (Key: $"queue:{name.ToLowerInvariant()}", Result: results[index]))
+        return queues
+            .Select((q, index) => (Key: $"queue:{q.Name}", Result: results[index]))
             .ToDictionary(entry => entry.Key, entry => entry.Result);
     }
 
