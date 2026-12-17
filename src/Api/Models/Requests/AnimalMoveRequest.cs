@@ -22,4 +22,10 @@ public class AnimalMoveRequest
     /// </summary>
     [Description("The date the animal moved.")]
     public required DateOnly DateOfMove { get; set; }
+
+    /// <summary>
+    /// Gets or sets where, when and why the animal died. Required in a 'death' bundle, and not allowed in any other.
+    /// </summary>
+    [Description("Where, when and why the animal died. Required in a 'death' bundle, and not allowed in any other.")]
+    public DeathRequest? Death { get; set; }
 }

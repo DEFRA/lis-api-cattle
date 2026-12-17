@@ -38,13 +38,11 @@ public partial class HealthService(
         var entries = new Dictionary<string, ComponentHealthResult>();
 
         var dbTask = CheckDatabaseHealthAsync(cancellationToken);
-        var queueTask = CheckQueueHealthAsync(cancellationToken);
         var bundleQueuesTask = CheckBundleQueuesHealthAsync(cancellationToken);
 
-        await Task.WhenAll(dbTask, queueTask, bundleQueuesTask);
+        await Task.WhenAll(dbTask, bundleQueuesTask);
 
         entries["database"] = await dbTask;
-        entries["queue"] = await queueTask;
         foreach (var (key, result) in await bundleQueuesTask)
         {
             entries[key] = result;
@@ -123,12 +121,6 @@ public partial class HealthService(
                 stopwatch.Elapsed);
         }
     }
-
-    /// <summary>
-    /// Checks the submission validation queue (<c>AWS:SubmissionValidationQueueUrl</c>).
-    /// </summary>
-    public Task<ComponentHealthResult> CheckQueueHealthAsync(CancellationToken cancellationToken = default) =>
-        CheckSqsQueueAsync(awsOptions.SubmissionValidationQueueUrl, cancellationToken);
 
     /// <summary>
     /// Checks every bundle queue: each name in <see cref="SqsQueueNames"/>, plus any other key under

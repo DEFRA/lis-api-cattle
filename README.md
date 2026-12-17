@@ -28,7 +28,7 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
 - Downstream calls:
   - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
     `ClientSecret`). Nothing reads animal data from CADS: the cattle endpoints
-    (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) and submission validation read the API's own
+    (`GET /v1/holdings/{cph}/cattle` and `GET /v1/cattle/{earTag}`) and the bundle validation read the API's own
     `animals` and `movements` tables.
   - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
     [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
@@ -37,8 +37,7 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
     this is the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging). CTSWeb runs legacy XML and SOAP
     libraries, so the request matches the CTS proving-facility sender (cts-evidence) byte for byte: the golden files
     in `tests/Api.Tests/Cts/Golden` pin it.
-  - AWS SQS (registration and move bundles, CADS notifications, submission validation) and SNS (cattle events,
-    validation events).
+  - AWS SQS (registration and move bundles, CADS notifications, CTS) and SNS (cattle events).
   - Postgres, through Entity Framework Core.
 
 ### Endpoints
@@ -68,7 +67,6 @@ public endpoint has to be added there too.
 | `GET /v1/holdings/{cph}/bundles` | Registration bundles for the holding, by CPH |
 | `GET /v1/cattle/{earTag}` | Get the cattle details |
 | `POST /v1/registrations` | Submit a cattle registration bundle (queued; returns `200` with the bundle ID) |
-| `POST /v1/registrations/{id}/validate` | Validate a cattle registration bundle |
 | `POST /v1/moves` | Submit a cattle move bundle (queued; returns `200` with the bundle ID) |
 | `GET /v1/users/{subject}` | Get a user's details and associated CPHs |
 | `POST /v1/users` | Create or refresh a user account |
@@ -185,8 +183,12 @@ Registration bundles are submitted asynchronously (LREG-925).
   2. creates a `pending` animal record for each animal whose ear tag is not already allocated, places it on the birth
      holding and records its birth journey. An animal whose tag is allocated, or repeated in the bundle, is marked
      `error` (`CTWS192`, `CTWS204`) and gets no record; if every animal is turned down the bundle is `error`;
-  3. marks the ear tag of each new animal record `USED`, if the tag is in the `eartag` table and `NEW`. Any other
-     tag is left unchanged and does not stop the registration.
+  3. for an animal registered after it died (an optional `death` block of `cph`, `dateOfDeath` and `reason`),
+     records it `dead` with its death holding, date and reason, and a death journey off its birth holding;
+  4. marks the ear tag of each new animal record `USED` (then `DEAD` for an animal registered dead), if the tag is in
+     the `eartag` table and `NEW`. Any other tag is left unchanged and does not stop the registration.
+  Each animal keeps its birth holding (`birth_cph`), where it is now (`current_cph`) and where it died
+  (`death_cph`) in separate columns.
   The animals stay `pending` until their passports are issued (still to be defined). CTS is told about the births
   through the cattle events, after the bundle is stored (see [CTS](#cts)).
 - The message is deleted only after the bundle is stored. A database failure or an unreadable message leaves it on
@@ -199,14 +201,15 @@ Registration bundles are submitted asynchronously (LREG-925).
 Move bundles from the cattle-move BFF are submitted the same way (LREG-1061):
 
 - `POST /v1/moves` checks the shape of the bundle (`MoveBundleRequestValidator`: CPH, `direction` of `on` or `off`,
-  one to 1,000 animals each with an ear tag and `dateOfMove`), gives it a submission ID, and sends it to the SQS
+  one to 1,000 animals each with an ear tag and `dateOfMove`; in a `death` bundle, and only there, each animal has
+  a `death` block of `cph`, `dateOfDeath` and `reason`), gives it a submission ID, and sends it to the SQS
   queue in `AWS__Queues__Move__QueueUrl`. It returns `200` with the ID, `400` for an invalid shape, or `503` when SQS
   cannot take the message.
 - The queue is read by the message bus in the same way, through `MoveBundleMessageHandler`, as CloudEvents envelopes
   of type `defra.livestock.cattle.move-bundle.v1`. `MoveBundleHandler` applies the bundle to LIS in one transaction,
   with the animals' rows locked: each animal's journey gets the side the bundle reported (an `off` from the holding
   the animal is on, or an `on`, which expects the off from the holding it was on), the animal's holding changes,
-  and a death makes the animal and its ear tag dead. An animal LIS cannot move is marked `error` with the rule it
+  and a death makes the animal and its ear tag dead, recording where, when and why it died as the bundle gave it. An animal LIS cannot move is marked `error` with the rule it
   broke; if every animal is turned down the bundle is `error`. A redelivered bundle is not applied twice. CTS is
   told about the moves and deaths through the cattle events (see [CTS](#cts)).
 - The bus extends a message's visibility timeout while it is being handled, so
@@ -236,13 +239,6 @@ The CADS integration (`src/Integrations.Cads`, added by `AddCadsIntegration`) re
   its `maxReceiveCount`. `GET /health/detailed` reports `queue:cads-notifications` as `Degraded` while that
   dead-letter queue holds messages.
 - `Integrations.Cads/Delta` holds the skeleton of the CADS delta of changes. Nothing implements or reads it yet.
-
-Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
-
-- `SubmissionValidationBackgroundService` polls the queue in `AWS__SubmissionValidationQueueUrl` and validates
-  each submission it is sent. Since LREG-925 nothing in this service sends to that queue: bundles are no longer
-  queued for validation when they are created. Set `AWS__EnableBackgroundConsumer` to `false` to turn both
-  consumers off.
 
 Queue and topic naming rules, and the local and planned names, are in [docs/messaging.md](docs/messaging.md).
 
@@ -341,8 +337,6 @@ export AWS_ACCESS_KEY_ID=lis-api-cattle
 export AWS_SECRET_ACCESS_KEY=test
 export AWS__UseLocalStack=true
 export AWS__ServiceUrl=http://localhost:4566
-export AWS__SubmissionValidationQueueUrl=http://localhost:4566/000000000000/submission_validation_queue
-export AWS__SubmissionValidationTopicArn=arn:aws:sns:eu-west-2:000000000000:submission_validation_topic
 export AWS__Queues__Registration__QueueUrl=http://localhost:4566/000000000000/lis_cattle_registration_bundle
 export AWS__Queues__Move__QueueUrl=http://localhost:4566/000000000000/lis_cattle_move_bundle
 dotnet run --project src/Api --no-launch-profile --urls http://localhost:8091
@@ -448,13 +442,10 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__Region` | AWS region | `eu-west-2` |
 | `AWS__UseLocalStack` | Use `AWS__ServiceUrl` instead of AWS | `false` |
 | `AWS__ServiceUrl` | LocalStack endpoint | none |
-| `AWS__SubmissionValidationQueueUrl` | SQS queue for submission validation | none (set in CDP) |
-| `AWS__SubmissionValidationTopicArn` | Optional SNS topic for validation events | none |
-| `AWS__EnableBackgroundConsumer` | Run the queue consumers (validation and every bundle queue) | `true` |
-| `AWS__PollingIntervalSeconds` | Submission validation queue polling interval (the bundle queues long-poll continuously) | `10` |
+| `AWS__EnableBackgroundConsumer` | Run the bundle queue consumers | `true` |
 | `AWS__MaxNumberOfMessages` | Messages read per poll; for the bundle queues, the most handled at once | `10` |
 | `AWS__WaitTimeSeconds` | SQS long-poll wait | `5` |
-| `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue, not the validation queue | none (set in CDP) |
+| `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue | none (set in CDP) |
 | `AWS__Queues__{Name}__DeadLetterQueueUrl` | The queue's dead-letter queue. Only read by `GET /health/detailed`, which reports the queue as `Degraded` while it holds messages | none (set in CDP) |
 | `AWS__Queues__{Name}__EnableConsumer` | Read that queue and store or apply its bundles | `true` |
 | `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. The bus extends it while the bundle is handled; at least 6 | `300` |

@@ -87,7 +87,8 @@ public sealed partial class CattleEventPublisher(
         var sides = await (
                 from movement in dbContext.Set<Movement>().AsNoTracking()
                 join animal in dbContext.Set<Animal>().AsNoTracking() on movement.AnimalId equals animal.Id
-                where movement.OffSubmissionId == submissionId || movement.OnSubmissionId == submissionId
+                where (movement.OffSubmissionId == submissionId || movement.OnSubmissionId == submissionId)
+                      && movement.Reason != MovementReasons.Birth
                 orderby animal.EarTag
                 select new
                 {
@@ -95,6 +96,9 @@ public sealed partial class CattleEventPublisher(
                     IsOff = movement.OffSubmissionId == submissionId,
                     movement.Reason,
                     Date = movement.OffSubmissionId == submissionId ? movement.OffDate : movement.OnDate,
+                    animal.DateOfDeath,
+                    animal.DeathCph,
+                    animal.DeathReason,
                 })
             .ToListAsync(cancellationToken);
 
@@ -107,7 +111,7 @@ public sealed partial class CattleEventPublisher(
                     SubmissionId = submissionId,
                     Cph = submission.CountyParishHolding,
                     RecordedAt = submission.CreatedAt,
-                    Deaths = [.. deaths.Select(d => new RecordedDeath(d.EarTag, d.Date!.Value))],
+                    Deaths = [.. deaths.Select(d => new RecordedDeath(d.EarTag, d.DateOfDeath ?? d.Date!.Value, d.DeathCph, d.DeathReason))],
                 },
                 submissionId,
                 deaths.Count,

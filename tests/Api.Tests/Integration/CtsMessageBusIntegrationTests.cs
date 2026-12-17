@@ -127,11 +127,6 @@ public sealed class CtsMessageBusIntegrationTests(PostgresFixture postgres, Loca
         builder.Services.AddScoped<ICtsOutcomeRecorder>(_ => new CtsOutcomeRecorder(postgres.CreateRetryingDbContext(), TimeProvider.System, NullLogger<CtsOutcomeRecorder>.Instance));
 
         // The test database, the CTS fake and LocalStack stand in for the deployed services.
-        foreach (var descriptor in builder.Services.Where(d => d.ImplementationType == typeof(SubmissionValidationBackgroundService)).ToList())
-        {
-            builder.Services.Remove(descriptor);
-        }
-
         builder.Services.AddScoped(_ => CreateCtsContext());
         builder.Services.AddScoped<ICtsWebClient>(_ => cts.CreateClient());
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());

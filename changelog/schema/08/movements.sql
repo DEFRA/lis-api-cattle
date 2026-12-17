@@ -177,3 +177,37 @@ where not exists (select 1 from public.movements m where m.animal_id = a.id and 
 --rollback delete from public.movement_history where movement_id in (select id from public.movements where reason = 'birth');
 --rollback delete from public.movements where reason = 'birth';
 --rollback update public.animals set current_cph = null, current_cph_since = null;
+
+--changeset cedric.brasey:movement-007-animal-birth-and-death
+--comment: the holding each animal was born on, and where, when and why it died, kept apart from where it is now
+alter table public.animals
+  add column birth_cph    text,
+  add column death_cph    text,
+  add column death_reason text;
+
+update public.animals a
+set birth_cph = m.on_cph
+from public.movements m
+where m.animal_id = a.id
+  and m.reason = 'birth'
+  and a.birth_cph is null;
+--rollback alter table public.animals drop column death_reason, drop column death_cph, drop column birth_cph;
+
+--changeset cedric.brasey:movement-008-movement-errors
+--comment: the rules a journey broke, from LIS validation (api) or CTS (cts); an error never stops the journey being recorded
+create table public.movement_errors
+(
+  id          uuid                     not null default uuid_generate_v4(),
+  movement_id uuid                     not null,
+  error_code  text                     not null,
+  error_text  text                     not null,
+  source      text                     not null,
+  created_at  timestamp with time zone not null default now(),
+  constraint movement_error_pk primary key (id),
+  constraint movement_error_movement_id_fk foreign key (movement_id) references public.movements,
+  constraint movement_error_source_check check (source in ('cts', 'api')),
+  constraint movement_error_movement_id_error_code_unique unique (movement_id, error_code)
+);
+
+alter table public.movement_errors owner to lis_api_cattle_ddl;
+--rollback drop table public.movement_errors;

@@ -161,15 +161,15 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenNoQueueUrlConfigured_SkipsCheckAndReturnsHealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenNoQueueUrlConfigured_SkipsCheckAndReturnsHealthy()
     {
         // Arrange
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = string.Empty });
+        var awsOptions = Options.Create(RegistrationQueue(string.Empty));
 
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
@@ -181,11 +181,11 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenQueueUrlConfigured_AndGetQueueAttributesSucceeds_ReturnsHealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenQueueUrlConfigured_AndGetQueueAttributesSucceeds_ReturnsHealthy()
     {
         // Arrange
-        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         var getAttributesResponse = new GetQueueAttributesResponse
         {
@@ -201,7 +201,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
@@ -211,14 +211,14 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenQueueDoesNotExist_ReturnsUnhealthyWithoutCreatingQueue()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenQueueDoesNotExist_ReturnsUnhealthyWithoutCreatingQueue()
     {
         // Arrange
-        var queueUrl = "http://localhost:4566/000000000000/submission-validation-queue";
+        var queueUrl = "http://localhost:4566/000000000000/lis_cattle_registration_bundle";
         var awsOptions = Options.Create(new AwsMessagingOptions
         {
             UseLocalStack = true,
-            SubmissionValidationQueueUrl = queueUrl,
+            Queues = { [SqsQueueNames.Registration] = new AwsSqsOptions { QueueUrl = queueUrl } },
         });
 
         mockSqs.Setup(s =>
@@ -231,7 +231,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
@@ -242,15 +242,15 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenQueueUrlFailsWithQueueDoesNotExist_ResolvesByNameAndReturnsHealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenQueueUrlFailsWithQueueDoesNotExist_ResolvesByNameAndReturnsHealthy()
     {
         // Arrange
-        var wrongHostUrl = "http://localhost:4566/000000000000/submission-validation-queue";
-        var resolvedUrl = "http://localstack:4566/000000000000/submission-validation-queue";
+        var wrongHostUrl = "http://localhost:4566/000000000000/lis_cattle_registration_bundle";
+        var resolvedUrl = "http://localstack:4566/000000000000/lis_cattle_registration_bundle";
         var awsOptions = Options.Create(new AwsMessagingOptions
         {
             UseLocalStack = false,
-            SubmissionValidationQueueUrl = wrongHostUrl,
+            Queues = { [SqsQueueNames.Registration] = new AwsSqsOptions { QueueUrl = wrongHostUrl } },
         });
 
         mockSqs.Setup(s =>
@@ -261,7 +261,7 @@ public sealed class HealthServiceTests : IDisposable
 
         mockSqs.Setup(s =>
                 s.GetQueueUrlAsync(
-                    It.Is<GetQueueUrlRequest>(r => r.QueueName == "submission-validation-queue"),
+                    It.Is<GetQueueUrlRequest>(r => r.QueueName == "lis_cattle_registration_bundle"),
                     It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GetQueueUrlResponse { QueueUrl = resolvedUrl });
 
@@ -280,7 +280,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
@@ -288,15 +288,15 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenQueueNameOnlyConfigured_ResolvesUrlAndReturnsHealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenQueueNameOnlyConfigured_ResolvesUrlAndReturnsHealthy()
     {
         // Arrange
-        var queueName = "submission_validation_queue";
-        var resolvedUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission_validation_queue";
+        var queueName = "lis_cattle_registration_bundle";
+        var resolvedUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
         var awsOptions = Options.Create(new AwsMessagingOptions
         {
             UseLocalStack = false,
-            SubmissionValidationQueueUrl = queueName,
+            Queues = { [SqsQueueNames.Registration] = new AwsSqsOptions { QueueUrl = queueName } },
         });
 
         mockSqs.Setup(s =>
@@ -320,7 +320,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
@@ -328,11 +328,11 @@ public sealed class HealthServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenSqsThrowsException_ReturnsUnhealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenSqsThrowsException_ReturnsUnhealthy()
     {
         // Arrange
-        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
@@ -341,7 +341,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
@@ -352,8 +352,8 @@ public sealed class HealthServiceTests : IDisposable
     public async Task CheckHealthAsync_WhenAllComponentsAreHealthy_ReturnsHealthy()
     {
         // Arrange
-        const string queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        const string queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
@@ -366,9 +366,8 @@ public sealed class HealthServiceTests : IDisposable
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Status);
-        Assert.Equal(4, healthCheckResponse.Entries.Count);
+        Assert.Equal(3, healthCheckResponse.Entries.Count);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:registration"].Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:move"].Status);
     }
@@ -377,8 +376,8 @@ public sealed class HealthServiceTests : IDisposable
     public async Task CheckHealthAsync_WhenComponentIsUnhealthy_ReturnsUnhealthy()
     {
         // Arrange
-        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
@@ -392,15 +391,15 @@ public sealed class HealthServiceTests : IDisposable
         // Assert
         Assert.Equal(nameof(HealthStatus.Unhealthy), healthCheckResponse.Status);
         Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Unhealthy), healthCheckResponse.Entries["queue"].Status);
+        Assert.Equal(nameof(HealthStatus.Unhealthy), healthCheckResponse.Entries["queue:registration"].Status);
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenSqsTimesOut_ReturnsUnhealthy()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenSqsTimesOut_ReturnsUnhealthy()
     {
         // Arrange
-        const string queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        const string queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
@@ -415,7 +414,7 @@ public sealed class HealthServiceTests : IDisposable
             checkTimeout: TimeSpan.FromMilliseconds(50));
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
@@ -426,8 +425,8 @@ public sealed class HealthServiceTests : IDisposable
     public async Task CheckHealthAsync_WhenComponentIsDegraded_ReturnsDegradedOverall()
     {
         // Arrange
-        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
         mockSqs.Setup(s =>
                 s.GetQueueAttributesAsync(It.IsAny<GetQueueAttributesRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new GetQueueAttributesResponse());
@@ -447,16 +446,16 @@ public sealed class HealthServiceTests : IDisposable
         // Assert
         Assert.Equal(nameof(HealthStatus.Degraded), response.Status);
         Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["queue"].Status);
+        Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["queue:registration"].Status);
         Assert.Equal(nameof(HealthStatus.Degraded), response.Entries["queue:cads-notifications"].Status);
     }
 
     [Fact]
-    public async Task CheckQueueHealthAsync_WhenAttributesDoNotContainMessageCount_DefaultsToZero()
+    public async Task CheckBundleQueuesHealthAsync_RegistrationQueue_WhenAttributesDoNotContainMessageCount_DefaultsToZero()
     {
         // Arrange
-        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/submission-validation-queue";
-        var awsOptions = Options.Create(new AwsMessagingOptions { SubmissionValidationQueueUrl = queueUrl });
+        var queueUrl = "https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_registration_bundle";
+        var awsOptions = Options.Create(RegistrationQueue(queueUrl));
 
         var getAttributesResponse = new GetQueueAttributesResponse
         {
@@ -471,7 +470,7 @@ public sealed class HealthServiceTests : IDisposable
         var service = CreateHealthService(awsOptions: awsOptions);
 
         // Act
-        var result = await service.CheckQueueHealthAsync(TestContext.Current.CancellationToken);
+        var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
         Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
@@ -656,6 +655,9 @@ public sealed class HealthServiceTests : IDisposable
     {
         defaultDbContext.Dispose();
     }
+
+    private static AwsMessagingOptions RegistrationQueue(string queueUrl) =>
+        new() { Queues = { [SqsQueueNames.Registration] = new AwsSqsOptions { QueueUrl = queueUrl } } };
 
     private void SetUpMessageCount(string queueUrl, string count) =>
         mockSqs.Setup(s => s.GetQueueAttributesAsync(

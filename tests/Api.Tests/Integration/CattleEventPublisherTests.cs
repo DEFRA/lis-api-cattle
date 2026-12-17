@@ -79,6 +79,33 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
     }
 
     [Fact]
+    public async Task AnAnimalRegisteredAfterItDied_PublishesItsBirthThenItsDeath_AndNoBirthAsAMove()
+    {
+        // Arrange
+        Arrange();
+        var registration = RegistrationBundleHandlerTests.Message(animals: 2);
+        registration.Bundle.Animals[0].Death = new DeathRequest { Cph = "20/123/4567", DateOfDeath = new DateOnly(2026, 2, 3), Reason = "stillborn" };
+        await using (var db = postgres.CreateRetryingDbContext())
+        {
+            await new RegistrationBundleHandler(db, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
+                .HandleAsync(registration, TestContext.Current.CancellationToken);
+        }
+
+        var earTag = CtsFormat.EarTag(registration.Bundle.Animals[0].EarTag)!;
+
+        // Act
+        await PublishAsync(p => p.PublishBirthsAsync(registration.SubmissionId, TestContext.Current.CancellationToken));
+        await PublishAsync(p => p.PublishMovementsAsync(registration.SubmissionId, TestContext.Current.CancellationToken));
+
+        // Assert
+        Assert.Equal(2, published.Count);
+        Assert.Equal(2, Assert.IsType<BirthsRecorded>(published[0]).Births.Count);
+        var deaths = Assert.IsType<DeathsRecorded>(published[1]);
+        Assert.Equal(registration.SubmissionId, deaths.SubmissionId);
+        Assert.Equal(new RecordedDeath(earTag, new DateOnly(2026, 2, 3), "20/123/4567", "stillborn"), Assert.Single(deaths.Deaths));
+    }
+
+    [Fact]
     public async Task WhenTheTopicIsNotConfigured_NothingIsPublished_ButTheSubscribersStillGetTheEvents()
     {
         // Arrange

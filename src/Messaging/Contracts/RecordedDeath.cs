@@ -8,5 +8,7 @@ namespace Defra.Livestock.Messaging.Contracts;
 /// One animal that died, as LIS recorded it.
 /// </summary>
 /// <param name="EarTag">The ear tag.</param>
-/// <param name="DateOfDeath">The date of death: the date it moved off the holding.</param>
-public sealed record RecordedDeath(string EarTag, DateOnly DateOfDeath);
+/// <param name="DateOfDeath">The date it died.</param>
+/// <param name="Cph">Where it died: the keeper's holding, an abattoir, a vet and so on.</param>
+/// <param name="Reason">Why it died.</param>
+public sealed record RecordedDeath(string EarTag, DateOnly DateOfDeath, string? Cph = null, string? Reason = null);

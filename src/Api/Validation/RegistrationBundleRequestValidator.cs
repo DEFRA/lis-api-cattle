@@ -80,6 +80,10 @@ public class RegistrationBundleRequestValidator : AbstractValidator<Registration
                     .Must(BeAnOptionalEarTag)
                     .WithMessage($"The sire ear tag cannot be longer than {CtsFormat.MaxEarTagLength} characters in CTS form.")
                     .When(a => a.Sire != null);
+
+                animal.RuleFor(a => a.Death!)
+                    .SetValidator(new DeathRequestValidator())
+                    .When(a => a.Death != null);
             });
     }
 

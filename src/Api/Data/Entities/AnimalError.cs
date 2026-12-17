@@ -37,7 +37,7 @@ public class AnimalError
 
     public string ErrorText { get; private set; }
 
-    /// <summary>Gets where the error came from: <see cref="Animal.CtsErrorSource"/> for errors CTS reported.</summary>
+    /// <summary>Gets where the error came from (see <see cref="ErrorSources"/>).</summary>
     public string Source { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }

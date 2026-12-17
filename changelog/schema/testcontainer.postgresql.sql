@@ -627,3 +627,14 @@ values ('6d4335fd-968c-43eb-8df0-d4ca33c6130f', 'b0487297-8065-48af-aa88-2ae2ea9
        ('0efb3fd3-dc11-4193-a057-0383ce54d784', 'a4a7c74d-14c9-4828-b2e8-e63cb587b9ec', 'birth', null, null, null, null, null, null, null, null, '22/006/0006', '2026-11-28', '2026-12-02 18:23:31+00', 'confirmed', '2026-12-02 18:23:31+00', 'TC-KEEPER-06', '2305ac0b-8add-4c95-908f-348d41599db1', 'sent', 'TC-KEEPER-06', '2026-12-02 18:23:31+00', null);
 --rollback delete from public.movement_history where movement_id in (select id from public.movements where last_changed_by like 'TC-KEEPER-%');
 --rollback delete from public.movements where last_changed_by like 'TC-KEEPER-%';
+
+--changeset cedric.brasey:testcontainer-005-birth-cph context:testcontainer
+--comment: each seeded animal's birth holding, from its birth journey
+update public.animals a
+set birth_cph = m.on_cph
+from public.movements m
+where m.animal_id = a.id
+  and m.reason = 'birth'
+  and a.birth_cph is null
+  and m.last_changed_by like 'TC-KEEPER-%';
+--rollback update public.animals set birth_cph = null where submission_id in (select id from public.submissions where client_reference like 'TC-%');

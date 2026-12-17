@@ -45,13 +45,6 @@ public static class RegistrationEndpoints
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
-        group.MapPost("/{id:guid}/validate", ValidateRegistrationBundle)
-            .WithName(OpenApiMetadata.ValidateRegistrationBundleRoute.Name)
-            .WithSummary(OpenApiMetadata.ValidateRegistrationBundleRoute.Summary)
-            .WithDescription(OpenApiMetadata.ValidateRegistrationBundleRoute.Description)
-            .Produces<SubmissionValidationResult>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
-
         return app;
     }
 
@@ -78,26 +71,5 @@ public static class RegistrationEndpoints
             Id = message.SubmissionId,
             ClientReference = request.ClientReference,
         });
-    }
-
-    private static async Task<IResult> ValidateRegistrationBundle(
-        [FromRoute] Guid id,
-        [FromServices] ISubmissionValidationService validationService,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var result = await validationService.ValidateSubmissionByIdAsync(id, cancellationToken);
-            return Results.Ok(result);
-        }
-        catch (KeyNotFoundException ex)
-        {
-            return Results.NotFound(new ProblemDetails
-            {
-                Title = "Submission not found",
-                Detail = ex.Message,
-                Status = StatusCodes.Status404NotFound,
-            });
-        }
     }
 }

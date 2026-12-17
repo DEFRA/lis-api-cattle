@@ -23,9 +23,10 @@ public interface ICattleEventPublisher
     Task PublishBirthsAsync(Guid submissionId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Publishes the moves, or the deaths, a move bundle recorded.
+    /// Publishes the moves and deaths a bundle recorded: a move bundle's moves or deaths, or the deaths of animals a
+    /// registration bundle registered after they died. Birth journeys are published by <see cref="PublishBirthsAsync"/>.
     /// </summary>
-    /// <param name="submissionId">The move bundle.</param>
+    /// <param name="submissionId">The move or registration bundle.</param>
     /// <param name="cancellationToken">A token to cancel the publish.</param>
     /// <returns>A task that completes once the event is published, or there was nothing to publish.</returns>
     /// <exception cref="Exception">The event could not be published. The bundle's message should be retried.</exception>

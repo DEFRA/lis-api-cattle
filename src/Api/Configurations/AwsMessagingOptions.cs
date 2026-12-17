@@ -14,17 +14,11 @@ public class AwsMessagingOptions
 
     public bool UseLocalStack { get; set; }
 
-    public string SubmissionValidationQueueUrl { get; set; } = string.Empty;
-
-    public string? SubmissionValidationTopicArn { get; set; }
-
     // The SNS topic the births, deaths and moves LIS records are published to. Each integration that acts on them
     // (CADS now, CTS later) subscribes its own queue. When empty, nothing is published.
     public string CattleEventsTopicArn { get; set; } = string.Empty;
 
     public bool EnableBackgroundConsumer { get; set; } = true;
-
-    public int PollingIntervalSeconds { get; set; } = 10;
 
     public int MaxNumberOfMessages { get; set; } = 10;
 

@@ -194,6 +194,23 @@ public class MoveBundleHandlerTests
     }
 
     [Fact]
+    public async Task Death_RecordsWhereWhenAndWhyTheAnimalDied_AsTheSubmissionGaveIt()
+    {
+        var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
+        var message = Message(Farm, "off", "UK 12 3456 100001", reason: "death");
+        message.Bundle.Animals[0].Death = new DeathRequest { Cph = Abattoir, DateOfDeath = Moved.AddDays(-1), Reason = "fallen stock" };
+
+        await Handle(message);
+
+        var stored = await LoadAnimalAsync(animal.Id);
+        Assert.Equal(AnimalStatuses.Dead, stored.Status);
+        Assert.Equal(Abattoir, stored.DeathCph);
+        Assert.Equal(Moved.AddDays(-1), stored.DateOfDeath);
+        Assert.Equal("fallen stock", stored.DeathReason);
+        Assert.Equal(Moved, (await SingleJourneyAsync(animal.Id)).OffDate);
+    }
+
+    [Fact]
     public async Task Death_WhenTheAbattoirReportedFirst_ConfirmsTheOffAsADeath()
     {
         var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);

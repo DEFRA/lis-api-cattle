@@ -12,7 +12,5 @@ public interface IHealthService
 
     Task<ComponentHealthResult> CheckDatabaseHealthAsync(CancellationToken cancellationToken = default);
 
-    Task<ComponentHealthResult> CheckQueueHealthAsync(CancellationToken cancellationToken = default);
-
     Task<IReadOnlyDictionary<string, ComponentHealthResult>> CheckBundleQueuesHealthAsync(CancellationToken cancellationToken = default);
 }

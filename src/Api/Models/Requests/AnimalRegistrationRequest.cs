@@ -46,4 +46,10 @@ public class AnimalRegistrationRequest
     /// </summary>
     [Description("The sire details for the animal registration.")]
     public SireRegistrationRequest? Sire { get; set; }
+
+    /// <summary>
+    /// Gets or sets where, when and why the animal died, for an animal registered after it died.
+    /// </summary>
+    [Description("Where, when and why the animal died, for an animal registered after it died. Leave it out for a live animal.")]
+    public DeathRequest? Death { get; set; }
 }

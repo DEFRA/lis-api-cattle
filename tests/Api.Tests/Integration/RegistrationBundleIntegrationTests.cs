@@ -257,11 +257,6 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         });
 
         builder.Services.AddAwsMessagingServices(builder.Configuration);
-        foreach (var descriptor in builder.Services.Where(d => d.ImplementationType == typeof(SubmissionValidationBackgroundService)).ToList())
-        {
-            builder.Services.Remove(descriptor);
-        }
-
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
         builder.Services.AddScoped<DbContext>(_ => postgres.CreateRetryingDbContext());
         builder.Services.AddScoped<IRegistrationBundleHandler>(sp => CreateHandler(sp.GetRequiredService<DbContext>()));

@@ -13,7 +13,7 @@ namespace Defra.Livestock.Api.Data.Entities;
 public class Animal
 {
     /// <summary>The error source for errors CTS reported.</summary>
-    public const string CtsErrorSource = "cts";
+    public const string CtsErrorSource = ErrorSources.Cts;
 
     private readonly List<AnimalError> errors = [];
 
@@ -97,13 +97,38 @@ public class Animal
     /// <summary>Gets the date the animal arrived on, or left, its <see cref="CurrentCph"/>.</summary>
     public DateOnly? CurrentCphSince { get; private set; }
 
+    /// <summary>Gets the holding the animal was born on. It never changes, unlike <see cref="CurrentCph"/>.</summary>
+    public string? BirthCph { get; private set; }
+
     /// <summary>Gets the date the animal died, once it is <see cref="AnimalStatuses.Dead"/>.</summary>
     public DateOnly? DateOfDeath { get; private set; }
+
+    /// <summary>
+    /// Gets where the animal died, as the submission gave it: the keeper's holding, an abattoir, a vet and so on.
+    /// </summary>
+    public string? DeathCph { get; private set; }
+
+    /// <summary>Gets why the animal died, as the submission gave it.</summary>
+    public string? DeathReason { get; private set; }
 
     /// <summary>Gets a value indicating whether the animal is dead, so cannot take part in a move.</summary>
     public bool IsDead => Status == AnimalStatuses.Dead;
 
     public IReadOnlyCollection<AnimalError> Errors => errors.AsReadOnly();
+
+    /// <summary>
+    /// Records the holding the animal was born on, and puts it there.
+    /// </summary>
+    /// <param name="cph">The birth holding.</param>
+    /// <param name="dateOfBirth">The date it was born.</param>
+    /// <param name="at">When the birth was recorded.</param>
+    public void RecordBirth(string cph, DateOnly dateOfBirth, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(cph);
+
+        BirthCph = cph;
+        PlaceOnHolding(cph, dateOfBirth, at);
+    }
 
     /// <summary>
     /// Records that the animal is now on a holding: its birth holding, or the holding a move took it on to.
@@ -139,17 +164,40 @@ public class Animal
     /// Records that the animal has died: it is no longer on any holding, and cannot be moved again. The caller
     /// changes the ear tag to dead in the same save, because the animal's status drives it.
     /// </summary>
-    /// <param name="dateOfDeath">The date it died (for a death move, the date it went off the holding).</param>
+    /// <param name="dateOfDeath">The date it died.</param>
     /// <param name="at">When the death was recorded.</param>
-    public void RecordDeath(DateOnly dateOfDeath, DateTimeOffset at)
+    /// <param name="deathCph">Where it died, as the submission gave it.</param>
+    /// <param name="reason">Why it died, as the submission gave it.</param>
+    public void RecordDeath(DateOnly dateOfDeath, DateTimeOffset at, string? deathCph = null, string? reason = null)
     {
         ThrowIfDead("recorded as dead");
 
         Status = AnimalStatuses.Dead;
         DateOfDeath = dateOfDeath;
+        DeathCph = string.IsNullOrWhiteSpace(deathCph) ? null : deathCph;
+        DeathReason = string.IsNullOrWhiteSpace(reason) ? null : reason;
         CurrentCph = null;
         CurrentCphSince = dateOfDeath;
         UpdatedAt = at;
+    }
+
+    /// <summary>
+    /// Records a rule the animal broke, found by LIS validation. The animal is still recorded: the error blocks
+    /// some later actions. A rule already recorded against the animal is not recorded again.
+    /// </summary>
+    /// <param name="errorCode">The rule's code.</param>
+    /// <param name="errorText">The rule's text.</param>
+    /// <param name="at">When the error was found.</param>
+    /// <returns><see langword="true"/> if the error was added.</returns>
+    public bool AddError(string errorCode, string errorText, DateTimeOffset at)
+    {
+        if (errors.Exists(e => string.Equals(e.ErrorCode, errorCode, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        errors.Add(new AnimalError(Id, errorCode, errorText, ErrorSources.Api, at));
+        return true;
     }
 
     /// <summary>

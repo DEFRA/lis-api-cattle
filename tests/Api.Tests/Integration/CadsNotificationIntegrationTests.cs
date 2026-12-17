@@ -150,12 +150,7 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
         builder.Services.AddAwsMessagingServices(builder.Configuration);
         builder.Services.AddCadsIntegration(builder.Configuration);
 
-        // Only the CADS notifications are under test: drop the validation consumer and talk to LocalStack.
-        foreach (var descriptor in builder.Services.Where(d => d.ImplementationType == typeof(SubmissionValidationBackgroundService)).ToList())
-        {
-            builder.Services.Remove(descriptor);
-        }
-
+        // Only the CADS notifications are under test: talk to LocalStack.
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
         builder.Services.AddSingleton<IAmazonSimpleNotificationService>(_ => localStack.CreateSnsClient());
 
