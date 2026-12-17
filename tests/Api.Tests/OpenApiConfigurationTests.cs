@@ -165,7 +165,6 @@ public class OpenApiConfigurationTests
         var builder = CreateBuilder();
         builder.Services.AddSingleton(Mock.Of<ICattleService>());
         builder.Services.AddSingleton(Mock.Of<IKrdsService>());
-        builder.Services.AddSingleton(Mock.Of<ISubmissionValidationService>());
         builder.Services.AddSingleton(Mock.Of<IHealthService>());
         builder.Services.AddSingleton(Mock.Of<IEarTagService>());
         builder.Services.AddHealthChecks();

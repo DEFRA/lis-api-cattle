@@ -18,13 +18,6 @@ queue_url=$(awslocal sqs create-queue  \
 
 echo "SQS Queue created: $queue_url"
 
-sub_queue_url=$(awslocal sqs create-queue  \
-  --queue-name submission_validation_queue \
-  --endpoint-url=http://localhost:4567 \
-  --output text \
-  --query 'QueueUrl')
-
-echo "SQS Submission Validation Queue created: $sub_queue_url"
 
 # LREG-925: the registration bundle queue and its dead-letter queue. A bundle that fails 5 times moves to the DLQ.
 # The visibility timeout must be longer than the worst-case processing time (Postgres plus every CTS attempt).
@@ -151,14 +144,6 @@ queue_arn=$(awslocal sqs get-queue-attributes \
 
 echo "SQS Queue ARN: $queue_arn"
 
-sub_queue_arn=$(awslocal sqs get-queue-attributes \
-  --queue-url "$sub_queue_url" \
-  --endpoint-url=http://localhost:4567 \
-  --attribute-name QueueArn \
-  --output text \
-  --query 'Attributes.QueueArn')
-
-echo "SQS Submission Validation Queue ARN: $sub_queue_arn"
 
 # Create SNS Topics
 topic_arn=$(awslocal sns create-topic \
@@ -169,13 +154,6 @@ topic_arn=$(awslocal sns create-topic \
 
 echo "SNS Topic created: $topic_arn"
 
-sub_topic_arn=$(awslocal sns create-topic \
-  --name submission_validation_topic \
-  --endpoint-url=http://localhost:4567 \
-  --output text \
-  --query 'TopicArn')
-
-echo "SNS Submission Validation Topic created: $sub_topic_arn"
 
 # Check if jq is installed
 if ! command -v jq &> /dev/null; then

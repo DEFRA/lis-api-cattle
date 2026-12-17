@@ -81,7 +81,21 @@ public class MoveBundleRequestValidator : AbstractValidator<MoveBundleRequest>
 
                 animal.RuleFor(a => a.DateOfMove)
                     .NotEmpty();
+
+                animal.RuleFor(a => a.Death!)
+                    .SetValidator(new DeathRequestValidator())
+                    .When(a => a.Death != null);
             });
+
+        RuleForEach(x => x.Animals)
+            .Must(animal => animal?.Death != null)
+            .WithMessage($"Each animal in a '{DeathReason}' bundle must say where, when and why it died.")
+            .When(x => IsDeath(x.Reason));
+
+        RuleForEach(x => x.Animals)
+            .Must(animal => animal?.Death == null)
+            .WithMessage($"Only an animal in a '{DeathReason}' bundle can have a death.")
+            .When(x => !IsDeath(x.Reason));
     }
 
     /// <summary>Whether the bundle's reason is a death.</summary>

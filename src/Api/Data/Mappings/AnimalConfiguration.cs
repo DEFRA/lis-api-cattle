@@ -87,8 +87,17 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
         builder.Property(e => e.CurrentCphSince)
             .HasColumnName(nameof(Animal.CurrentCphSince).ToSnakeCase());
 
+        builder.Property(e => e.BirthCph)
+            .HasColumnName(nameof(Animal.BirthCph).ToSnakeCase());
+
         builder.Property(e => e.DateOfDeath)
             .HasColumnName(nameof(Animal.DateOfDeath).ToSnakeCase());
+
+        builder.Property(e => e.DeathCph)
+            .HasColumnName(nameof(Animal.DeathCph).ToSnakeCase());
+
+        builder.Property(e => e.DeathReason)
+            .HasColumnName(nameof(Animal.DeathReason).ToSnakeCase());
 
         builder.Ignore(e => e.IsDead);
 

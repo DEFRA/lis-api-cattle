@@ -94,8 +94,6 @@ services:
       LOCALSTACK_ENDPOINT: http://localstack:4567
       AWS__ServiceUrl: http://localstack:4567
       AWS__UseLocalStack: "true"
-      AWS__SubmissionValidationQueueUrl: "http://localstack:4567/000000000000/submission_validation_queue"
-      AWS__SubmissionValidationTopicArn: "arn:aws:sns:eu-west-2:000000000000:submission_validation_topic"
       AWS__Queues__Registration__QueueUrl: "http://localstack:4567/000000000000/lis_cattle_registration_bundle"
       AWS__Queues__Move__QueueUrl: "http://localstack:4567/000000000000/lis_cattle_move_bundle"
       AWS__Queues__Registration__DeadLetterQueueUrl: "http://localstack:4567/000000000000/lis_cattle_registration_bundle_dlq"

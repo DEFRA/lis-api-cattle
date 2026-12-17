@@ -17,6 +17,8 @@ namespace Defra.Livestock.Api.Data.Entities;
 /// </remarks>
 public class Movement
 {
+    private readonly List<MovementError> errors = [];
+
     // For EF Core materialisation.
     private Movement()
     {
@@ -94,6 +96,9 @@ public class Movement
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset? UpdatedAt { get; private set; }
+
+    /// <summary>Gets the rules the journey broke. They never stop it being recorded, but block some later actions.</summary>
+    public IReadOnlyCollection<MovementError> Errors => errors.AsReadOnly();
 
     /// <summary>Gets a value indicating whether the journey is still waiting for its on side to be confirmed.</summary>
     public bool IsAwaitingOn => OnStatus is null or MovementSideStatuses.Expected;
@@ -242,6 +247,25 @@ public class Movement
         bool Changes(string current, string? currentError) =>
             !(CtsStatuses.IsFinal(current) && status == CtsStatuses.Sent)
             && (current != status || currentError != errorText);
+    }
+
+    /// <summary>
+    /// Records a rule the journey broke, found by LIS validation. A rule already recorded against the journey is not
+    /// recorded again.
+    /// </summary>
+    /// <param name="errorCode">The rule's code.</param>
+    /// <param name="errorText">The rule's text.</param>
+    /// <param name="at">When the error was found.</param>
+    /// <returns><see langword="true"/> if the error was added.</returns>
+    public bool AddError(string errorCode, string errorText, DateTimeOffset at)
+    {
+        if (errors.Exists(e => string.Equals(e.ErrorCode, errorCode, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        errors.Add(new MovementError(Id, errorCode, errorText, ErrorSources.Api, at));
+        return true;
     }
 
     private void SetOff(string cph, DateOnly date, string status, Guid submissionId, string confirmedBy, DateTimeOffset at, string? ctsStatus)

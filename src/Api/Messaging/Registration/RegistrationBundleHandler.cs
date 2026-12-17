@@ -8,6 +8,7 @@ using Defra.Livestock.Api.Cts;
 using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Models.Requests;
 using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -76,10 +77,12 @@ public partial class RegistrationBundleHandler(
         }
 
         var births = RecordBirths(animals, submission);
+        var deaths = RecordDeaths(animals, message.Bundle, submission);
         await MarkEarTagsUsedAsync(animals, submission.SubmittedBy, cancellationToken);
         await dbContext.Set<Submission>().AddAsync(submission, cancellationToken);
         await dbContext.Set<Animal>().AddRangeAsync(animals, cancellationToken);
         await dbContext.Set<Movement>().AddRangeAsync(births, cancellationToken);
+        await dbContext.Set<Movement>().AddRangeAsync(deaths, cancellationToken);
 
         try
         {
@@ -113,9 +116,41 @@ public partial class RegistrationBundleHandler(
         return animals.ConvertAll(animal =>
         {
             var born = animal.DateBirth ?? today;
-            animal.PlaceOnHolding(submission.CountyParishHolding, born, now);
+            animal.RecordBirth(submission.CountyParishHolding, born, now);
             return Movement.Birth(animal.Id, submission.CountyParishHolding, born, submission.Id, submission.SubmittedBy, now);
         });
+    }
+
+    /// <summary>
+    /// Records the death of each new animal the bundle says has died (an animal registered after it died), with a
+    /// death journey off its birth holding, as a death move would record it.
+    /// </summary>
+    private List<Movement> RecordDeaths(List<Animal> animals, RegistrationBundleRequest bundle, Submission submission)
+    {
+        var deathsByEarTag = new Dictionary<string, DeathRequest>(StringComparer.Ordinal);
+        foreach (var requested in bundle.Animals)
+        {
+            if (requested.Death is not null && CtsFormat.EarTag(requested.EarTag) is { } earTag)
+            {
+                deathsByEarTag.TryAdd(earTag, requested.Death);
+            }
+        }
+
+        var now = timeProvider.GetUtcNow();
+        var journeys = new List<Movement>();
+        foreach (var animal in animals)
+        {
+            if (!deathsByEarTag.TryGetValue(animal.EarTag, out var death))
+            {
+                continue;
+            }
+
+            var birthCph = animal.BirthCph ?? submission.CountyParishHolding;
+            animal.RecordDeath(death.DateOfDeath, now, death.Cph, death.Reason);
+            journeys.Add(Movement.ReportedOff(animal.Id, MovementReasons.Death, birthCph, death.DateOfDeath, submission.Id, submission.SubmittedBy, now));
+        }
+
+        return journeys;
     }
 
     private async Task MarkEarTagsUsedAsync(
@@ -130,9 +165,15 @@ public partial class RegistrationBundleHandler(
             .Where(t => tags.Contains(t.Tag) && t.Status == EarTagStatus.New)
             .ToListAsync(cancellationToken);
 
+        // The animal's status drives its ear tag: an animal registered after it died has its tag used, then dead.
+        var dead = animals.Where(a => a.IsDead).Select(a => EarTag.Normalise(a.EarTag)).ToHashSet(StringComparer.Ordinal);
         foreach (var earTag in earTags)
         {
             earTag.MarkUsed(changedBy);
+            if (dead.Contains(earTag.Tag))
+            {
+                earTag.RecordDeath("registered dead", changedBy);
+            }
         }
     }
 

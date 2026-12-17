@@ -122,7 +122,7 @@ internal sealed class MoveBundleApplication
         }
         else
         {
-            rejection = isOn ? On(animal, request.DateOfMove) : Off(animal, request.DateOfMove);
+            rejection = isOn ? On(animal, request.DateOfMove) : Off(animal, request.DateOfMove, request.Death);
         }
 
         if (rejection is null)
@@ -193,7 +193,7 @@ internal sealed class MoveBundleApplication
         void Confirm(Movement journey) => journey.ConfirmOn(cph, date, Submission.Id, Submission.SubmittedBy, now);
     }
 
-    private string? Off(Animal animal, DateOnly date)
+    private string? Off(Animal animal, DateOnly date, DeathRequest? death)
     {
         if (animal.IsDead)
         {
@@ -229,7 +229,7 @@ internal sealed class MoveBundleApplication
 
         if (isDeath)
         {
-            animal.RecordDeath(date, now);
+            animal.RecordDeath(death?.DateOfDeath ?? date, now, death?.Cph, death?.Reason);
             Died.Add(animal);
         }
 

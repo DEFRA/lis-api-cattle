@@ -84,5 +84,12 @@ public class MovementConfiguration : IEntityTypeConfiguration<Movement>
             .WithMany()
             .HasForeignKey(e => e.OnSubmissionId)
             .HasConstraintName("movement_on_submission_id_fk");
+
+        builder.HasMany(e => e.Errors)
+            .WithOne()
+            .HasForeignKey(err => err.MovementId)
+            .HasConstraintName("movement_error_movement_id_fk");
+
+        builder.Navigation(e => e.Errors).HasField("errors");
     }
 }

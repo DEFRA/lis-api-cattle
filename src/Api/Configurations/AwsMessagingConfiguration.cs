@@ -67,20 +67,6 @@ public static class AwsMessagingConfiguration
             return new AmazonSimpleNotificationServiceClient(config);
         });
 
-        services.AddScoped<ISubmissionMessagePublisher, SubmissionMessagePublisher>();
-        services.AddScoped<ISubmissionValidationService>(serviceProvider =>
-            new SubmissionValidationService(
-                serviceProvider.GetRequiredService<CattleDbContext>(),
-                serviceProvider.GetRequiredService<ICattleService>(),
-                serviceProvider.GetRequiredService<IOptions<SubmissionValidationOptions>>(),
-                serviceProvider.GetRequiredService<ILogger<SubmissionValidationService>>()));
-        services.AddScoped<ISubmissionValidationQueueProcessor, SubmissionValidationQueueProcessor>();
-
-        if (awsOptions.EnableBackgroundConsumer)
-        {
-            services.AddHostedService<SubmissionValidationBackgroundService>();
-        }
-
         AddCattleEvents(services, awsOptions);
         AddRegistrationSubmission(services, awsOptions);
         AddMoveSubmission(services, awsOptions);

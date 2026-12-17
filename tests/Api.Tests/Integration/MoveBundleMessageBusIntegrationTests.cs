@@ -112,14 +112,6 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
         }
     }
 
-    private static void RemoveHostedService(IServiceCollection services, Type implementationType)
-    {
-        foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) && d.ImplementationType == implementationType).ToList())
-        {
-            services.Remove(descriptor);
-        }
-    }
-
     private async Task<IHost> StartHostAsync(string queueUrl, RecordingMoveBundleHandler handler, int visibilityTimeoutSeconds)
     {
         var builder = Host.CreateApplicationBuilder();
@@ -136,7 +128,6 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
 
         // Only the move queue is under test: drop the other consumers, talk to LocalStack, record what is handled, and
         // publish no cattle events (there is no database here to build them from).
-        RemoveHostedService(builder.Services, typeof(SubmissionValidationBackgroundService));
         builder.Services.AddSingleton<IAmazonSQS>(_ => localStack.CreateClient());
         builder.Services.AddSingleton<IMoveBundleHandler>(handler);
         builder.Services.AddSingleton(Mock.Of<ICattleEventPublisher>());

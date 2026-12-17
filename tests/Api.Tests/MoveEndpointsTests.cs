@@ -142,6 +142,11 @@ public class MoveEndpointsTests
         var request = ValidRequest();
         request.Reason = reason;
         request.Direction = direction;
+        if (MoveBundleRequestValidator.IsDeath(reason))
+        {
+            request.Animals[0].Death = ValidDeath();
+        }
+
         var publisher = new Mock<IMoveBundlePublisher>();
         await using var app = await StartAppAsync(publisher.Object);
 
@@ -163,6 +168,11 @@ public class MoveEndpointsTests
     [InlineData("earTag", "")]
     [InlineData("earTag", "UK 12 3456 1000034")]
     [InlineData("dateOfMove", "")]
+    [InlineData("death", "missing")]
+    [InlineData("death", "not a death bundle")]
+    [InlineData("deathCph", "101081234")]
+    [InlineData("deathDate", "")]
+    [InlineData("deathReason", "")]
     public async Task CreateMoveBundle_WhenShapeIsInvalid_Returns400ProblemDetailsAndQueuesNothing(string field, string value)
     {
         // Arrange
@@ -178,6 +188,11 @@ public class MoveEndpointsTests
             case "reason": request.Reason = value; break;
             case "earTag": animal.EarTag = value; break;
             case "dateOfMove": animal.DateOfMove = default; break;
+            case "death" when value == "missing": request.Reason = "death"; break;
+            case "death": animal.Death = ValidDeath(); break;
+            case "deathCph": request.Reason = "death"; animal.Death = ValidDeath(); animal.Death.Cph = value; break;
+            case "deathDate": request.Reason = "death"; animal.Death = ValidDeath(); animal.Death.DateOfDeath = default; break;
+            case "deathReason": request.Reason = "death"; animal.Death = ValidDeath(); animal.Death.Reason = value; break;
         }
 
         var publisher = new Mock<IMoveBundlePublisher>();
@@ -277,6 +292,13 @@ public class MoveEndpointsTests
                 DateOfMove = new DateOnly(2026, 11, 1),
             },
         ],
+    };
+
+    private static DeathRequest ValidDeath() => new()
+    {
+        Cph = "20/123/4567",
+        DateOfDeath = new DateOnly(2026, 10, 31),
+        Reason = "slaughtered",
     };
 
     private static async Task<WebApplication> StartAppAsync(IMoveBundlePublisher publisher)

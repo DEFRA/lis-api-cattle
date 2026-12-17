@@ -25,8 +25,6 @@ public class AwsMessagingConfigurationTests
             ["AWS:Region"] = "eu-west-2",
             ["AWS:UseLocalStack"] = "true",
             ["AWS:ServiceUrl"] = "http://localhost:4566",
-            ["AWS:SubmissionValidationQueueUrl"] = "http://localhost:4566/000000000000/submission_validation_queue",
-            ["AWS:SubmissionValidationTopicArn"] = "arn:aws:sns:eu-west-2:000000000000:submission_validation_topic",
             ["AWS:EnableBackgroundConsumer"] = "true",
             ["SubmissionValidation:MinDamAgeInMonths"] = "15",
             ["SubmissionValidation:MaxDamAgeInYears"] = "20",
@@ -48,10 +46,6 @@ public class AwsMessagingConfigurationTests
 
         Assert.NotNull(provider.GetService<IAmazonSQS>());
         Assert.NotNull(provider.GetService<IAmazonSimpleNotificationService>());
-        Assert.NotNull(provider.GetService<ISubmissionMessagePublisher>());
-        Assert.NotNull(provider.GetService<ISubmissionValidationService>());
-        Assert.NotNull(provider.GetService<ISubmissionValidationQueueProcessor>());
-        Assert.Contains(services, s => s.ServiceType == typeof(IHostedService) && s.ImplementationType == typeof(SubmissionValidationBackgroundService));
     }
 
     [Fact]
@@ -61,7 +55,6 @@ public class AwsMessagingConfigurationTests
         {
             ["AWS:Region"] = "eu-west-2",
             ["AWS:UseLocalStack"] = "false",
-            ["AWS:SubmissionValidationQueueUrl"] = "https://sqs.eu-west-2.amazonaws.com/332499610595/lis_cattle_submission_intake",
             ["AWS:EnableBackgroundConsumer"] = "true",
             ["SubmissionValidation:MinDamAgeInMonths"] = "15",
             ["SubmissionValidation:MaxDamAgeInYears"] = "20",
@@ -83,9 +76,6 @@ public class AwsMessagingConfigurationTests
 
         Assert.NotNull(provider.GetService<IAmazonSQS>());
         Assert.NotNull(provider.GetService<IAmazonSimpleNotificationService>());
-        Assert.NotNull(provider.GetService<ISubmissionMessagePublisher>());
-        Assert.NotNull(provider.GetService<ISubmissionValidationService>());
-        Assert.NotNull(provider.GetService<ISubmissionValidationQueueProcessor>());
     }
 
     [Fact]
@@ -117,8 +107,6 @@ public class AwsMessagingConfigurationTests
         Assert.NotNull(awsOptions);
         Assert.True(awsOptions.UseLocalStack);
         Assert.Equal("http://localhost:4566", awsOptions.ServiceUrl);
-        Assert.Equal("http://localhost:4566/000000000000/submission_validation_queue", awsOptions.SubmissionValidationQueueUrl);
-        Assert.Equal("arn:aws:sns:eu-west-2:000000000000:submission_validation_topic", awsOptions.SubmissionValidationTopicArn);
     }
 
     [Fact]

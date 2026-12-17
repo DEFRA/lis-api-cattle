@@ -148,6 +148,56 @@ public class RegistrationBundleHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_RecordsTheBirthHoldingOfEachNewAnimal()
+    {
+        var message = Message(animals: 2);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        Assert.All(records, r => Assert.Equal("10/081/1234", r.BirthCph));
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAnAnimalIsRegisteredAfterItDied_RecordsItDeadWithADeathJourneyAndADeadEarTag()
+    {
+        var message = Message(animals: 2);
+        var dead = message.Bundle.Animals[0];
+        dead.Death = new DeathRequest { Cph = "20/123/4567", DateOfDeath = new DateOnly(2026, 2, 5), Reason = "stillborn" };
+        var tags = message.Bundle.Animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
+        await SeedEarTagsAsync([.. tags.Select(t => new EarTag(t, "10/081/1234"))]);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        var movements = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
+
+        var deadRecord = Assert.Single(records, r => r.IsDead);
+        Assert.Equal(AnimalStatuses.Dead, deadRecord.Status);
+        Assert.Equal("10/081/1234", deadRecord.BirthCph);
+        Assert.Null(deadRecord.CurrentCph);
+        Assert.Equal("20/123/4567", deadRecord.DeathCph);
+        Assert.Equal(new DateOnly(2026, 2, 5), deadRecord.DateOfDeath);
+        Assert.Equal("stillborn", deadRecord.DeathReason);
+
+        Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Birth);
+        var death = Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Death);
+        Assert.Equal("10/081/1234", death.OffCph);
+        Assert.Equal(new DateOnly(2026, 2, 5), death.OffDate);
+        Assert.Equal(MovementSideStatuses.Confirmed, death.OffStatus);
+        Assert.Equal(message.SubmissionId, death.OffSubmissionId);
+
+        var live = Assert.Single(records, r => !r.IsDead);
+        Assert.Equal("10/081/1234", live.CurrentCph);
+        Assert.DoesNotContain(movements, m => m.AnimalId == live.Id && m.Reason == MovementReasons.Death);
+
+        Assert.Equal(EarTagStatus.Dead, (await LoadEarTagAsync(tags[0])).Status);
+        Assert.Equal(EarTagStatus.Used, (await LoadEarTagAsync(tags[1])).Status);
+    }
+
+    [Fact]
     public async Task HandleAsync_GivesARejectedEarTagNoBirthJourney()
     {
         var message = Message(animals: 2);

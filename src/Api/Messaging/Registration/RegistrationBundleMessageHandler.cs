@@ -38,6 +38,9 @@ public sealed partial class RegistrationBundleMessageHandler(
         LogRegistrationBundleProcessed(message.SubmissionId, outcome);
 
         await events.PublishBirthsAsync(message.SubmissionId, cancellationToken);
+
+        // An animal registered after it died also has a death journey, published as a death.
+        await events.PublishMovementsAsync(message.SubmissionId, cancellationToken);
     }
 
     /// <inheritdoc />

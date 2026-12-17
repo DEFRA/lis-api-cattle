@@ -26,18 +26,4 @@ public static class OpenApiMetadata
             "Checks the shape of a bundle of cattle registrations and queues it, returning the bundle ID at once. " +
             "The bundle is then stored and sent to CTS as one Birth request in the background.";
     }
-
-    /// <summary>Contains metadata for the validate-registration-bundle endpoint.</summary>
-    public static class ValidateRegistrationBundleRoute
-    {
-        /// <summary>Gets the endpoint route name.</summary>
-        public const string Name = "ValidateRegistrationBundle";
-
-        /// <summary>Gets the endpoint summary.</summary>
-        public const string Summary = "Validate a cattle registration bundle.";
-
-        /// <summary>Gets the endpoint description.</summary>
-        public const string Description =
-            "Validates the cattle registration bundle identified by its unique ID.";
-    }
 }
