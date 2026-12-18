@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Models.Responses;
 
 /// <summary>
 /// Reads the ear tags issued to holdings and changes their status.

@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
 
 public interface IKrdsService
 {

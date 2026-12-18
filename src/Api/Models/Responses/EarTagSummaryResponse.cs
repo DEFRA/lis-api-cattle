@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Models.Responses;
+namespace Defra.Livestock.Api.Models.Responses;
 
 /// <summary>
 /// An ear tag in a holding's list of tags: its number and current status. The full details of one tag are returned by

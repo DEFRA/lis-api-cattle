@@ -1,26 +1,22 @@
-// <copyright file="RegistrationBundleHandlerTests.cs" company="Defra">
+﻿// <copyright file="RegistrationBundleHandlerTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Messaging;
+namespace Defra.Livestock.Api.Tests.Messaging;
 
-using System.Xml.Linq;
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Database.Claims;
-using Defra.Lis.Database.Configurations;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Data.Mappings;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Models.Requests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
+using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
 
 public class RegistrationBundleHandlerTests
 {
     private readonly TestDbContext context;
-    private readonly Mock<ICtsWebClient> ctsClient = new();
     private readonly FixedTimeProvider clock = new(DateTimeOffset.Parse("2026-11-16T09:30:00Z", System.Globalization.CultureInfo.InvariantCulture));
-    private readonly InMemoryLocker locker = new();
 
     public RegistrationBundleHandlerTests()
     {
@@ -28,18 +24,13 @@ public class RegistrationBundleHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_StoresTheBundleAsSubmittedStoresTheRequestThenStoresTheReceipt()
+    public async Task HandleAsync_StoresTheBundleAsSubmitted()
     {
         var message = Message(animals: 2);
-        string? sentPayload = null;
-        ctsClient
-            .Setup(c => c.SubmitAsync(CtsBirthRequestBuilder.Operation, It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, CancellationToken>((_, payload, _) => sentPayload = payload)
-            .ReturnsAsync(CtsSubmitResult.Accepted(4242));
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
+        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
         var stored = await LoadAsync(message.SubmissionId);
         Assert.Equal(Statuses.Submitted, stored.Status);
         Assert.Equal("corr-925", stored.CorrelationId);
@@ -47,116 +38,35 @@ public class RegistrationBundleHandlerTests
         Assert.Equal("10/081/1234", stored.CountyParishHolding);
         Assert.Equal(2, stored.Animals.Count);
         Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
-        Assert.Equal(4242, stored.CtsReceiptNumber);
-        Assert.Equal(clock.GetUtcNow(), stored.CtsSentAt);
         Assert.Null(stored.ErrorCode);
-
-        Assert.NotNull(stored.CtsRequest);
-        Assert.Equal(message.SubmissionId.ToString(), stored.CtsRequest.TxnId);
-        Assert.Equal(4242, stored.CtsRequest.ReceiptNumber);
-        Assert.Equal(stored.CtsRequest.Payload, sentPayload);
-        Assert.Equal(2, XElement.Parse(stored.CtsRequest.Payload).Descendants(CtsBirthRequestBuilder.Namespace + "Birth").Count());
-        Assert.True(locker.Committed);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenTheMessageIsRedeliveredAfterTheReceipt_DoesNotStoreOrSendASecondTime()
+    public async Task HandleAsync_WhenTheMessageIsRedelivered_DoesNotStoreASecondTime()
     {
         var message = Message();
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(7));
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.AlreadyHandled, outcome);
+        Assert.Equal(RegistrationBundleOutcome.AlreadyStored, outcome);
         Assert.Equal(1, await context.Set<Submission>().CountAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(1, await context.Set<CtsRequest>().CountAsync(TestContext.Current.CancellationToken));
-        ctsClient.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task HandleAsync_WhenTheMessageIsRedeliveredBeforeAnyOutcome_SendsTheStoredRequestOnce()
+    public async Task HandleAsync_WhenLisTurnsDownEveryAnimal_MarksTheBundleAsErrored()
     {
-        // The first delivery stored the bundle and its request, then the instance stopped before sending.
-        var message = Message();
-        var submission = RegistrationBundleMapper.ToSubmission(message);
-        submission.RecordCtsRequest(CtsBirthRequestBuilder.TxnIdFor(submission), CtsBirthRequestBuilder.Operation, CtsBirthRequestBuilder.Build(submission, DateTimeOffset.UtcNow));
-        context.Add(submission);
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        var storedPayload = submission.CtsRequest!.Payload;
-        context.ChangeTracker.Clear();
+        var first = Message(animals: 1);
+        await CreateHandler().HandleAsync(first, TestContext.Current.CancellationToken);
+        var second = Message(animals: 1);
+        second.Bundle.Animals[0].EarTag = first.Bundle.Animals[0].EarTag;
 
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(99));
+        var outcome = await CreateHandler().HandleAsync(second, TestContext.Current.CancellationToken);
 
-        var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
-
-        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
-        Assert.Equal(1, await context.Set<Submission>().CountAsync(TestContext.Current.CancellationToken));
-        ctsClient.Verify(c => c.SubmitAsync(CtsBirthRequestBuilder.Operation, storedPayload, It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Equal(99, (await LoadAsync(message.SubmissionId)).CtsReceiptNumber);
-    }
-
-    [Theory]
-    [InlineData("CTWS808", "Request rejected - 'data' XML does not conform to the 'data' XSD", false)]
-    [InlineData(CtsSubmitResult.UnavailableCode, "CTS could not be reached.", true)]
-    [InlineData(CtsSubmitResult.ServiceUnavailableExNum, "Request rejected - service unavailable", true)]
-    [InlineData(CtsSubmitResult.AlreadySubmittedExNum, "Request rejected - already submitted", false)]
-    public async Task HandleAsync_WhenCtsRejectsOrCannotBeReached_MarksTheBundleAsErroredAndNeverAsSent(string code, string text, bool transient)
-    {
-        var message = Message();
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Failed(code, text, transient));
-
-        var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
-
-        Assert.Equal(RegistrationBundleOutcome.Failed, outcome);
-        var stored = await LoadAsync(message.SubmissionId);
+        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        var stored = await LoadAsync(second.SubmissionId);
         Assert.Equal(Statuses.Error, stored.Status);
-        Assert.Equal(code, stored.ErrorCode);
-        Assert.Equal(text, stored.ErrorText);
-        Assert.Null(stored.CtsReceiptNumber);
-        Assert.Null(stored.CtsSentAt);
-        Assert.NotNull(stored.CtsRequest);
-        Assert.Null(stored.CtsRequest.SentAt);
-        Assert.Equal($"{code}: {text}", stored.CtsRequest.LastError);
-        Assert.True(locker.Committed);
-    }
-
-    [Fact]
-    public async Task HandleAsync_WhenTheBundleAlreadyFailed_DoesNotSendItAgain()
-    {
-        var message = Message();
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Failed("CTWS808", "Invalid", false));
-        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
-
-        var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
-
-        Assert.Equal(RegistrationBundleOutcome.AlreadyHandled, outcome);
-        ctsClient.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task HandleAsync_WhenTheCtsSettingsAreMissing_ThrowsSoTheMessageIsRetried()
-    {
-        var message = Message();
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Microsoft.Extensions.Options.OptionsValidationException("CtsWeb", typeof(CtsWebOptions), ["Url is required"]));
-
-        await Assert.ThrowsAsync<Microsoft.Extensions.Options.OptionsValidationException>(
-            () => CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken));
-
-        var stored = await LoadAsync(message.SubmissionId);
-        Assert.Equal(Statuses.Submitted, stored.Status);
-        Assert.False(stored.HasCtsOutcome);
-        Assert.False(locker.Committed);
+        Assert.Equal("CTWS192", Assert.Single(Assert.Single(stored.Animals).Errors).ErrorCode);
     }
 
     [Fact]
@@ -166,9 +76,6 @@ public class RegistrationBundleHandlerTests
         message.Bundle.SubmittedBy = string.Empty;
         message.Bundle.Animals[0].Dam.SurrogateDamEarTag = string.Empty;
         message.Bundle.Animals[0].Sire = null;
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
 
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
@@ -177,20 +84,12 @@ public class RegistrationBundleHandlerTests
         var animal = Assert.Single(stored.Animals);
         Assert.Null(animal.DamSurrogateEarTag);
         Assert.Null(animal.SireEarTag);
-        var birth = XElement.Parse(stored.CtsRequest!.Payload).Descendants(CtsBirthRequestBuilder.Namespace + "Birth").Single();
-        Assert.Null(birth.Attribute("SuEtg"));
-        Assert.Null(birth.Attribute("SiEtg"));
     }
 
     [Fact]
     public async Task HandleAsync_CreatesAPendingAnimalRecordForEachAnimalLinkedToItsSubmission()
     {
         var message = Message(animals: 2);
-        string? sentPayload = null;
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, CancellationToken>((_, payload, _) => sentPayload = payload)
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
 
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
@@ -211,21 +110,107 @@ public class RegistrationBundleHandlerTests
             Assert.Equal(submissionAnimal.DamSurrogateEarTag, record.DamSurrogateEarTag);
             Assert.Equal(submissionAnimal.SireEarTag, record.SireEarTag);
             Assert.Equal("Example sire", record.SireName);
+            Assert.Equal(CtsStatuses.Pending, record.CtsStatus);
             Assert.Empty(record.Errors);
         }
 
-        // The CTS request is built and sent as before.
         Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
-        Assert.Equal(stored.CtsRequest!.Payload, sentPayload);
-        Assert.Equal(2, XElement.Parse(sentPayload!).Descendants(CtsBirthRequestBuilder.Namespace + "Birth").Count());
+    }
+
+    [Fact]
+    public async Task HandleAsync_PutsEachNewAnimalOnItsBirthHoldingWithAConfirmedBirthJourney()
+    {
+        var message = Message(animals: 2);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        var births = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, births.Count);
+        foreach (var record in records)
+        {
+            Assert.Equal("10/081/1234", record.CurrentCph);
+            Assert.Equal(record.DateBirth, record.CurrentCphSince);
+
+            var birth = Assert.Single(births, m => m.AnimalId == record.Id);
+            Assert.Equal(MovementReasons.Birth, birth.Reason);
+            Assert.Null(birth.OffCph);
+            Assert.Null(birth.OffStatus);
+            Assert.Equal("10/081/1234", birth.OnCph);
+            Assert.Equal(record.DateBirth, birth.OnDate);
+            Assert.Equal(MovementSideStatuses.Confirmed, birth.OnStatus);
+            Assert.Equal("test user", birth.OnConfirmedBy);
+            Assert.Equal(clock.GetUtcNow(), birth.OnConfirmedAt);
+            Assert.Equal(message.SubmissionId, birth.OnSubmissionId);
+            Assert.Null(birth.OnCtsStatus);
+        }
+    }
+
+    [Fact]
+    public async Task HandleAsync_RecordsTheBirthHoldingOfEachNewAnimal()
+    {
+        var message = Message(animals: 2);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        Assert.All(records, r => Assert.Equal("10/081/1234", r.BirthCph));
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAnAnimalIsRegisteredAfterItDied_RecordsItDeadWithADeathJourneyAndADeadEarTag()
+    {
+        var message = Message(animals: 2);
+        var dead = message.Bundle.Animals[0];
+        dead.Death = new DeathRequest { Cph = "20/123/4567", DateOfDeath = new DateOnly(2026, 2, 5), Reason = "stillborn" };
+        var tags = message.Bundle.Animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
+        await SeedEarTagsAsync([.. tags.Select(t => new EarTag(t, "10/081/1234"))]);
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
+        var movements = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
+
+        var deadRecord = Assert.Single(records, r => r.IsDead);
+        Assert.Equal(AnimalStatuses.Dead, deadRecord.Status);
+        Assert.Equal("10/081/1234", deadRecord.BirthCph);
+        Assert.Null(deadRecord.CurrentCph);
+        Assert.Equal("20/123/4567", deadRecord.DeathCph);
+        Assert.Equal(new DateOnly(2026, 2, 5), deadRecord.DateOfDeath);
+        Assert.Equal("stillborn", deadRecord.DeathReason);
+
+        Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Birth);
+        var death = Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Death);
+        Assert.Equal("10/081/1234", death.OffCph);
+        Assert.Equal(new DateOnly(2026, 2, 5), death.OffDate);
+        Assert.Equal(MovementSideStatuses.Confirmed, death.OffStatus);
+        Assert.Equal(message.SubmissionId, death.OffSubmissionId);
+
+        var live = Assert.Single(records, r => !r.IsDead);
+        Assert.Equal("10/081/1234", live.CurrentCph);
+        Assert.DoesNotContain(movements, m => m.AnimalId == live.Id && m.Reason == MovementReasons.Death);
+
+        Assert.Equal(EarTagStatus.Dead, (await LoadEarTagAsync(tags[0])).Status);
+        Assert.Equal(EarTagStatus.Used, (await LoadEarTagAsync(tags[1])).Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_GivesARejectedEarTagNoBirthJourney()
+    {
+        var message = Message(animals: 2);
+        message.Bundle.Animals[1].EarTag = message.Bundle.Animals[0].EarTag;
+
+        await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, await context.Set<Movement>().CountAsync(TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task HandleAsync_WhenAnEarTagIsAlreadyAllocated_CreatesNoRecordForItAndRejectsItWithCtws192()
     {
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         var first = Message(animals: 1);
         await CreateHandler().HandleAsync(first, TestContext.Current.CancellationToken);
 
@@ -247,17 +232,12 @@ public class RegistrationBundleHandlerTests
         Assert.Equal(2, records.Count);
         Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(first.Bundle.Animals[0].EarTag) && r.SubmissionId == first.SubmissionId);
         Assert.Single(records, r => r.SubmissionAnimalId == fresh.Id);
-
-        // The CTS request still names every animal.
-        Assert.Equal(2, XElement.Parse(stored.CtsRequest!.Payload).Descendants(CtsBirthRequestBuilder.Namespace + "Birth").Count());
+        Assert.Equal(Statuses.Submitted, stored.Status);
     }
 
     [Fact]
     public async Task HandleAsync_WhenAnEarTagIsRepeatedInTheBundle_CreatesOneRecordAndRejectsTheRepeatWithCtws204()
     {
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         var message = Message(animals: 2);
         message.Bundle.Animals[1].EarTag = message.Bundle.Animals[0].EarTag;
 
@@ -275,9 +255,6 @@ public class RegistrationBundleHandlerTests
     [Fact]
     public async Task HandleAsync_WhenTheMessageIsRedelivered_DoesNotCreateTheAnimalRecordsAgain()
     {
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
         var message = Message(animals: 2);
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
@@ -294,20 +271,18 @@ public class RegistrationBundleHandlerTests
         var failing = new TestDbContext(
             new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options,
             failSaves: true);
-        var handler = new RegistrationBundleHandler(failing, locker, ctsClient.Object, clock, NullLogger<RegistrationBundleHandler>.Instance);
+        var handler = new RegistrationBundleHandler(failing, clock, NullLogger<RegistrationBundleHandler>.Instance);
 
         await Assert.ThrowsAsync<DbUpdateException>(() => handler.HandleAsync(message, TestContext.Current.CancellationToken));
 
         failing.ChangeTracker.Clear();
         Assert.Equal(0, await failing.Set<Submission>().CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(0, await failing.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
-        ctsClient.Verify(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task HandleAsync_MarksTheNewEarTagOfEachAnimalAsUsedByTheSubmitter()
     {
-        AcceptEveryRequest();
         var message = Message(animals: 2);
         var tags = message.Bundle.Animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
         const string unrelated = "UK999999999999";
@@ -328,7 +303,6 @@ public class RegistrationBundleHandlerTests
     [Fact]
     public async Task HandleAsync_MarksAnOlderFormatEarTagAsUsed_AlthoughTheAnimalRecordKeepsItsSpaces()
     {
-        AcceptEveryRequest();
         var message = Message();
         message.Bundle.Animals[0].EarTag = "UK A1213 00003";
         await SeedEarTagsAsync(new EarTag("UKA121300003", "10/081/1234"));
@@ -343,16 +317,15 @@ public class RegistrationBundleHandlerTests
     [InlineData(EarTagStatus.Cancelled)]
     [InlineData(EarTagStatus.Used)]
     [InlineData(EarTagStatus.Dead)]
-    public async Task HandleAsync_WhenTheEarTagIsNotNew_LeavesItUnchangedAndStillSendsTheBundle(EarTagStatus status)
+    public async Task HandleAsync_WhenTheEarTagIsNotNew_LeavesItUnchangedAndStillStoresTheBundle(EarTagStatus status)
     {
-        AcceptEveryRequest();
         var message = Message();
         var tag = EarTag.Normalise(message.Bundle.Animals[0].EarTag);
         await SeedEarTagsAsync(new EarTag(tag, "10/081/1234", status));
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
+        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
         var stored = await LoadEarTagAsync(tag);
         Assert.Equal(status, stored.Status);
         Assert.Null(stored.StatusChangedBy);
@@ -360,13 +333,11 @@ public class RegistrationBundleHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_WhenTheEarTagIsNotInTheEarTagTable_StillSendsTheBundleAndAddsNoEarTag()
+    public async Task HandleAsync_WhenTheEarTagIsNotInTheEarTagTable_StillStoresTheBundleAndAddsNoEarTag()
     {
-        AcceptEveryRequest();
-
         var outcome = await CreateHandler().HandleAsync(Message(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Sent, outcome);
+        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
         Assert.Equal(0, await context.Set<EarTag>().CountAsync(TestContext.Current.CancellationToken));
         Assert.Equal(1, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
     }
@@ -407,12 +378,7 @@ public class RegistrationBundleHandlerTests
     };
 
     private RegistrationBundleHandler CreateHandler() =>
-        new(context, locker, ctsClient.Object, clock, NullLogger<RegistrationBundleHandler>.Instance);
-
-    private void AcceptEveryRequest() =>
-        ctsClient
-            .Setup(c => c.SubmitAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CtsSubmitResult.Accepted(1));
+        new(context, clock, NullLogger<RegistrationBundleHandler>.Instance);
 
     private async Task SeedEarTagsAsync(params EarTag[] earTags)
     {
@@ -432,39 +398,12 @@ public class RegistrationBundleHandlerTests
         context.ChangeTracker.Clear();
         return await context.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
-            .Include(s => s.CtsRequest)
             .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
-    }
-
-    private sealed class InMemoryLocker : ISubmissionLocker, ISubmissionLock
-    {
-        private DbContext? dbContext;
-        private Guid submissionId;
-
-        public bool Found => dbContext!.Set<Submission>().Any(s => s.Id == submissionId);
-
-        public bool Committed { get; private set; }
-
-        public Task<ISubmissionLock> LockAsync(DbContext dbContext, Guid submissionId, CancellationToken cancellationToken = default)
-        {
-            this.dbContext = dbContext;
-            this.submissionId = submissionId;
-            Committed = false;
-            return Task.FromResult<ISubmissionLock>(this);
-        }
-
-        public Task CommitAsync(CancellationToken cancellationToken = default)
-        {
-            Committed = true;
-            return Task.CompletedTask;
-        }
-
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class TestDbContext(DbContextOptions<TestDbContext> options, bool failSaves = false) : DbContext(options)
@@ -480,9 +419,7 @@ public class RegistrationBundleHandlerTests
             {
                 builder.HasKey(e => e.Id);
                 builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.Ignore(e => e.HasCtsOutcome);
                 builder.HasMany(e => e.Animals).WithOne(a => a.Submission).HasForeignKey(a => a.SubmissionId);
-                builder.HasOne(e => e.CtsRequest).WithOne(r => r.Submission).HasForeignKey<CtsRequest>(r => r.SubmissionId);
             });
 
             modelBuilder.Entity<SubmissionAnimal>(builder =>
@@ -493,12 +430,6 @@ public class RegistrationBundleHandlerTests
             });
 
             modelBuilder.Entity<SubmissionAnimalError>(builder => builder.HasKey(e => e.Id));
-            modelBuilder.Entity<CtsRequest>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-
             modelBuilder.Entity<Animal>(builder =>
             {
                 builder.HasKey(e => e.Id);
@@ -507,6 +438,12 @@ public class RegistrationBundleHandlerTests
             });
 
             modelBuilder.Entity<AnimalError>(builder =>
+            {
+                builder.HasKey(e => e.Id);
+                builder.Property(e => e.Id).ValueGeneratedNever();
+            });
+
+            modelBuilder.Entity<Movement>(builder =>
             {
                 builder.HasKey(e => e.Id);
                 builder.Property(e => e.Id).ValueGeneratedNever();

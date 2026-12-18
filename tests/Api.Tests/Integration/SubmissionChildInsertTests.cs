@@ -1,10 +1,10 @@
-// <copyright file="SubmissionChildInsertTests.cs" company="Defra">
+﻿// <copyright file="SubmissionChildInsertTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
 /// <summary>
@@ -31,24 +31,6 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
     }
 
     [Fact]
-    public async Task ACtsRequestRecordedAgainstAStoredBundle_IsInserted()
-    {
-        var id = await StoreBundleAsync();
-
-        await using (var db = postgres.CreateDbContext())
-        {
-            var bundle = await LoadAsync(db, id);
-            bundle.RecordCtsRequest(id.ToString(), "Register_Births_Asynchronous-V1-0", "<RegBirths/>");
-            await db.SaveChangesAsync(TestContext.Current.CancellationToken);
-        }
-
-        await using var check = postgres.CreateDbContext();
-        var stored = await LoadAsync(check, id);
-        Assert.NotNull(stored.CtsRequest);
-        Assert.Equal("<RegBirths/>", stored.CtsRequest.Payload);
-    }
-
-    [Fact]
     public async Task AnErrorAddedToAStoredAnimal_IsInserted()
     {
         var id = await StoreBundleAsync();
@@ -56,7 +38,7 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
         await using (var db = postgres.CreateDbContext())
         {
             var bundle = await LoadAsync(db, id);
-            bundle.Animals.Single().RecordCtsRejected([("CTWS014", "Invalid Breed")]);
+            bundle.Animals.Single().MarkAsError("CTWS014", "Invalid Breed");
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
@@ -68,7 +50,6 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
 
     private static Task<Submission> LoadAsync(DbContext db, Guid id) =>
         db.Set<Submission>()
-            .Include(s => s.CtsRequest)
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
             .AsSplitQuery()
             .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);

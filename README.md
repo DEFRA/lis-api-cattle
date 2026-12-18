@@ -3,10 +3,10 @@
 Part of the Livestock Information Service (LIS), which lets livestock keepers, owners, agents and
 delegates record and manage their animals.
 
-The cattle API is the backend for cattle in LIS. It is a .NET 10 minimal API that returns holdings
-and the cattle on them, creates and validates cattle registration submissions, and keeps the
-accounts of signed-in users. It stores submissions in Postgres, reads holding and animal data from
-KRDS and CADS, and sends submitted bundles to CTS (the Cattle Tracing System) through an SQS queue.
+The cattle API is the backend for cattle in LIS. It is a .NET 10 minimal API that returns holdings, the cattle on
+them and their ear tags, takes cattle registration and move submissions, and keeps the accounts of signed-in users.
+It stores submissions, animals and their journeys in Postgres (LIS is the primary record of each animal), reads
+holding and user data from KRDS, and tells CADS and CTS (the Cattle Tracing System) what it recorded.
 
 Deployed on the Core Delivery Platform (CDP). See the
 [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) for
@@ -26,12 +26,16 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   [Correlation ID](#correlation-id)). `/health`, the public OpenAPI document and Scalar are anonymous; the internal
   OpenAPI document needs `x-api-key`.
 - Downstream calls:
-  - KRDS (keeper and holding data) and CADS (animals on a holding) over HTTP, each with Basic
-    credentials (`ClientId` and `ClientSecret`).
-  - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth requests. Locally this is
-    the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging).
-  - AWS SQS (registration bundles and submission validation), SNS (validation events) and S3 (the temporary CADS
-    data patch).
+  - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
+    `ClientSecret`). Animal data is read from the API's own `animals` and `movements` tables, never from CADS.
+  - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
+    [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
+  - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth and Movement requests,
+    called by `CtsWebClient` in its own assembly (`src/Integrations.Cts`, added by `AddCtsIntegration`). Locally
+    this is the lis-fake-service `/cts_ws` fake. See [Messaging](#messaging). CTSWeb runs legacy XML and SOAP
+    libraries, so the request matches the CTS proving-facility sender (cts-evidence) byte for byte: the golden files
+    in `tests/Api.Tests/Cts/Golden` pin it.
+  - AWS SQS (registration and move bundles, CADS notifications, CTS) and SNS (cattle events).
   - Postgres, through Entity Framework Core.
 
 ### Endpoints
@@ -41,10 +45,9 @@ published per API version, describing the same routes:
 
 - `/openapi/v1.json` (public, anonymous) lists only the endpoints marked `.WithPublicApi()`. Scalar shows this
   document in Development only.
-- `/openapi/v1-internal.json` (internal, needs `x-api-key`) lists every endpoint, including `/health/detailed`. It
-  is also generated at build time.
+- `/openapi/v1-internal.json` (internal, needs `x-api-key`) lists every endpoint.
 
-`dotnet build Cattle.slnx` generates both OpenAPI 3.1 documents and copies them to
+`dotnet build api-cattle.slnx` generates both OpenAPI 3.1 documents and copies them to
 `artifacts/openapi/v1.json` and `artifacts/openapi/v1-internal.json`, ready for artifact collection.
 The Cake build and `dotnet publish` run the same generation step. These files are gitignored.
 
@@ -60,20 +63,27 @@ public endpoint has to be added there too.
 | `GET /v1/holdings/{county}/{parish}/{holding}/bundles` | Registration bundles for the holding |
 | `GET /v1/holdings/{cph}/bundles` | Registration bundles for the holding, by CPH |
 | `GET /v1/cattle/{earTag}` | Get the cattle details |
+| `GET /v1/holdings/{county}/{parish}/{holding}/ear-tags` | Ear tags issued to the holding, optionally filtered by `status` |
+| `GET /v1/ear-tags/{tag}` | Get an ear tag |
+| `POST /v1/ear-tags/{tag}/use` | Mark an ear tag used |
+| `POST /v1/ear-tags/{tag}/cancel` | Cancel an ear tag (internal) |
+| `POST /v1/ear-tags/{tag}/reinstate` | Reinstate a cancelled ear tag (internal) |
+| `POST /v1/ear-tags/{tag}/death` | Record that an ear tag's animal has died (internal) |
+| `POST /v1/ear-tags/{tag}/resurrect` | Put a dead ear tag back in use (internal) |
 | `POST /v1/registrations` | Submit a cattle registration bundle (queued; returns `200` with the bundle ID) |
-| `POST /v1/registrations/{id}/validate` | Validate a cattle registration bundle |
+| `POST /v1/moves` | Submit a cattle move bundle (queued; returns `200` with the bundle ID) |
 | `GET /v1/users/{subject}` | Get a user's details and associated CPHs |
 | `POST /v1/users` | Create or refresh a user account |
 | `GET /health` | Health check (anonymous) |
-| `GET /health/detailed` | Detailed health status (anonymous) |
+| `GET /health/detailed` | Database and queue health (anonymous) |
 
 ### Service-to-service authentication
 
 Every versioned endpoint (`/v1/...`) requires an `x-api-key` header that matches one of the configured keys,
 otherwise it returns `401` problem details. So does the internal OpenAPI document (`/openapi/v1-internal.json`).
-`/health`, the public OpenAPI document and Scalar stay anonymous. This is the
-interim mechanism agreed in [LREG-560](https://eaflood.atlassian.net/browse/LREG-560) until AWS STS replaces it; the
-endpoints only reference the `ServiceToService` authorisation policy, so STS is added as another scheme on that policy.
+`/health`, the public OpenAPI document and Scalar stay anonymous. API keys are interim until AWS STS replaces them;
+the endpoints only reference the `ServiceToService` authorisation policy, so STS is added as another scheme on that
+policy.
 
 | Setting | Purpose |
 |---|---|
@@ -81,8 +91,7 @@ endpoints only reference the `ServiceToService` authorisation policy, so STS is 
 | `ApiKeyAuthentication__Keys__1` | Optional second key, so the key can be rotated without downtime. |
 
 With no key configured the service still starts and answers `/health`, but rejects every API request. Locally,
-`development-compose.yml`, `compose.override.yml` and the launch profiles use `local-dev-cattle-api-key`, and the
-`.http` files send it from `tests/Endpoints/http-client.env.json`.
+`development-compose.yml`, `compose.override.yml` and the launch profiles use `local-dev-cattle-api-key`.
 
 ### Correlation ID
 
@@ -95,23 +104,19 @@ BE4FE always send it; `/health`, the OpenAPI documents and Scalar do not need it
 - written as `CorrelationId` on every log line (ECS JSON in CDP, plain text locally);
 - forwarded on every upstream call (KRDS, CADS, CTS).
 
-The `.http` files send a fresh `{{$guid}}`; send your own when calling the API by hand, for example
-`-H 'x-cdp-request-id: local-test-1'`.
+Send your own when calling the API by hand, for example `-H 'x-cdp-request-id: local-test-1'`.
 
-### Upstream resilience and circuit breakers (CADS and KRDS)
+### Upstream resilience and circuit breakers (KRDS)
 
-Calls to upstream REST services (KRDS and CADS) are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). Each service (`KrdsService` and `CadsService`) uses:
+Calls to KRDS are managed through the Defra Livestock SDK strategy framework (`Defra.Livestock.Sdk.Api.Strategies`). KRDS is called by `KrdsClient` in its own assembly (`src/Integrations.Krds`, added by `AddKrdsIntegration`), which returns KRDS's own models; the API's `KrdsService` checks the API's requests and maps those models to its responses. The client uses:
 
 - **REST strategy factory** (`IRestStrategyFactory<TService>`): handles base URLs, credentials (Basic Auth and optional `x-api-key` developer gateway key), JSON serialization, and HTTP operations.
 - **Circuit breaker strategy factory** (`ICircuitBreakerStrategyFactory<TService>`): wraps upstream operations with specific circuit keys:
-  - `KrdsService`:
+  - `KrdsClient`:
     - `GetHoldingAsync` &rarr; `"get-holding-from-krds"`
     - `SearchHoldingsAsync` &rarr; `"search-holdings-from-krds"`
     - `GetUserAccountAsync` &rarr; `"get-user-account-from-krds"`
     - `EnsureUserAccountAsync` &rarr; `"ensure-user-account-in-krds"`
-  - `CadsService`:
-    - `GetAnimalDetailsAsync` &rarr; `"get-animal-details-from-cads"`
-    - `GetAnimalsPagedAsync` &rarr; `"get-animals-on-holding-paged-from-cads"`
 
 The circuit breaker strategy uses the HTTP policy created by `CircuitBreakerPolicyFactory.CreateHttpPolicy()` (`ICircuitBreakerPolicyFactory`) to determine which upstream HTTP errors and exceptions are captured by the circuit breakers, breaking the circuit to prevent cascading failures when upstream services are degraded or failing.
 
@@ -164,60 +169,140 @@ migrations itself.
   `.github/workflows/publish.yml`.
 - In the tests: the integration tests apply `changelog/schema` to a Postgres container.
 
+Each animal keeps its birth holding (`birth_cph`), where it is now (`current_cph`) and where it died (`death_cph`,
+with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movements` row with an off side
+and an on side.
+
+Errors found in an animal or a journey are stored against it, in `animal_errors` and `movement_errors` (one row per
+error code, with a source of `api` or `cts`). An error never stops the animal or journey being recorded; it is there
+to block later actions.
+
 ### Messaging
 
-Registration bundles are submitted asynchronously (LREG-925).
+Registration and move bundles are submitted asynchronously. Each submission passes a quality gate first: a surface
+check of the request by its FluentValidation validator (`RegistrationBundleRequestValidator`,
+`MoveBundleRequestValidator`). A submission that fails it gets `400` problem details and is not queued.
 
-- `POST /v1/registrations` checks the shape of the bundle (`RegistrationBundleRequestValidator`), gives it a
-  submission ID, and sends it to the SQS queue in `AWS__RegistrationBundleQueueUrl` with the correlation ID as the
-  `CorrelationId` message attribute. It returns `200` with the ID straight away, `400` problem details for an invalid
-  shape (nothing is queued), or `503` when SQS cannot take the message.
-- `RegistrationBundleBackgroundService` reads the queue. For each message `RegistrationBundleHandler`:
-  1. stores the bundle and its animals (status `submitted`) and the CTSWeb `Register_Births_Asynchronous` request,
-     keyed by the submission ID, so a redelivered message is not stored twice. The request is stored without its
-     `Authentication` element, so the CTS Online password never reaches the database.
-     The same transaction marks the ear tag of each new animal record `USED`, if the tag is in the `eartag` table
-     and `NEW`. Any other tag is left unchanged and does not stop the registration. The tags stay `USED` if CTS
-     rejects the bundle;
-  2. locks the submission row and, if the bundle has no CTS outcome yet, sends the stored request through
-     `CtsWebClient` (one `Birth` row per animal, `TxnId` = the submission ID);
-  3. stores the CTS receipt number and sent time, or marks the bundle `error` with the CTS error code and text when
-     CTS rejects it or cannot be reached after `CtsWeb__MaxAttempts` attempts. CTS failures are not retried.
-- The message is deleted only after the outcome is saved. A database failure or an unreadable message leaves it on
+Registration bundles:
+
+- `POST /v1/registrations` checks the bundle, gives it a submission ID, and sends it to the SQS queue in
+  `AWS__Queues__Registration__QueueUrl`. It returns `200` with the ID straight away, `400` for a bundle that fails the
+  quality gate, or `503` when SQS cannot take the message. Each animal may carry a `death` block (`cph`,
+  `dateOfDeath`, `reason`) when it is registered after it died.
+- The queue is read by the shared message bus (`src/Messaging`, on AWS.Messaging), which calls
+  `RegistrationBundleMessageHandler` with the request's correlation ID restored from the message envelope. Messages
+  on this queue are CloudEvents envelopes of type `defra.livestock.cattle.registration-bundle.v1`; anything else
+  goes to the dead-letter queue. For each message `RegistrationBundleHandler`, in one transaction keyed by the
+  submission ID (so a redelivered message is not stored twice):
+  1. stores the bundle and its animals (status `submitted`);
+  2. creates a `pending` animal record for each animal whose ear tag is not already allocated, places it on the birth
+     holding and records its birth journey. An animal whose tag is allocated, or repeated in the bundle, is marked
+     `error` (`CTWS192`, `CTWS204`) and gets no record; if every animal is turned down the bundle is `error`;
+  3. for an animal with a `death` block, records it `dead` with its death holding, date and reason, and a death
+     journey off its birth holding;
+  4. marks the ear tag of each new animal record `USED` (then `DEAD` for an animal registered dead), if the tag is in
+     the `eartag` table and `NEW`. Any other tag is left unchanged and does not stop the registration.
+  The animals stay `pending` until their passports are issued (still to be defined). CTS is told about the births
+  through the cattle events, after the bundle is stored (`BirthsRecorded`, then `DeathsRecorded` for animals
+  registered dead; see [CTS](#cts)).
+- The message is deleted only after the bundle is stored. A database failure or an unreadable message leaves it on
   the queue, so SQS delivers it again after the visibility timeout and moves it to the dead-letter queue after the
-  queue's `maxReceiveCount`. The last attempt is logged as an error with the correlation ID.
-- Several instances can run: SQS hides a received message from the others, and the row lock stops two deliveries
-  of the same bundle both sending it.
+  queue's `maxReceiveCount`. Each failed attempt is logged as a warning with the correlation ID; the dead-letter
+  queue shows as `Degraded` on `GET /health/detailed`.
+- Several instances can run: SQS hides a received message from the others, and the unique submission ID stops two
+  deliveries of the same bundle both storing it.
 
-Submissions can still be validated with `POST /v1/registrations/{id}/validate`:
+Move bundles:
 
-- `SubmissionValidationBackgroundService` polls the queue in `AWS__SubmissionValidationQueueUrl` and validates
-  each submission it is sent. Since LREG-925 nothing in this service sends to that queue: bundles are no longer
-  queued for validation when they are created. Set `AWS__EnableBackgroundConsumer` to `false` to turn both
-  consumers off.
+- `POST /v1/moves` checks the shape of the bundle (`MoveBundleRequestValidator`: CPH, `direction` of `on` or `off`,
+  one to 1,000 animals each with an ear tag and `dateOfMove`; in a `death` bundle, and only there, each animal has
+  a `death` block of `cph`, `dateOfDeath` and `reason`), gives it a submission ID, and sends it to the SQS
+  queue in `AWS__Queues__Move__QueueUrl`. It returns `200` with the ID, `400` for a bundle that fails the quality
+  gate, or `503` when SQS cannot take the message.
+- The queue is read by the message bus in the same way, through `MoveBundleMessageHandler`, as CloudEvents envelopes
+  of type `defra.livestock.cattle.move-bundle.v1`. `MoveBundleHandler` applies the bundle to LIS in one transaction,
+  with the animals' rows locked: each animal's journey gets the side the bundle reported (an `off` from the holding
+  the animal is on, or an `on`, which expects the off from the holding it was on), the animal's holding changes,
+  and a death makes the animal and its ear tag dead, recording where, when and why it died as the bundle gave it.
+  An animal LIS cannot move is marked `error` with the rule it broke; if every animal is turned down the bundle is `error`. A redelivered bundle is not applied twice. CTS is
+  told about the moves and deaths through the cattle events (see [CTS](#cts)).
+- The bus extends a message's visibility timeout while it is being handled, so
+  `AWS__Queues__{Name}__VisibilityTimeoutSeconds` only needs to outlast the bus's 5-second extension threshold
+  (anything under 6 seconds is raised to 6).
 
-Queue and topic naming rules, and the local and planned names, are in [docs/messaging.md](docs/messaging.md).
+#### Cattle events and CADS notifications
 
-CTS validates a bundle after it accepts it, so `CtsBundlePollingJob` (Quartz) fetches the results (LREG-926):
+Once a bundle is applied in LIS, the bundle's message handler publishes what it recorded to the SNS topic in
+`AWS__CattleEventsTopicArn`: `BirthsRecorded` for a registration bundle, and `MovesRecorded` or `DeathsRecorded`
+for a move bundle (a death is an `off` move with reason `death`). The contracts are in `src/Messaging/Contracts`.
 
-- Each run claims up to `CtsPollingJob__BatchSize` bundles that are `submitted` with a receipt and no
-  `completed_at`, with `FOR UPDATE SKIP LOCKED` (bundles polled longest ago first), so two instances never poll the
-  same bundle in one cycle.
-- It makes one `Get_Register_Births_Validation_Results` call per bundle with the receipt. Each accepted row marks
-  its animal `complete`; each rejected row marks its animal `error` and stores one `submission_animal_errors` row
-  per CTS cause. Rows are matched to animals by `RowNum` through the stored request. Animals CTS has not returned
-  yet, and animals that already have an outcome, are left as they are, so polling the same results twice changes
-  nothing.
-- When every animal has an outcome the bundle is completed: `complete` if CTS accepted them all, otherwise
-  `complete_with_errors`, with `completed_at` and `updated_at` set. A completed bundle is not polled again.
-- "Results not ready" (`CTWS806`), CTS being unavailable and other CTS errors leave the bundle for the next run and
-  are logged with the bundle ID and correlation ID. A receipt CTS does not recognise (`CTWS002`) is retried until
-  `CtsPollingJob__UnknownReceiptMaxAgeHours` after the bundle was sent, then the bundle is marked `error`.
+- Each event is built from what LIS stored for the submission (`CattleEventPublisher`), so it carries LIS's
+  recorded facts, not the request.
+- It is published on every delivery of the bundle's message, including a redelivery the handler had already
+  applied, so an event lost to a failure is sent again. Consumers treat the submission ID as the idempotency key.
+- If publishing fails, the bundle's message is retried. If the topic is not set, nothing is published and a
+  warning is logged.
 
-### Temporary CADS data patch
+The CADS integration (`src/Integrations.Cads`, added by `AddCadsIntegration`) reads the queue in
+`CadsNotifications__QueueUrl`, which is subscribed to the topic, and posts each event to CADS (fire and forget):
 
-Until CADS returns the full animal details, the API reads patch files from the S3 bucket in
-`CadsDataPatch__BucketName`: a folder per CPH (`{cph}/`) holding one `{earTag}.json` file per animal.
+- Births, moves and deaths go to `CadsApi__BirthsResource`, `CadsApi__MovesResource` and `CadsApi__DeathsResource`,
+  with the submission ID in an `Idempotency-Key` header and the correlation ID in `x-cdp-request-id`. The CADS
+  contract is not yet agreed: the resources and the payload (the event as published) are placeholders.
+- When CADS cannot take a notification, SQS delivers it again, and moves it to the queue's dead-letter queue after
+  its `maxReceiveCount`. `GET /health/detailed` reports `queue:cads-notifications` as `Degraded` while that
+  dead-letter queue holds messages.
+- `Integrations.Cads/Delta` holds the skeleton of the CADS delta of changes. Nothing implements or reads it yet.
+
+#### AWS resources
+
+All in `eu-west-2`. Each queue moves a message to its dead-letter queue after 5 failed receives. Locally,
+`compose/start-localstack.sh` creates them in LocalStack.
+
+| Resource | Type | Visibility timeout | Setting |
+|---|---|---|---|
+| `lis_cattle_events` | SNS topic | — | `AWS__CattleEventsTopicArn` |
+| `lis_cattle_registration_bundle` (+ `_dlq`) | SQS | 300s | `AWS__Queues__Registration__QueueUrl`, `…__DeadLetterQueueUrl` |
+| `lis_cattle_move_bundle` (+ `_dlq`) | SQS | 300s | `AWS__Queues__Move__QueueUrl`, `…__DeadLetterQueueUrl` |
+| `lis_cattle_cads_notifications` (+ `_dlq`) | SQS, subscribed to `lis_cattle_events` | 60s | `CadsNotifications__QueueUrl`, `…__DeadLetterQueueUrl` |
+| `lis_cattle_cts` (+ `_dlq`) | SQS | 120s | `CtsQueue__QueueUrl`, `…__DeadLetterQueueUrl` |
+
+In AWS, `lis_cattle_cads_notifications` needs a queue policy allowing `sqs:SendMessage` from the topic, and the
+API's role needs `sns:Publish` on the topic, send, receive, delete and change-visibility on the four queues, and
+`sqs:GetQueueAttributes` on every queue and dead-letter queue (for `GET /health/detailed`).
+
+### CTS
+
+CTS is told what LIS recorded, and its answers only add to LIS's records: LIS is the primary record. The CTS
+integration (`src/Integrations.Cts`, added by `AddCtsIntegration`) is temporary, so it keeps its own tables in the
+`cts` schema, which can be dropped with it.
+
+AWS.Messaging routes a message by its type alone, so a second integration in the same process cannot also handle
+the cattle events from the topic. CTS therefore takes them in-process: `CattleEventPublisher` hands each event to
+every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` message on the CTS queue in
+`CtsQueue__QueueUrl`. From then on CTS runs on its own queue, read by the shared message bus:
+
+1. `CtsSubmitter` builds the CTSWeb request from the event (`Register_Births_Asynchronous` for births,
+   `Register_Movements_Asynchronous` for moves and deaths, a death being a `Mov` row with `MType` `death` at the
+   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.requests`, once per submission
+   and kind. The request is stored without its `Authentication` element, so no credentials reach the database.
+2. Under a lock on the request row, a request that has not been sent yet is sent through `CtsWebClient`, and the
+   receipt or CTS's rejection is saved. When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, nothing is
+   saved and the message is retried; `CTWS807` (already submitted, its receipt lost) is logged for reconciling.
+3. A sent request gets a `FetchCtsResults` message, delayed by `CtsQueue__ResultsPollDelaySeconds`.
+   `CtsResultsFetcher` asks for the validation results by receipt, records each answered row, and sends another
+   delayed message until CTS has answered every row. "Results not ready" (`CTWS806`), CTS being unavailable and
+   other CTS errors are asked about again later. A receipt CTS does not recognise (`CTWS002`) is asked about again
+   until `CtsQueue__UnknownReceiptMaxAgeHours` after the request was sent, then the request fails.
+
+The answers are recorded on LIS's records by the API's `CtsOutcomeRecorder` (`ICtsOutcomeRecorder`): the
+`cts_status` of each animal a registration created, or of the movement side a move bundle reported (`pending`,
+`sent`, `accepted`, `rejected` or `failed`), with CTS's errors on the animal (source `cts`) or the movement side. No
+other status changes: an animal CTS rejects stays `pending`, and a move CTS rejects stands in LIS, for reconciling.
+Recording the same answer again changes nothing, and a final answer is never taken back to `sent`.
+
+Each message is retried by SQS until it succeeds and goes to the CTS dead-letter queue after the queue's
+`maxReceiveCount`; `GET /health/detailed` reports `queue:cts` as `Degraded` while that queue holds messages.
 
 ## Prerequisites
 
@@ -230,8 +315,8 @@ Until CADS returns the full animal details, the API reads patch files from the S
 ### Development
 
 ```bash
-dotnet restore Cattle.slnx
-dotnet build Cattle.slnx
+dotnet restore api-cattle.slnx
+dotnet build api-cattle.slnx
 ```
 
 Configuration comes from `src/Api/appsettings.json`, then `appsettings.Development.json` when
@@ -281,9 +366,8 @@ export AWS_ACCESS_KEY_ID=lis-api-cattle
 export AWS_SECRET_ACCESS_KEY=test
 export AWS__UseLocalStack=true
 export AWS__ServiceUrl=http://localhost:4566
-export AWS__SubmissionValidationQueueUrl=http://localhost:4566/000000000000/submission_validation_queue
-export AWS__SubmissionValidationTopicArn=arn:aws:sns:eu-west-2:000000000000:submission_validation_topic
-export AWS__RegistrationBundleQueueUrl=http://localhost:4566/000000000000/lis_cattle_registration_bundle
+export AWS__Queues__Registration__QueueUrl=http://localhost:4566/000000000000/lis_cattle_registration_bundle
+export AWS__Queues__Move__QueueUrl=http://localhost:4566/000000000000/lis_cattle_move_bundle
 dotnet run --project src/Api --no-launch-profile --urls http://localhost:8091
 ```
 
@@ -319,7 +403,7 @@ dotnet run --project src/Api --launch-profile http
 
 `appsettings.Development.json` points at port 5432 and database `lis_api_cattle`, so the connection
 strings above are needed to reach the Postgres in `development-compose.yml`. The `http` profile listens on <http://localhost:8091>. The API serves Scalar for the OpenAPI
-documents, and the `.http` files in `tests/Endpoints` exercise each endpoint.
+documents.
 
 ### Running locally against CDP dev
 
@@ -352,19 +436,8 @@ dotnet run --project src/Api --no-launch-profile --urls http://localhost:5019
 ```
 
 Each base URL keeps its trailing slash, because the services append API-relative paths. Port 5019 is the one
-the BE4FE's development settings call (`CattleApi__BaseUrl`). Then use the `.http` files with
-the `dev-operational` environment in `tests/Endpoints/http-client.env.json`:
-
-- `Upstreams/OperationalDev.http` calls KRDS and CADS directly, to check the credentials and test data before
-  involving the cattle API.
-- `Cattle`, `Users` and `Registrations` call the local cattle API, which calls dev.
-- `Security/Security.http` checks that a missing or wrong `x-api-key` gives `401` and a missing `x-cdp-request-id` gives
-  `400 missing_header`.
-
-Put `cdpDeveloperApiKey`, `krdsClientId`, `krdsClientSecret`, `cadsClientId` and `cadsClientSecret` in
-`tests/Endpoints/http-client.private.env.json` under `dev-operational`. The file is gitignored. Replace the
-placeholder `cph`, `earTag` and `subject` with identifiers that exist in dev. Do not commit responses: they contain
-real keeper data.
+the BE4FE's development settings call (`CattleApi__BaseUrl`). Do not commit responses: they contain real keeper
+data.
 
 ### Configuration
 
@@ -387,25 +460,27 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `AWS__Region` | AWS region | `eu-west-2` |
 | `AWS__UseLocalStack` | Use `AWS__ServiceUrl` instead of AWS | `false` |
 | `AWS__ServiceUrl` | LocalStack endpoint | none |
-| `AWS__SubmissionValidationQueueUrl` | SQS queue for submission validation | none (set in CDP) |
-| `AWS__SubmissionValidationTopicArn` | Optional SNS topic for validation events | none |
-| `AWS__EnableBackgroundConsumer` | Run the queue consumers (validation and registration bundles) | `true` |
-| `AWS__PollingIntervalSeconds` | Queue polling interval | `10` |
-| `AWS__MaxNumberOfMessages` | Messages read per poll | `10` |
+| `AWS__EnableBackgroundConsumer` | Run the bundle queue consumers | `true` |
+| `AWS__MaxNumberOfMessages` | Messages read per poll; for the bundle queues, the most handled at once | `10` |
 | `AWS__WaitTimeSeconds` | SQS long-poll wait | `5` |
-| `AWS__RegistrationBundleQueueUrl` | SQS queue for registration bundles. Not the validation queue | none (set in CDP) |
-| `AWS__EnableRegistrationBundleConsumer` | Store queued bundles and send them to CTS | `true` |
-| `AWS__RegistrationBundleVisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. Longer than the worst-case processing time | `300` |
-| `AWS__RegistrationBundleMaxReceiveCount` | The queue's redrive `maxReceiveCount`, used to log the last attempt | `5` |
-| `SubmissionValidation__MinDamAgeInMonths` | Minimum dam age | `15` |
-| `SubmissionValidation__MaxDamAgeInYears` | Maximum dam age | `20` |
-| `SubmissionValidation__MinCalvingIntervalDays` | Minimum days between calvings | `240` |
-| `SubmissionValidation__MaxApplicationLateDays` | Latest days after birth to apply | `27` |
-| `CtsPollingJob__Enabled` | Run the CTS polling job | `true` |
-| `CtsPollingJob__CronSchedule` | Quartz cron schedule | `0/30 * * * * ?` |
-| `CtsPollingJob__PollingIntervalSeconds` | Polling interval | `30` |
-| `CtsPollingJob__BatchSize` | Bundles claimed per run | `10` |
-| `CtsPollingJob__UnknownReceiptMaxAgeHours` | Hours after sending that a bundle whose receipt CTS does not recognise is marked `error` | `24` |
+| `AWS__Queues__{Name}__QueueUrl` | SQS queue for one kind of bundle. `{Name}` is `Registration` or `Move`. Each must be its own queue | none (set in CDP) |
+| `AWS__Queues__{Name}__DeadLetterQueueUrl` | The queue's dead-letter queue. Only read by `GET /health/detailed`, which reports the queue as `Degraded` while it holds messages | none (set in CDP) |
+| `AWS__Queues__{Name}__EnableConsumer` | Read that queue and store or apply its bundles | `true` |
+| `AWS__Queues__{Name}__VisibilityTimeoutSeconds` | How long a received bundle is hidden from other instances. The bus extends it while the bundle is handled; at least 6 | `300` |
+| `AWS__CattleEventsTopicArn` | SNS topic the births, deaths and moves LIS records are published to. Empty: nothing is published | none (set in CDP) |
+| `CadsNotifications__QueueUrl` | SQS queue of cattle events to post to CADS, subscribed to the cattle events topic. Empty: CADS is not notified | none (set in CDP) |
+| `CadsNotifications__DeadLetterQueueUrl` | That queue's dead-letter queue. Only read by `GET /health/detailed`, which reports `queue:cads-notifications` as `Degraded` while it holds messages | none (set in CDP) |
+| `CadsNotifications__EnableConsumer` | Read that queue and post to CADS | `true` |
+| `CadsNotifications__VisibilityTimeoutSeconds` | How long a received notification is hidden from other instances; at least 6 | `60` |
+| `SubmissionValidation__MinDamAgeInMonths` | Birth rules: minimum dam age (the birth rules are not yet run) | `15` |
+| `SubmissionValidation__MaxDamAgeInYears` | Birth rules: maximum dam age | `20` |
+| `SubmissionValidation__MinCalvingIntervalDays` | Birth rules: minimum days between calvings | `240` |
+| `SubmissionValidation__MaxApplicationLateDays` | Birth rules: latest days after birth to apply | `27` |
+| `CtsQueue__QueueUrl` | The CTS queue: what to send to CTS, and the delayed results fetches. Unset, nothing is sent to CTS | — |
+| `CtsQueue__DeadLetterQueueUrl` | The CTS queue's dead-letter queue, reported by `GET /health/detailed` | — |
+| `CtsQueue__EnableConsumer` | Read the CTS queue | `true` |
+| `CtsQueue__ResultsPollDelaySeconds` | Seconds before CTS is asked for a request's results, and between asks (at most 900) | `60` |
+| `CtsQueue__UnknownReceiptMaxAgeHours` | Hours after sending that a request whose receipt CTS does not recognise fails | `24` |
 | `CtsWeb__Url` | CTS Web Services `DefraDataTransferPublicNWSE.asmx` URL | `http://lis-fake-service/cts_ws/DefraDataTransferPublicNWSE.asmx` |
 | `CtsWeb__ServiceName` | CTS service name in the `TransferDataHex` envelope | set in CDP |
 | `CtsWeb__DthUsername` | Secret. `TransferDataHex` user name | empty |
@@ -413,7 +488,7 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CtsWeb__CtsOnlineUsername` | Secret. CTS Online system account user name | empty |
 | `CtsWeb__CtsOnlinePassword` | Secret. CTS Online system account password | empty |
 | `CtsWeb__TimeoutMilliseconds` | Timeout for one CTS call | `30000` |
-| `CtsWeb__MaxAttempts` | Attempts when CTS is unavailable, before the bundle is marked as errored | `3` |
+| `CtsWeb__MaxAttempts` | Attempts when CTS is unavailable, before the message is left for SQS to retry | `3` |
 | `CtsWeb__RetryDelayMilliseconds` | Delay before the second attempt, doubling after each | `1000` |
 | `KrdsApi__BaseUrl` | KRDS base URL, with trailing slash | `http://lis-fake-service/krds/` |
 | `KrdsApi__ClientId` | KRDS Basic client ID | empty |
@@ -432,15 +507,13 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CadsApi__ClientId` | CADS Basic client ID | empty |
 | `CadsApi__ClientSecret` | Secret. CADS Basic client secret | empty |
 | `CadsApi__GatewayApiKey` | Secret. CDP developer API key, for the dev gateway only | none |
-| `CadsApi__PageSize` | CADS page size | `500` |
-| `CadsApi__GetAnimalsOnHoldingTimeout` | Timeout in ms for get animals on holding | `60000` |
-| `CadsApi__GetAnimalDetailsTimeout` | Timeout in ms for get animal details | `60000` |
+| `CadsApi__BirthsResource`, `CadsApi__MovesResource`, `CadsApi__DeathsResource` | CADS resources the notifications are posted to (placeholders until the CADS contract is agreed) | `api/v1/births`, `api/v1/moves`, `api/v1/deaths` |
+| `CadsApi__NotifyTimeout` | Timeout in ms for posting one notification | `30000` |
 | `CadsApi__CircuitBreakerConsecutiveFailureThreshold` | Consecutive failure threshold for CADS circuit breaker | `5` |
 | `CadsApi__CircuitBreakerFailureRatio` | Failure ratio threshold for CADS circuit breaker | `0.5` |
 | `CadsApi__CircuitBreakerSamplingDuration` | Sampling duration in ms for CADS circuit breaker | `30000` |
 | `CadsApi__CircuitBreakerDurationOfBreak` | Duration of break in ms for CADS circuit breaker | `30000` |
 | `CadsApi__CircuitBreakerMinimumThroughput` | Minimum throughput for CADS circuit breaker | `10` |
-| `CadsDataPatch__BucketName` | S3 bucket for the temporary CADS data patch | empty |
 | `ApiKeyAuthentication__Keys__0` | Secret. Accepted inbound API key | none |
 | `ApiKeyAuthentication__Keys__1` | Secret. Optional second key for rotation | none |
 | `Serilog__MinimumLevel__Default` | Log level | `Information` |
@@ -448,21 +521,20 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 ## Running tests
 
 ```bash
-dotnet test Cattle.slnx          # all tests, with coverage
-dotnet format --verify-no-changes Cattle.slnx    # formatting
+dotnet test api-cattle.slnx          # all tests, with coverage
+dotnet format --verify-no-changes api-cattle.slnx    # formatting
 ```
 
 The solution has one test project, `tests/Api.Tests` (xUnit). Most tests are unit tests. The
 tests in `tests/Api.Tests/Integration` start a Postgres container with Testcontainers and apply
-the Liquibase schema, so they need Docker running. The `.http` files in `tests/Endpoints` are for
-trying the API by hand. StyleCop analysers run during the build, and warnings are reported by the
-build and by Sonar.
+the Liquibase schema, so they need Docker running. StyleCop analysers run during the build, and warnings are
+reported by the build and by Sonar.
 
 End-to-end journeys are covered by [lis-journey-tests](https://github.com/DEFRA/lis-journey-tests).
 
 ## Monitoring
 
-- Health check: `GET /health` is the platform's liveness probe and only confirms the service is running, so a database or queue outage does not get every instance restarted. `GET /health/detailed` checks the database, the queue and the Quartz scheduler, and returns `503` when any of them is unhealthy or degraded. Both are anonymous.
+- Health check: `GET /health` is the platform's liveness probe and only confirms the service is running, so a database or queue outage does not get every instance restarted. `GET /health/detailed` checks the database and the queues (each queue's dead-letter queue included), and returns `503` when any of them is unhealthy or degraded. Both are anonymous.
 - Logs: OpenSearch dashboard per environment, linked from the [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) under Logs
 - Metrics: Grafana dashboard per environment, linked from the [CDP portal service page](https://portal.cdp-int.defra.cloud/services/lis-api-cattle) under Metrics
 
@@ -495,9 +567,9 @@ rather than merging `main` in. Incomplete work goes behind a feature flag.
 ## Contributing to this project
 
 - Follow the [Defra software development standards](https://github.com/DEFRA/software-development-standards).
-- Follow [CODINGSTANDARDS.md](CODINGSTANDARDS.md) (minimal API endpoints in `Endpoints/`, domain-driven design, StyleCop).
+- Follow the conventions in the code: minimal API endpoints in `Endpoints/`, domain-driven design, StyleCop.
 - Add a Liquibase changeset under [changelog/](changelog) for any schema change.
-- Run `dotnet format Cattle.slnx` and `dotnet test Cattle.slnx` before you push.
+- Run `dotnet format api-cattle.slnx` and `dotnet test api-cattle.slnx` before you push.
 - Open a pull request against `main` using the PR template. CI must pass and the Sonar quality gate must be green before merge.
 
 ## Licence

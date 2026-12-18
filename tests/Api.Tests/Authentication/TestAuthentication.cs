@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Authentication;
+namespace Defra.Livestock.Api.Tests.Authentication;
 
-using Defra.Lis.Api.Authentication;
+using Defra.Livestock.Api.Authentication;
 using Defra.Livestock.Sdk.Core.Middleware.Headers;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 internal static class TestAuthentication
 {
-    public const string ApiKey = "test-api-key";
+    public static readonly string ApiKey = TestSecrets.Create();
 
     public static IServiceCollection AddTestServiceToServiceAuthentication(this IServiceCollection services, params string[] keys)
     {

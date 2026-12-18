@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Logging;
+namespace Defra.Livestock.Api.Tests.Logging;
 
-using Defra.Lis.Api.Logging;
+using Defra.Livestock.Api.Logging;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;

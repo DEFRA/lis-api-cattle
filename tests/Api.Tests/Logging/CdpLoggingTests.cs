@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Logging;
+namespace Defra.Livestock.Api.Tests.Logging;
 
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Soap.Client;
 using Microsoft.Extensions.Configuration;

@@ -2,10 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Correlation;
+namespace Defra.Livestock.Api.Correlation;
 
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Logging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Logging;
+using Defra.Livestock.Messaging.Correlation;
 using Serilog.Context;
 
 /// <summary>

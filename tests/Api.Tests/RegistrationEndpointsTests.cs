@@ -2,21 +2,21 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
 using Asp.Versioning;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Exceptions;
-using Defra.Lis.Api.Messaging;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Exceptions;
+using Defra.Livestock.Api.Messaging.Registration;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -125,6 +125,9 @@ public class RegistrationEndpointsTests
     [InlineData("surrogateDamEarTag", "UK 12 3456 0000031")]
     [InlineData("geneticDamEarTag", "UK A1213 000031")]
     [InlineData("type", "")]
+    [InlineData("deathCph", "101081234")]
+    [InlineData("deathDate", "")]
+    [InlineData("deathReason", "")]
     public async Task CreateRegistrationBundle_WhenShapeIsInvalid_Returns400ProblemDetailsAndQueuesNothing(string field, string value)
     {
         // Arrange
@@ -140,6 +143,9 @@ public class RegistrationEndpointsTests
             case "geneticDamEarTag": animal.Dam.GeneticDamEarTag = value; break;
             case "surrogateDamEarTag": animal.Dam.SurrogateDamEarTag = value; break;
             case "type": animal.Dam.Type = value; break;
+            case "deathCph": animal.Death = ValidDeath(); animal.Death.Cph = value; break;
+            case "deathDate": animal.Death = ValidDeath(); animal.Death.DateOfDeath = default; break;
+            case "deathReason": animal.Death = ValidDeath(); animal.Death.Reason = value; break;
         }
 
         var publisher = new Mock<IRegistrationBundlePublisher>();
@@ -173,6 +179,23 @@ public class RegistrationEndpointsTests
         publisher.Verify(p => p.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task CreateRegistrationBundle_AcceptsAnAnimalRegisteredAfterItDied()
+    {
+        // Arrange
+        var request = ValidRequest();
+        request.Animals[0].Death = ValidDeath();
+        var publisher = new Mock<IRegistrationBundlePublisher>();
+        await using var app = await StartAppAsync(publisher.Object);
+
+        // Act
+        var response = await PostWithCorrelationIdAsync(app, request, "corr-death");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        publisher.Verify(p => p.PublishAsync(It.Is<RegistrationBundleMessage>(m => m.Bundle.Animals[0].Death != null), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Theory]
     [InlineData("M")]
     [InlineData("male")]
@@ -193,48 +216,6 @@ public class RegistrationEndpointsTests
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task ValidateRegistrationBundle_CallsValidationServiceAndReturnsResult()
-    {
-        // Arrange
-        var mockValidationService = new Mock<Validation.ISubmissionValidationService>();
-        var submissionId = Guid.NewGuid();
-        var expectedResult = new Validation.SubmissionValidationResult
-        {
-            SubmissionId = submissionId,
-            IsValid = true,
-            Status = Statuses.Complete,
-        };
-
-        mockValidationService.Setup(v => v.ValidateSubmissionByIdAsync(submissionId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(expectedResult);
-
-        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
-        builder.WebHost.UseTestServer();
-        builder.Services.AddRouting();
-        builder.Services.AddTestServiceToServiceAuthentication();
-        builder.Services.AddApiVersioning(options => options.ApiVersionReader = new UrlSegmentApiVersionReader());
-        builder.Services.AddSingleton(mockValidationService.Object);
-        var app = builder.Build();
-        app.UseTestServiceToServiceAuthentication();
-        app.MapRegistrationEndpoints();
-        await app.StartAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var response = await app.GetAuthenticatedTestClient().PostAsync(
-            $"/v1/registrations/{submissionId}/validate",
-            null,
-            TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<Validation.SubmissionValidationResult>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.True(result.IsValid);
-        Assert.Equal(Statuses.Complete, result.Status);
-        mockValidationService.Verify(v => v.ValidateSubmissionByIdAsync(submissionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -302,41 +283,6 @@ public class RegistrationEndpointsTests
             Times.Never);
     }
 
-    [Fact]
-    public async Task ValidateRegistrationBundle_WhenSubmissionIsUnknown_ReturnsProblemDetails404()
-    {
-        // Arrange
-        var submissionId = Guid.NewGuid();
-        var mockValidationService = new Mock<Validation.ISubmissionValidationService>();
-        mockValidationService
-            .Setup(v => v.ValidateSubmissionByIdAsync(submissionId, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new KeyNotFoundException($"Submission {submissionId} was not found."));
-
-        var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
-        builder.WebHost.UseTestServer();
-        builder.Services.AddRouting();
-        builder.Services.AddTestServiceToServiceAuthentication();
-        builder.Services.AddApiVersioning(options => options.ApiVersionReader = new UrlSegmentApiVersionReader());
-        builder.Services.AddSingleton(mockValidationService.Object);
-        var app = builder.Build();
-        app.UseTestServiceToServiceAuthentication();
-        app.MapRegistrationEndpoints();
-        await app.StartAsync(TestContext.Current.CancellationToken);
-
-        // Act
-        var response = await app.GetAuthenticatedTestClient().PostAsync(
-            $"/v1/registrations/{submissionId}/validate",
-            null,
-            TestContext.Current.CancellationToken);
-
-        // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(TestContext.Current.CancellationToken);
-        Assert.NotNull(problem);
-        Assert.Equal("Submission not found", problem.Title);
-        Assert.Contains(submissionId.ToString(), problem.Detail);
-    }
-
     private static RegistrationBundleRequest ValidRequest() => new()
     {
         ClientReference = "REG-MNBX4Q2A",
@@ -363,6 +309,13 @@ public class RegistrationEndpointsTests
                 },
             },
         ],
+    };
+
+    private static DeathRequest ValidDeath() => new()
+    {
+        Cph = "10/081/1234",
+        DateOfDeath = new DateOnly(2026, 2, 3),
+        Reason = "stillborn",
     };
 
     private static async Task<WebApplication> StartAppAsync(IRegistrationBundlePublisher publisher)

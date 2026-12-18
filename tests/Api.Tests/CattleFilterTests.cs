@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
-using Defra.Lis.Api.Models;
-using Defra.Lis.Api.Models.Responses;
+using Defra.Livestock.Api.Models;
+using Defra.Livestock.Api.Models.Responses;
 
 public class CattleFilterTests
 {

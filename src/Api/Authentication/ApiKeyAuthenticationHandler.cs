@@ -2,14 +2,14 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Authentication;
+namespace Defra.Livestock.Api.Authentication;
 
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Logging;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Logging;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 

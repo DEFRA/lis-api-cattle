@@ -2,16 +2,16 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Cts;
+namespace Defra.Livestock.Api.Tests.Cts;
 
 using System.Xml;
 using System.Xml.Linq;
 using System.Xml.Schema;
-using Defra.Lis.Api.Cts;
+using Defra.Livestock.Integrations.Cts;
 
 public class CtsGetResultsRequestBuilderTests
 {
-    private const string CtsOnlinePasswordValue = "cts-secret";
+    private static readonly string CtsOnlinePasswordValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     private static readonly CtsWebOptions Options = new()
     {

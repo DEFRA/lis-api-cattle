@@ -2,13 +2,13 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Net.Http.Json;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Models;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Models;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -226,7 +226,7 @@ public class HealthEndpointsTests
             TimeSpan.FromMilliseconds(20),
             new Dictionary<string, ComponentHealthResult>
             {
-                ["quartz"] = new(nameof(HealthStatus.Degraded), "Quartz Degraded"),
+                ["queue:move"] = new(nameof(HealthStatus.Degraded), "Its dead-letter queue holds messages"),
             });
 
         mockHealthService.Setup(s => s.CheckHealthAsync(It.IsAny<CancellationToken>()))

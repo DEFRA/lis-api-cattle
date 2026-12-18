@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?><soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <TransferDataHex xmlns="http://www.defra.gov.uk">
+      <username>dth-user</username>
+      <password>{DthPasswordMd5}</password>
+      <serviceName>LIS-TEST-SERVICE</serviceName>
+      <data>{Data}</data>
+      <type>Get_Register_Births_Validation_Results-V1-0</type>
+    </TransferDataHex>
+  </soap:Body>
+</soap:Envelope>

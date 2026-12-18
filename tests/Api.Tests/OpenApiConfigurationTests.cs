@@ -2,21 +2,22 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Endpoints.Cattle;
-using Defra.Lis.Api.Endpoints.EarTag;
-using Defra.Lis.Api.Endpoints.Health;
-using Defra.Lis.Api.Endpoints.Holding;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Endpoints.S3;
-using Defra.Lis.Api.Endpoints.Users;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Tests.Authentication;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Endpoints.Cattle;
+using Defra.Livestock.Api.Endpoints.EarTag;
+using Defra.Livestock.Api.Endpoints.Health;
+using Defra.Livestock.Api.Endpoints.Holding;
+using Defra.Livestock.Api.Endpoints.Move;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Endpoints.Users;
+using Defra.Livestock.Api.Extensions;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Tests.Authentication;
+using Defra.Livestock.Api.Validation;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -28,6 +29,7 @@ public class OpenApiConfigurationTests
     // marked WithPublicApi(); anything else appearing in v1.json is a leak.
     private static readonly string[] PublicCattleApiOperations =
     [
+        "CreateMoveBundle",
         "CreateRegistrationBundle",
         "GetBundlesForHolding",
         "GetBundlesForHoldingMultiSegment",
@@ -163,8 +165,6 @@ public class OpenApiConfigurationTests
         var builder = CreateBuilder();
         builder.Services.AddSingleton(Mock.Of<ICattleService>());
         builder.Services.AddSingleton(Mock.Of<IKrdsService>());
-        builder.Services.AddSingleton(Mock.Of<ISubmissionValidationService>());
-        builder.Services.AddSingleton(Mock.Of<ICadsDataPatchStore>());
         builder.Services.AddSingleton(Mock.Of<IHealthService>());
         builder.Services.AddSingleton(Mock.Of<IEarTagService>());
         builder.Services.AddHealthChecks();
@@ -174,8 +174,8 @@ public class OpenApiConfigurationTests
         app.MapCattleEndpoints();
         app.MapHoldingEndpoints();
         app.MapRegistrationEndpoints();
+        app.MapMoveEndpoints();
         app.MapUserEndpoints();
-        app.MapAnimalEnrichmentEndpoints();
         app.MapHealthEndpoints();
         app.MapEarTagEndpoints();
         await app.StartAsync(TestContext.Current.CancellationToken);

@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Correlation;
+namespace Defra.Livestock.Api.Correlation;
 
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
 
 /// <summary>
 /// Registers correlation ID enforcement and propagation (Correlation ID standard).

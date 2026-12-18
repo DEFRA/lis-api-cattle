@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Exceptions;
+namespace Defra.Livestock.Api.Exceptions;
 
 public partial class ApiExceptionHandler
 {

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Endpoints.Users;
+namespace Defra.Livestock.Api.Endpoints.Users;
 
 /// <summary>
 /// Contains OpenAPI metadata for user endpoints.

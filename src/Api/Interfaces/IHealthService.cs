@@ -2,9 +2,9 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Interfaces;
+namespace Defra.Livestock.Api.Interfaces;
 
-using Defra.Lis.Api.Models;
+using Defra.Livestock.Api.Models;
 
 public interface IHealthService
 {
@@ -12,7 +12,5 @@ public interface IHealthService
 
     Task<ComponentHealthResult> CheckDatabaseHealthAsync(CancellationToken cancellationToken = default);
 
-    Task<ComponentHealthResult> CheckQueueHealthAsync(CancellationToken cancellationToken = default);
-
-    Task<ComponentHealthResult> CheckQuartzHealthAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<string, ComponentHealthResult>> CheckBundleQueuesHealthAsync(CancellationToken cancellationToken = default);
 }

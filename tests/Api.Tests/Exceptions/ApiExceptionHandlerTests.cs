@@ -2,11 +2,11 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Exceptions;
+namespace Defra.Livestock.Api.Tests.Exceptions;
 
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Exceptions;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Exceptions;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Exceptions;
 using Microsoft.AspNetCore.Diagnostics;

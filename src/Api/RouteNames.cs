@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api;
+namespace Defra.Livestock.Api;
 
 /// <summary>
 /// Provides route segment and path constants for API endpoints.
@@ -40,12 +40,12 @@ public static class RouteNames
     public const string Users = "users";
 
     /// <summary>
-    /// The route segment for animal-enrichment endpoint.
-    /// </summary>
-    public const string AnimalEnrichment = "animal-enrichment";
-
-    /// <summary>
     /// The route segment for ear tag endpoints.
     /// </summary>
     public const string EarTags = "ear-tags";
+
+    /// <summary>
+    /// The route segment for move endpoints.
+    /// </summary>
+    public const string Moves = "moves";
 }

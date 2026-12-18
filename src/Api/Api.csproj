@@ -6,6 +6,7 @@
     <NoWarn>$(NoWarn);AV0029</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Storage.Postgres" />
     <PackageReference Include="Defra.Livestock.Sdk.Strategies" />
     <PackageReference Include="Microsoft.Extensions.ApiDescription.Server">
       <PrivateAssets>all</PrivateAssets>
@@ -14,10 +15,13 @@
     <PackageReference Remove="Defra.Livestock.Sdk.Api.Strategies" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Database\Database.csproj" />
+    <ProjectReference Include="..\Integrations.Cads\Integrations.Cads.csproj" />
+    <ProjectReference Include="..\Integrations.Cts\Integrations.Cts.csproj" />
+    <ProjectReference Include="..\Integrations.Krds\Integrations.Krds.csproj" />
+    <ProjectReference Include="..\Messaging\Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Defra.Lis.Api.Tests" />
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
   </ItemGroup>
   <Target Name="CollectOpenApiDocuments" AfterTargets="GenerateOpenApiDocuments"
           Condition="'$(OpenApiGenerateDocuments)' == 'true'">

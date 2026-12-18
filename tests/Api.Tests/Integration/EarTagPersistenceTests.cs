@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Integration;
+namespace Defra.Livestock.Api.Tests.Integration;
 
-using Defra.Lis.Api.Services;
-using Defra.Lis.Entities;
+using Defra.Livestock.Api.Data.Entities;
+using Defra.Livestock.Api.Services;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -26,7 +26,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
 
         await using (var db = postgres.CreateDbContext())
         {
-            var service = new EarTagService(db);
+            var service = new EarTagService(db, db);
             await service.CancelAsync(tag, "Lost", "keeper", TestContext.Current.CancellationToken);
             await service.ReinstateAsync(tag, "Cancelled in error", "officer", TestContext.Current.CancellationToken);
             await service.MarkUsedAsync(tag, "keeper", TestContext.Current.CancellationToken);
@@ -95,7 +95,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await StoreAsync(new EarTag(NewTag(), cph, EarTagStatus.Cancelled));
 
         await using var db = postgres.CreateDbContext();
-        var result = await new EarTagService(db).GetForHoldingAsync(cph, "NEW", TestContext.Current.CancellationToken);
+        var result = await new EarTagService(db, db).GetForHoldingAsync(cph, "NEW", TestContext.Current.CancellationToken);
 
         Assert.Equal(available, Assert.Single(result).Tag);
     }
@@ -130,7 +130,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await using (var db = postgres.CreateDbContext())
         {
             await Assert.ThrowsAsync<ConflictException>(
-                () => new EarTagService(db).CancelAsync(tag, "Lost", "keeper", TestContext.Current.CancellationToken));
+                () => new EarTagService(db, db).CancelAsync(tag, "Lost", "keeper", TestContext.Current.CancellationToken));
         }
 
         Assert.Single(await ReadHistoryAsync(tag));

@@ -2,10 +2,10 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Validation;
+namespace Defra.Livestock.Api.Validation;
 
-using Defra.Lis.Api.Cts;
-using Defra.Lis.Api.Models.Requests;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Api.Models.Requests;
 using FluentValidation;
 
 /// <summary>
@@ -80,6 +80,10 @@ public class RegistrationBundleRequestValidator : AbstractValidator<Registration
                     .Must(BeAnOptionalEarTag)
                     .WithMessage($"The sire ear tag cannot be longer than {CtsFormat.MaxEarTagLength} characters in CTS form.")
                     .When(a => a.Sire != null);
+
+                animal.RuleFor(a => a.Death!)
+                    .SetValidator(new DeathRequestValidator())
+                    .When(a => a.Death != null);
             });
     }
 

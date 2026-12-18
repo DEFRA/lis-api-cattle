@@ -2,12 +2,12 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations;
+namespace Defra.Livestock.Api.Configurations;
 
 /// <summary>
 /// Header names used to trace a request across services (Correlation ID standard).
 /// </summary>
 public static class TraceHeaders
 {
-    public const string CdpRequestId = "x-cdp-request-id";
+    public const string CdpRequestId = Defra.Livestock.Messaging.Correlation.CorrelationIdContext.HeaderName;
 }

@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Correlation;
+namespace Defra.Livestock.Api.Correlation;
 
 public sealed partial class CorrelationIdMiddleware
 {

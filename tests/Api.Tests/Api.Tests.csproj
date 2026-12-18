@@ -7,16 +7,14 @@
     <!-- The Liquibase schema, applied to the Testcontainers Postgres by the integration tests. -->
     <None Include="..\..\changelog\schema\**\*.sql" LinkBase="changelog\schema" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Cts\Schemas\*.xsd" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Cts\Golden\*.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\Api.csproj" />
-    <ProjectReference Include="..\..\src\Database\Database.csproj" />
-    <ProjectReference Include="..\..\src\Entities\Entities.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Defra.Lis.Postgres" VersionOverride="0.0.3" />
     <PackageReference Include="Moq" VersionOverride="4.21.0" />
-    <PackageReference Include="Microsoft.EntityFrameworkCore" VersionOverride="10.0.15" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" VersionOverride="10.0.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" VersionOverride="10.0.15" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Testcontainers.PostgreSql" />

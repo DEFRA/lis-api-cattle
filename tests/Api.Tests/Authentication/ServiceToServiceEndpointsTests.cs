@@ -2,18 +2,18 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Authentication;
+namespace Defra.Livestock.Api.Tests.Authentication;
 
 using System.Net;
 using System.Text.Json;
 using Asp.Versioning;
-using Defra.Lis.Api.Authentication;
-using Defra.Lis.Api.Endpoints.Cattle;
-using Defra.Lis.Api.Endpoints.Holding;
-using Defra.Lis.Api.Endpoints.Registration;
-using Defra.Lis.Api.Endpoints.Users;
-using Defra.Lis.Api.Interfaces;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Authentication;
+using Defra.Livestock.Api.Endpoints.Cattle;
+using Defra.Livestock.Api.Endpoints.Holding;
+using Defra.Livestock.Api.Endpoints.Registration;
+using Defra.Livestock.Api.Endpoints.Users;
+using Defra.Livestock.Api.Interfaces;
+using Defra.Livestock.Api.Validation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
@@ -41,7 +41,6 @@ public class ServiceToServiceEndpointsTests
     [InlineData("GET", "/v1/holdings/22/001/0001/cattle")]
     [InlineData("GET", "/v1/holdings/22-001-0001/bundles")]
     [InlineData("POST", "/v1/registrations/")]
-    [InlineData("POST", "/v1/registrations/2f1d5c4e-0b7a-4f7e-9a51-6c3d2e1f0a9b/validate")]
     [InlineData("GET", "/v1/users/0b6f2f0e-3c1a-4e8e-9d4b-2f6a1c9e7d51")]
     public async Task Request_WithoutTheKey_IsRejectedBeforeReachingTheService(string method, string path)
     {
@@ -103,7 +102,6 @@ public class ServiceToServiceEndpointsTests
         cattleService.Setup(s => s.GetBundlesForHoldingAsync(It.IsAny<string>())).ReturnsAsync([]);
         builder.Services.AddSingleton(cattleService.Object);
         builder.Services.AddSingleton(Mock.Of<IKrdsService>());
-        builder.Services.AddSingleton(Mock.Of<ISubmissionValidationService>());
         var app = builder.Build();
         app.UseTestServiceToServiceAuthentication();
         app.MapCattleEndpoints();

@@ -2,15 +2,26 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.ComponentModel.DataAnnotations;
-using Defra.Lis.Api.Configurations;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Integrations.Krds;
 using Microsoft.Extensions.Configuration;
 using Xunit;
 
 public class KrdsApiOptionsTests
 {
+    private static readonly string ClientSecret = TestSecrets.Create();
+    private static readonly string GatewayApiKey = TestSecrets.Create();
+
+    public static TheoryData<string, string, string> MissingRequiredFields => new()
+    {
+        { string.Empty, "client", ClientSecret },
+        { "http://localhost:3000/krds/", string.Empty, ClientSecret },
+        { "http://localhost:3000/krds/", "client", string.Empty },
+    };
+
     [Fact]
     public void Defaults_AreInitializedCorrectly()
     {
@@ -42,8 +53,8 @@ public class KrdsApiOptionsTests
         {
             BaseUrl = "https://fake-service.test/krds/",
             ClientId = "test-client-id",
-            ClientSecret = "test-client-secret",
-            GatewayApiKey = "test-gateway-key",
+            ClientSecret = ClientSecret,
+            GatewayApiKey = GatewayApiKey,
             GetHoldingDetailsTimeout = 30_000,
             SearchHoldingsTimeout = 40_000,
             GetUserAccountTimeout = 50_000,
@@ -58,8 +69,8 @@ public class KrdsApiOptionsTests
         // Assert
         Assert.Equal("https://fake-service.test/krds/", options.BaseUrl);
         Assert.Equal("test-client-id", options.ClientId);
-        Assert.Equal("test-client-secret", options.ClientSecret);
-        Assert.Equal("test-gateway-key", options.GatewayApiKey);
+        Assert.Equal(ClientSecret, options.ClientSecret);
+        Assert.Equal(GatewayApiKey, options.GatewayApiKey);
         Assert.Equal(30_000, options.GetHoldingDetailsTimeout);
         Assert.Equal(40_000, options.SearchHoldingsTimeout);
         Assert.Equal(50_000, options.GetUserAccountTimeout);
@@ -79,7 +90,7 @@ public class KrdsApiOptionsTests
         {
             BaseUrl = "http://localhost:3000/krds/",
             ClientId = "client",
-            ClientSecret = "secret",
+            ClientSecret = ClientSecret,
         };
 
         var context = new ValidationContext(options);
@@ -94,9 +105,7 @@ public class KrdsApiOptionsTests
     }
 
     [Theory]
-    [InlineData("", "client", "secret")]
-    [InlineData("http://localhost:3000/krds/", "", "secret")]
-    [InlineData("http://localhost:3000/krds/", "client", "")]
+    [MemberData(nameof(MissingRequiredFields))]
     public void Validation_Fails_WhenRequiredFieldsAreEmpty(string baseUrl, string clientId, string clientSecret)
     {
         // Arrange

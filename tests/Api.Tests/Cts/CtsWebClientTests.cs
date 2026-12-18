@@ -1,22 +1,24 @@
-// <copyright file="CtsWebClientTests.cs" company="Defra">
+﻿// <copyright file="CtsWebClientTests.cs" company="Defra">
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests.Cts;
+namespace Defra.Livestock.Api.Tests.Cts;
 
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Correlation;
-using Defra.Lis.Api.Cts;
+using Defra.Livestock.Api.Configurations;
+using Defra.Livestock.Api.Correlation;
+using Defra.Livestock.Api.Cts;
+using Defra.Livestock.Integrations.Cts;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Logging.Abstractions;
 
 public class CtsWebClientTests
 {
-    private const string DthPasswordValue = "dth-secret";
-    private const string CtsOnlinePasswordValue = "cts-secret";
+    private static readonly string DthPasswordValue = TestSecrets.Create();
+    private static readonly string CtsOnlinePasswordValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     private static readonly XNamespace Births = CtsBirthRequestBuilder.Namespace;
 
@@ -212,12 +214,12 @@ public class CtsWebClientTests
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_SendsAGetResultsRequestForTheReceiptWithCredentials()
+    public async Task GetResultsAsync_SendsAGetResultsRequestForTheReceiptWithCredentials()
     {
         var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, BirthResults("txn-1", "<Accepted><Accept RowNum=\"1\"/></Accepted>"));
         var client = CreateClient(handler);
 
-        await client.GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        await client.GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
         var transfer = XElement.Parse(Assert.Single(handler.Bodies)).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
         Assert.Equal(CtsGetResultsRequestBuilder.BirthResultsOperation, transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value);
@@ -230,7 +232,7 @@ public class CtsWebClientTests
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_ReturnsTheAcceptedAndRejectedRows()
+    public async Task GetResultsAsync_ReturnsTheAcceptedAndRejectedRows()
     {
         var rows = "<Accepted><Accept RowNum=\"1\"/><Accept RowNum=\"3\"/></Accepted>"
             + "<Rejected><Reject><Birth RowNum=\"2\" Etg=\"UK123456100002\" Brd=\"ZZ\"/><Causes>"
@@ -239,9 +241,9 @@ public class CtsWebClientTests
             + "</Causes></Reject></Rejected>";
         var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, BirthResults("txn-1", rows));
 
-        var results = await CreateClient(handler).GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsBirthResultsState.Ready, results.State);
+        Assert.Equal(CtsValidationResultsState.Ready, results.State);
         Assert.Equal("txn-1", results.TxnId);
         Assert.Equal([1, 3], results.AcceptedRows);
         var rejected = Assert.Single(results.RejectedRows);
@@ -253,63 +255,85 @@ public class CtsWebClientTests
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_WhenCtsHasNotFinished_ReturnsNotReadyWithoutRetrying()
+    public async Task GetResultsAsync_ForMoves_AsksForTheMovementResultsAndReadsTheRejectedMovRows()
     {
-        var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, SystemException(CtsBirthResults.NotReadyExNum, "Results not yet available"));
+        var rows = "<Accepted><Accept RowNum=\"1\"/></Accepted>"
+            + "<Rejected><Reject><Mov RowNum=\"2\" Etg=\"UK123456100002\" Loc=\"10/081/1234\" MType=\"off\"/><Causes>"
+            + "<Cause Code=\"CTWS192\" Desc=\"Animal not on holding\" Sev=\"e\" Field=\"Etg\"/>"
+            + "</Causes></Reject></Rejected>";
+        var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, MovementResults("txn-2", rows));
 
-        var results = await CreateClient(handler).GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Moves, 4243, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsBirthResultsState.NotReady, results.State);
+        var transfer = XElement.Parse(Assert.Single(handler.Bodies)).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
+        Assert.Equal(CtsGetResultsRequestBuilder.MovementResultsOperation, transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value);
+        Assert.Equal(CtsValidationResultsState.Ready, results.State);
+        Assert.Equal("txn-2", results.TxnId);
+        Assert.Equal([1], results.AcceptedRows);
+        var rejected = Assert.Single(results.RejectedRows);
+        Assert.Equal(2, rejected.RowNum);
+        Assert.Equal("UK123456100002", rejected.EarTag);
+        Assert.Equal("CTWS192", Assert.Single(rejected.Causes).Code);
+    }
+
+    [Fact]
+    public async Task GetResultsAsync_WhenCtsHasNotFinished_ReturnsNotReadyWithoutRetrying()
+    {
+        var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, SystemException(CtsValidationResults.NotReadyExNum, "Results not yet available"));
+
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
+
+        Assert.Equal(CtsValidationResultsState.NotReady, results.State);
         Assert.Single(handler.Requests);
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_WhenTheReceiptIsUnknown_ReturnsAPermanentFailure()
+    public async Task GetResultsAsync_WhenTheReceiptIsUnknown_ReturnsAPermanentFailure()
     {
-        var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, SystemException(CtsBirthResults.ReceiptNotFoundExNum, "Receipt not found"));
+        var handler = new CtsStubHandler().Respond(HttpStatusCode.OK, SystemException(CtsValidationResults.ReceiptNotFoundExNum, "Receipt not found"));
 
-        var results = await CreateClient(handler).GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsBirthResultsState.Failed, results.State);
-        Assert.Equal(CtsBirthResults.ReceiptNotFoundExNum, results.ErrorCode);
+        Assert.Equal(CtsValidationResultsState.Failed, results.State);
+        Assert.Equal(CtsValidationResults.ReceiptNotFoundExNum, results.ErrorCode);
         Assert.False(results.IsTransient);
         Assert.Single(handler.Requests);
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_WhenCtsStaysUnavailable_ReturnsATransientFailureAfterMaxAttempts()
+    public async Task GetResultsAsync_WhenCtsStaysUnavailable_ReturnsATransientFailureAfterMaxAttempts()
     {
         var handler = new CtsStubHandler()
             .Respond(HttpStatusCode.OK, SystemException(CtsSubmitResult.ServiceUnavailableExNum, "Service unavailable"))
             .Fail()
             .Respond(HttpStatusCode.ServiceUnavailable, "<busy/>");
 
-        var results = await CreateClient(handler).GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsBirthResultsState.Failed, results.State);
+        Assert.Equal(CtsValidationResultsState.Failed, results.State);
         Assert.True(results.IsTransient);
         Assert.Equal(3, handler.Requests.Count);
     }
 
     [Fact]
-    public async Task GetBirthResultsAsync_WhenCtsIsBrieflyUnavailable_RetriesAndReturnsTheResults()
+    public async Task GetResultsAsync_WhenCtsIsBrieflyUnavailable_RetriesAndReturnsTheResults()
     {
         var handler = new CtsStubHandler()
             .Fail()
             .Respond(HttpStatusCode.OK, BirthResults("txn-1", "<Accepted><Accept RowNum=\"1\"/></Accepted>"));
 
-        var results = await CreateClient(handler).GetBirthResultsAsync(4242, TestContext.Current.CancellationToken);
+        var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsBirthResultsState.Ready, results.State);
+        Assert.Equal(CtsValidationResultsState.Ready, results.State);
         Assert.Equal([1], results.AcceptedRows);
     }
 
     [Fact]
-    public void ParseBirthResultsResponse_WithNoRowsYet_ReturnsAnEmptyReadyResult()
+    public void ParseResultsResponse_WithNoRowsYet_ReturnsAnEmptyReadyResult()
     {
-        var results = CtsWebClient.ParseBirthResultsResponse(HttpStatusCode.OK, BirthResults("txn-1", string.Empty));
+        var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.OK, BirthResults("txn-1", string.Empty));
 
-        Assert.Equal(CtsBirthResultsState.Ready, results.State);
+        Assert.Equal(CtsValidationResultsState.Ready, results.State);
         Assert.Empty(results.AcceptedRows);
         Assert.Empty(results.RejectedRows);
     }
@@ -319,27 +343,30 @@ public class CtsWebClientTests
     [InlineData("<BirthResults xmlns=\"http://defra.bcms.ctws/register_births_request_results\"/>")]
     [InlineData("<BirthResults xmlns=\"http://defra.bcms.ctws/register_births_request_results\"><Results TxnId=\"t\"><Accepted><Accept RowNum=\"x\"/></Accepted></Results></BirthResults>")]
     [InlineData("<BirthResults xmlns=\"http://defra.bcms.ctws/register_births_request_results\"><Results TxnId=\"t\"><Rejected><Reject><Causes/></Reject></Rejected></Results></BirthResults>")]
-    public void ParseBirthResultsResponse_WhenTheResultIsNotValidBirthResults_ReturnsAnInvalidResponse(string inner)
+    public void ParseResultsResponse_WhenTheResultIsNotValidBirthResults_ReturnsAnInvalidResponse(string inner)
     {
-        var results = CtsWebClient.ParseBirthResultsResponse(HttpStatusCode.OK, Wrap(inner));
+        var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.OK, Wrap(inner));
 
-        Assert.Equal(CtsBirthResultsState.Failed, results.State);
+        Assert.Equal(CtsValidationResultsState.Failed, results.State);
         Assert.Equal(CtsSubmitResult.InvalidResponseCode, results.ErrorCode);
         Assert.False(results.IsTransient);
     }
 
     [Fact]
-    public void ParseBirthResultsResponse_WhenTheTransportFails_ReturnsTheFailure()
+    public void ParseResultsResponse_WhenTheTransportFails_ReturnsTheFailure()
     {
-        var results = CtsWebClient.ParseBirthResultsResponse(HttpStatusCode.InternalServerError, "<html>down</html>");
+        var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.InternalServerError, "<html>down</html>");
 
-        Assert.Equal(CtsBirthResultsState.Failed, results.State);
+        Assert.Equal(CtsValidationResultsState.Failed, results.State);
         Assert.Equal(CtsSubmitResult.UnavailableCode, results.ErrorCode);
         Assert.True(results.IsTransient);
     }
 
     internal static string BirthResults(string txnId, string rows) => Wrap(
         $"""<BirthResults xmlns="http://defra.bcms.ctws/register_births_request_results" SchemaVersion="1.0" ProgramName="CTS Webservices" ProgramVersion="1h" ResponseTimeStamp="2026-11-18T10:00:00Z"><Results TxnId="{txnId}">{rows}</Results></BirthResults>""");
+
+    internal static string MovementResults(string txnId, string rows) => Wrap(
+        $"""<MovResults xmlns="http://defra.bcms.ctws/register_movements_request_results" SchemaVersion="1.0" ProgramName="CTS Webservices" ProgramVersion="1h" ResponseTimeStamp="2026-11-18T10:00:00Z"><Results TxnId="{txnId}">{rows}</Results></MovResults>""");
 
     internal static string Receipt(long number) => Wrap(
         $"""<MsgReceipt xmlns="http://defra.bcms.ctws/asynchronous_receipt" SchemaVersion="1.0" ProgramName="CTS Webservices" ProgramVersion="1h" ResponseTimeStamp="2026-11-16T10:00:00Z"><Receipt Num="{number}"/></MsgReceipt>""");
@@ -352,7 +379,7 @@ public class CtsWebClientTests
         return $"""<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><TransferDataHexResponse xmlns="http://www.defra.gov.uk"><TransferDataHexResult>{data}</TransferDataHexResult></TransferDataHexResponse></soap:Body></soap:Envelope>""";
     }
 
-    private static string Payload() => CtsBirthRequestBuilder.Build(CtsBirthRequestBuilderTests.Bundle(1), DateTimeOffset.UtcNow);
+    private static string Payload() => CtsBirthRequestBuilder.Build(CtsRequestBuilderTests.BirthsOf(1), DateTimeOffset.UtcNow);
 
 #pragma warning disable CA5351, S4790
     private static string Md5(string value) => Convert.ToHexStringLower(MD5.HashData(Encoding.ASCII.GetBytes(value)));

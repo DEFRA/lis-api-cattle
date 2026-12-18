@@ -2,17 +2,18 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Tests;
+namespace Defra.Livestock.Api.Tests;
 
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
-using Defra.Lis.Api.Configurations;
-using Defra.Lis.Api.Models.Requests;
-using Defra.Lis.Api.Models.Responses;
-using Defra.Lis.Api.Services;
-using Defra.Lis.Api.Tests.Upstream;
-using Defra.Lis.Api.Validation;
+using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Models.Responses;
+using Defra.Livestock.Api.Services;
+using Defra.Livestock.Api.Tests.Upstream;
+using Defra.Livestock.Api.Validation;
+using Defra.Livestock.Integrations.Krds;
+using Defra.Livestock.Integrations.Krds.Models;
 using Defra.Livestock.Sdk.Core.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Exceptions;
 using Defra.Livestock.Sdk.Strategies.Operations;
@@ -124,8 +125,8 @@ public class KrdsServiceTests
                                                """;
 
     private const string TestClient = "krds-client";
-    private const string TestPassphrase = "krds-passphrase";
-    private const string TestGatewayKey = "krds-gateway-key";
+    private static readonly string TestPassphrase = TestSecrets.Create();
+    private static readonly string TestGatewayKey = TestSecrets.Create();
 
     private static readonly KrdsApiOptions Options = new()
     {
@@ -1174,16 +1175,16 @@ public class KrdsServiceTests
     public async Task GetHoldingAsync_ThrowsCircuitBreakerOpenException_WhenCircuitBreakerIsOpen()
     {
         // Arrange
-        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsService>>();
-        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsService>>();
+        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsClient>>();
+        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsClient>>();
 
         cbFactoryMock.Setup(f => f.BuildCircuitBreakerStrategy()).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCircuitKey("get-holding-from-krds")).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCancellationToken(It.IsAny<CancellationToken>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<HoldingDetailedResponse>>>()))
+        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<KrdsHolding>>>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.Execute<HoldingDetailedResponse>())
+        cbStrategyMock.Setup(s => s.Execute<KrdsHolding>())
             .ThrowsAsync(new CircuitBreakerOpenException("Circuit is open"));
 
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
@@ -1197,17 +1198,17 @@ public class KrdsServiceTests
     public async Task SearchHoldingsAsync_ThrowsCircuitBreakerOpenException_WhenCircuitBreakerIsOpen()
     {
         // Arrange
-        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsService>>();
-        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsService>>();
+        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsClient>>();
+        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsClient>>();
 
         cbFactoryMock.Setup(f => f.BuildCircuitBreakerStrategy()).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCircuitKey("search-holdings-from-krds")).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCancellationToken(It.IsAny<CancellationToken>()))
             .Returns(cbStrategyMock.Object);
         cbStrategyMock
-            .Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<PaginatedResponse<HoldingResponse>>>>()))
+            .Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<KrdsPaginatedResult<KrdsHolding>>>>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.Execute<PaginatedResponse<HoldingResponse>>())
+        cbStrategyMock.Setup(s => s.Execute<KrdsPaginatedResult<KrdsHolding>>())
             .ThrowsAsync(new CircuitBreakerOpenException("Circuit is open"));
 
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
@@ -1221,16 +1222,16 @@ public class KrdsServiceTests
     public async Task GetUserAccountAsync_ThrowsCircuitBreakerOpenException_WhenCircuitBreakerIsOpen()
     {
         // Arrange
-        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsService>>();
-        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsService>>();
+        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsClient>>();
+        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsClient>>();
 
         cbFactoryMock.Setup(f => f.BuildCircuitBreakerStrategy()).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCircuitKey("get-user-account-from-krds")).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCancellationToken(It.IsAny<CancellationToken>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<UserDetailsResponse>>>()))
+        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<KrdsUserAccount>>>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.Execute<UserDetailsResponse>())
+        cbStrategyMock.Setup(s => s.Execute<KrdsUserAccount>())
             .ThrowsAsync(new CircuitBreakerOpenException("Circuit is open"));
 
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
@@ -1244,16 +1245,16 @@ public class KrdsServiceTests
     public async Task EnsureUserAccountAsync_ThrowsCircuitBreakerOpenException_WhenCircuitBreakerIsOpen()
     {
         // Arrange
-        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsService>>();
-        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsService>>();
+        var cbFactoryMock = new Mock<ICircuitBreakerStrategyFactory<KrdsClient>>();
+        var cbStrategyMock = new Mock<ICircuitBreakerStrategy<KrdsClient>>();
 
         cbFactoryMock.Setup(f => f.BuildCircuitBreakerStrategy()).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCircuitKey("ensure-user-account-in-krds")).Returns(cbStrategyMock.Object);
         cbStrategyMock.Setup(s => s.WithCancellationToken(It.IsAny<CancellationToken>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<UserDetailsResponse>>>()))
+        cbStrategyMock.Setup(s => s.WithAction(It.IsAny<Func<CancellationToken, Task<KrdsUserAccount>>>()))
             .Returns(cbStrategyMock.Object);
-        cbStrategyMock.Setup(s => s.Execute<UserDetailsResponse>())
+        cbStrategyMock.Setup(s => s.Execute<KrdsUserAccount>())
             .ThrowsAsync(new CircuitBreakerOpenException("Circuit is open"));
 
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
@@ -1368,17 +1369,17 @@ public class KrdsServiceTests
         FamilyName = "Farmer",
     };
 
-    private static KrdsApiOptions WithGatewayKey(string gatewayApiKey = TestGatewayKey) => new()
+    private static KrdsApiOptions WithGatewayKey(string? gatewayApiKey = null) => new()
     {
         BaseUrl = Options.BaseUrl,
         ClientId = Options.ClientId,
         ClientSecret = Options.ClientSecret,
-        GatewayApiKey = gatewayApiKey,
+        GatewayApiKey = gatewayApiKey ?? TestGatewayKey,
     };
 
     private KrdsService CreateService(
         KrdsApiOptions? apiOptions = null,
-        ICircuitBreakerStrategyFactory<KrdsService>? cbStrategyFactory = null)
+        ICircuitBreakerStrategyFactory<KrdsClient>? cbStrategyFactory = null)
     {
         var options = apiOptions ?? Options;
         if (options.CircuitBreakerConsecutiveFailureThreshold is null && options.CircuitBreakerFailureRatio is null)
@@ -1404,11 +1405,12 @@ public class KrdsServiceTests
             handler,
             services => services.AddSingleton(Microsoft.Extensions.Options.Options.Create(options)));
 
-        return new KrdsService(
-            provider.GetRequiredService<IRestStrategyFactory<KrdsService>>(),
-            cbStrategyFactory ?? provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsService>>(),
-            new HoldingSearchRequestValidator(),
+        var client = new KrdsClient(
+            provider.GetRequiredService<IRestStrategyFactory<KrdsClient>>(),
+            cbStrategyFactory ?? provider.GetRequiredService<ICircuitBreakerStrategyFactory<KrdsClient>>(),
             Microsoft.Extensions.Options.Options.Create(options),
-            NullLogger<KrdsService>.Instance);
+            NullLogger<KrdsClient>.Instance);
+
+        return new KrdsService(client, new HoldingSearchRequestValidator());
     }
 }

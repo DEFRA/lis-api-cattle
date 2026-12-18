@@ -2,7 +2,7 @@
 // Copyright (c) Defra. All rights reserved.
 // </copyright>
 
-namespace Defra.Lis.Api.Configurations.Metadata;
+namespace Defra.Livestock.Api.Configurations.Metadata;
 
 public sealed class PublicApiMetadata
 {
