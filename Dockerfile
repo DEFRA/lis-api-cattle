@@ -6,12 +6,12 @@ FROM mcr.microsoft.com/dotnet/sdk:${PARENT_VERSION} AS build
 WORKDIR /src
 COPY . .
 WORKDIR "/src"
-RUN dotnet test --solution Cattle.slnx --filter-not-trait "Category=Integration"
+RUN dotnet test --solution api-cattle.slnx --filter-not-trait "Category=Integration"
 RUN dotnet publish src/Api -c Release -o /app/publish /p:UseAppHost=false
 
 # Final production image
 FROM mcr.microsoft.com/dotnet/aspnet:${PARENT_VERSION} AS production
-ARG PORT 
+ARG PORT
 WORKDIR /app
 
 # Add curl to template, CDP PLATFORM HEALTHCHECK REQUIREMENT
@@ -26,4 +26,4 @@ ENV ASPNETCORE_URLS=http://+:${PORT}
 
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "Defra.Lis.Api.dll"]
+ENTRYPOINT ["dotnet", "Defra.Livestock.Api.dll"]
