@@ -182,7 +182,7 @@ public class MoveBundleHandlerTests
         Assert.Null(journey.OnStatus);
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Equal(AnimalStatuses.Dead, stored.Status);
+        Assert.True(stored.IsDead);
         Assert.Equal(Moved, stored.DateOfDeath);
         Assert.Null(stored.CurrentCph);
 
@@ -202,7 +202,7 @@ public class MoveBundleHandlerTests
         await Handle(message);
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Equal(AnimalStatuses.Dead, stored.Status);
+        Assert.True(stored.IsDead);
         Assert.Equal(Abattoir, stored.DeathCph);
         Assert.Equal(Moved.AddDays(-1), stored.DateOfDeath);
         Assert.Equal("fallen stock", stored.DeathReason);
@@ -221,7 +221,7 @@ public class MoveBundleHandlerTests
         Assert.Equal(MovementReasons.Death, journey.Reason);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(AnimalStatuses.Dead, (await LoadAnimalAsync(animal.Id)).Status);
+        Assert.True((await LoadAnimalAsync(animal.Id)).IsDead);
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public class MoveBundleHandlerTests
         Assert.Equal(Abattoir, journey.OnCph);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Equal(AnimalStatuses.Dead, stored.Status);
+        Assert.True(stored.IsDead);
         Assert.Null(stored.CurrentCph);
     }
 

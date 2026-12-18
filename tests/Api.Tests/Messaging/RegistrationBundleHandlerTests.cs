@@ -105,7 +105,7 @@ public class RegistrationBundleHandlerTests
         foreach (var submissionAnimal in stored.Animals)
         {
             var record = Assert.Single(records, r => r.SubmissionAnimalId == submissionAnimal.Id);
-            Assert.Equal(AnimalStatuses.Pending, record.Status);
+            Assert.Equal(AnimalStatus.NewId, record.StatusId);
             Assert.Equal(stored.Id, record.SubmissionId);
             Assert.Equal(CtsFormat.EarTag(submissionAnimal.EarTag), record.EarTag);
             Assert.Equal(submissionAnimal.DateBirth, record.DateBirth);
@@ -205,7 +205,7 @@ public class RegistrationBundleHandlerTests
         var movements = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
 
         var deadRecord = Assert.Single(records, r => r.IsDead);
-        Assert.Equal(AnimalStatuses.Dead, deadRecord.Status);
+        Assert.True(deadRecord.IsDead);
         Assert.Equal("10/081/1234", deadRecord.BirthCph);
         Assert.Null(deadRecord.CurrentCph);
         Assert.Equal("20/123/4567", deadRecord.DeathCph);

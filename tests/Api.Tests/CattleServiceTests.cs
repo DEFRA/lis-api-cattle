@@ -151,7 +151,7 @@ public class CattleServiceTests
         Assert.Equal("Female", animal.Sex);
         Assert.Equal("AA", animal.Breed);
         Assert.Equal("AA", animal.BreedCode);
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal("New", animal.Status);
     }
 
     [Fact]
@@ -169,7 +169,7 @@ public class CattleServiceTests
         var animal = Assert.Single(await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken));
 
         // CTS only adds to LIS's record: the animal stays pending until its passport is issued.
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal("New", animal.Status);
         var error = Assert.Single(animal.Errors);
         Assert.Equal("CTWS192", error.ErrorCode);
         Assert.Equal("Ear tag already allocated", error.ErrorText);

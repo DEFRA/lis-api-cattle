@@ -46,7 +46,7 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
 
         await using var check = postgres.CreateDbContext();
         var animal = await check.Set<Animal>().SingleAsync(a => a.EarTag == CtsFormat.EarTag(earTag), TestContext.Current.CancellationToken);
-        Assert.Equal(AnimalStatuses.Dead, animal.Status);
+        Assert.True(animal.IsDead);
         Assert.Null(animal.CurrentCph);
 
         var journeys = await check.Set<Movement>().Where(m => m.AnimalId == animal.Id).OrderBy(m => m.CreatedAt)

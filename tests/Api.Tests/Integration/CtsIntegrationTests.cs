@@ -81,7 +81,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(queue.Fetches);
 
         // CTS only adds to LIS's record: every animal stays pending until its passport is issued.
-        Assert.All(animals, a => Assert.Equal(AnimalStatuses.Pending, a.Status));
+        Assert.All(animals, a => Assert.Equal(AnimalStatus.NewId, a.StatusId));
         var error = Assert.Single(animals.Single(a => a.EarTag == rejectedTag).Errors);
         Assert.Equal(ValidationRuleCodes.Ctws014, error.ErrorCode);
         Assert.Equal(ValidationRuleCodes.GetDescription(ValidationRuleCodes.Ctws014), error.ErrorText);
@@ -123,7 +123,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         Assert.All(await LoadAnimalsAsync(births.SubmissionId), a =>
         {
             Assert.Equal(CtsStatuses.Failed, a.CtsStatus);
-            Assert.Equal(AnimalStatuses.Pending, a.Status);
+            Assert.Equal(AnimalStatus.NewId, a.StatusId);
             Assert.Equal("CTWS808", Assert.Single(a.Errors).ErrorCode);
         });
     }

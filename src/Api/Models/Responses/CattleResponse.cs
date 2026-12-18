@@ -54,9 +54,9 @@ public class CattleResponse
     public string? BreedName { get; set; }
 
     /// <summary>
-    /// Gets or sets the status of the animal.
+    /// Gets or sets the status of the animal's record: Unknown, New, Processing, Active or Suspended.
     /// </summary>
-    [Description("The status of the animal.")]
+    [Description("The status of the animal's record: Unknown, New, Processing, Active or Suspended.")]
     public string Status { get; set; } = string.Empty;
 
     /// <summary>

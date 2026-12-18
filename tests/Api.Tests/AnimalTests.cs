@@ -31,7 +31,7 @@ public class AnimalTests
 
         Assert.Equal(0, animal.Id); // assigned by the database when the animal is saved
         Assert.Equal("UK123456100001", animal.EarTag);
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
         Assert.Same(submission, animal.Submission);
         Assert.Same(submissionAnimal, animal.SubmissionAnimal);
         Assert.Equal(new DateOnly(2026, 2, 1), animal.DateBirth);
@@ -100,6 +100,92 @@ public class AnimalTests
         Assert.Equal(((string?)null, "AI bull"), (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName));
     }
 
+    [Fact]
+    public void Status_GoesNewProcessingActive_ThenBetweenActiveAndSuspendedAsOftenAsNeeded()
+    {
+        var animal = StoredEntities.Animal(1);
+        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
+
+        animal.StartProcessing("lis", At);
+        Assert.Equal(AnimalStatus.ProcessingId, animal.StatusId);
+        animal.Activate("lis", At);
+        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+
+        for (var i = 0; i < 2; i++)
+        {
+            animal.Suspend("TB test overdue", "officer", At);
+            Assert.Equal(AnimalStatus.SuspendedId, animal.StatusId);
+            animal.Unsuspend("officer", At);
+            Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+        }
+
+        Assert.Equal(At, animal.UpdatedAt);
+    }
+
+    [Fact]
+    public void Status_RecordsWhoGaveTheCurrentStatusAndWhy()
+    {
+        var animal = StoredEntities.Animal(1);
+        Assert.Equal("registrar", animal.StatusChangedBy); // the submitter, for the status it was created in
+        Assert.Null(animal.StatusReason);
+
+        animal.StartProcessing("lis", At);
+        animal.Activate("lis", At, reason: "passport issued");
+        Assert.Equal(("lis", "passport issued"), (animal.StatusChangedBy, animal.StatusReason));
+
+        animal.Suspend("  TB test overdue ", " officer ", At);
+        Assert.Equal(("officer", "TB test overdue"), (animal.StatusChangedBy, animal.StatusReason));
+
+        animal.Unsuspend("officer", At);
+        Assert.Equal(("officer", (string?)null), (animal.StatusChangedBy, animal.StatusReason));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" ")]
+    public void Suspend_NeedsAReason(string? reason)
+    {
+        var animal = AnimalIn(AnimalStatus.ActiveId);
+
+        Assert.ThrowsAny<ArgumentException>(() => animal.Suspend(reason!, "officer", At));
+        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+    }
+
+    [Theory]
+    [InlineData(AnimalStatus.NewId, "activate")]
+    [InlineData(AnimalStatus.NewId, "suspend")]
+    [InlineData(AnimalStatus.NewId, "unsuspend")]
+    [InlineData(AnimalStatus.ProcessingId, "process")]
+    [InlineData(AnimalStatus.ProcessingId, "suspend")]
+    [InlineData(AnimalStatus.ProcessingId, "unsuspend")]
+    [InlineData(AnimalStatus.ActiveId, "process")]
+    [InlineData(AnimalStatus.ActiveId, "activate")]
+    [InlineData(AnimalStatus.ActiveId, "unsuspend")]
+    [InlineData(AnimalStatus.SuspendedId, "process")]
+    [InlineData(AnimalStatus.SuspendedId, "activate")]
+    [InlineData(AnimalStatus.SuspendedId, "suspend")]
+    public void Status_RefusesAnyOtherChange_AndLeavesTheStatusAsItWas(short from, string change)
+    {
+        var animal = AnimalIn(from);
+
+        var refused = Assert.Throws<AnimalStatusTransitionException>(() => Change(animal, change));
+
+        Assert.Equal(from, refused.StatusId);
+        Assert.Equal(from, animal.StatusId);
+    }
+
+    [Fact]
+    public void RecordDeath_LeavesTheStatus_AndTheAnimalIsDeadFromItsDateOfDeath()
+    {
+        var animal = AnimalIn(AnimalStatus.ActiveId);
+        Assert.False(animal.IsDead);
+
+        animal.RecordDeath(new DateOnly(2026, 11, 20), At);
+
+        Assert.True(animal.IsDead);
+        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -124,7 +210,7 @@ public class AnimalTests
 
         Assert.True(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At));
         Assert.Equal(CtsStatuses.Accepted, animal.CtsStatus);
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
         Assert.Equal(At, animal.UpdatedAt);
 
         Assert.False(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At.AddMinutes(1)));
@@ -142,7 +228,7 @@ public class AnimalTests
             At));
 
         Assert.Equal(CtsStatuses.Rejected, animal.CtsStatus);
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
         Assert.Equal(At, animal.UpdatedAt);
         Assert.Equal(["CTWS003", "CTWS014"], animal.Errors.Select(e => e.ErrorCode).Order(StringComparer.Ordinal));
         Assert.All(animal.Errors, e =>
@@ -195,5 +281,35 @@ public class AnimalTests
     {
         var submissionAnimal = new Submission("REF-1003", "10/081/1234", "test user").AddAnimal("UK123456100001");
         return new Animal(submissionAnimal, "UK123456100001");
+    }
+
+    private static Animal AnimalIn(short statusId)
+    {
+        var animal = StoredEntities.Animal(1);
+        string[] path = statusId switch
+        {
+            AnimalStatus.ProcessingId => ["process"],
+            AnimalStatus.ActiveId => ["process", "activate"],
+            AnimalStatus.SuspendedId => ["process", "activate", "suspend"],
+            _ => [],
+        };
+        foreach (var change in path)
+        {
+            Change(animal, change);
+        }
+
+        return animal;
+    }
+
+    private static void Change(Animal animal, string change)
+    {
+        switch (change)
+        {
+            case "process": animal.StartProcessing("lis", At); break;
+            case "activate": animal.Activate("lis", At); break;
+            case "suspend": animal.Suspend("TB test overdue", "officer", At); break;
+            case "unsuspend": animal.Unsuspend("officer", At); break;
+            default: throw new ArgumentOutOfRangeException(nameof(change));
+        }
     }
 }

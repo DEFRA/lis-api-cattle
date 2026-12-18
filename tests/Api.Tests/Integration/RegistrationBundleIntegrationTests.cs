@@ -49,7 +49,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         Assert.Equal(stored.Animals.Select(a => a.Id).Order(), records.Select(r => r.SubmissionAnimalId).Order());
         Assert.All(records, r =>
         {
-            Assert.Equal(AnimalStatuses.Pending, r.Status);
+            Assert.Equal(AnimalStatus.NewId, r.StatusId);
             Assert.Equal(CtsStatuses.Pending, r.CtsStatus);
         });
         Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));

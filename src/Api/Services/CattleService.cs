@@ -213,7 +213,7 @@ public class CattleService : ICattleService
         Breed = animal.Breed?.Code,
         BreedCode = animal.Breed?.Code,
         BreedName = animal.Breed?.Description,
-        Status = animal.Status,
+        Status = AnimalStatus.DescriptionOf(animal.StatusId),
         Errors = animal.Errors
             .OrderBy(e => e.CreatedAt)
             .Select(e => new CattleErrorResponse { ErrorCode = e.ErrorCode, ErrorText = e.ErrorText, InvalidValue = e.InvalidValue })

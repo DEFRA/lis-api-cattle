@@ -31,9 +31,23 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
             .IsUnique()
             .HasDatabaseName("animal_ear_tag_unique");
 
-        builder.Property(e => e.Status)
-            .HasColumnName(nameof(Animal.Status).ToSnakeCase())
+        builder.Property(e => e.StatusId)
+            .HasColumnName("status_id")
             .IsRequired();
+
+        builder.HasOne(e => e.Status)
+            .WithMany()
+            .HasForeignKey(e => e.StatusId)
+            .HasConstraintName("animal_status_id_fk");
+
+        builder.HasIndex(e => e.StatusId)
+            .HasDatabaseName("animal_status_id_index");
+
+        builder.Property(e => e.StatusReason)
+            .HasColumnName(nameof(Animal.StatusReason).ToSnakeCase());
+
+        builder.Property(e => e.StatusChangedBy)
+            .HasColumnName(nameof(Animal.StatusChangedBy).ToSnakeCase());
 
         builder.Property(e => e.CtsStatus)
             .HasColumnName(nameof(Animal.CtsStatus).ToSnakeCase());

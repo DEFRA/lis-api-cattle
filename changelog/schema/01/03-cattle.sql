@@ -1,11 +1,18 @@
 --liquibase formatted sql
 
--- The LIS master record for each animal (LREG-1003), created 'pending' when the registration bundle that names it is
+-- The LIS master record for each animal (LREG-1003), created New when the registration bundle that names it is
 -- received and linked to the submission and submission animal that created it. An ear tag is never issued to two
 -- animals, so it identifies the record across every submission.
 --
+-- status_id is the record's state, from cattle.animal_status (its rows are in changelog/data). The application allows
+-- only New -> Processing -> Active, then Active -> Suspended and back, as often as needed. Unknown is for a record whose
+-- state is not known (one migrated from older data, say); nothing new is given it. status_reason and status_changed_by
+-- describe the current status, and are copied into animal_status_history by a trigger: one row when the animal is
+-- created and one each time its status changes, written only by the trigger.
+--
 -- current_cph and current_cph_since are a cached copy of the animal's movements: where it is now. birth_cph and the
--- death columns are kept apart from it. The dead status drives the animal's ear tag.
+-- death columns are kept apart from it. Death is not a status: an animal with a date_of_death is dead, whatever its
+-- status, and that drives the animal's ear tag.
 --
 -- cts_status is the CTS status LIS keeps on what it recorded: pending, sent (CTS returned a receipt), accepted or
 -- rejected (CTS's validation result), or failed (CTS rejected the whole request). CTS only enriches the record.
@@ -65,12 +72,25 @@ create table cattle.breed
 );
 --rollback drop table cattle.breed;
 
---changeset cedric.brasey:baseline-cattle-004-animal
+--changeset cedric.brasey:baseline-cattle-004-animal-status
+create table cattle.animal_status
+(
+  id          smallint not null,
+  code        text     not null,
+  description text     not null,
+  constraint animal_status_pk primary key (id),
+  constraint animal_status_code_unique unique (code)
+);
+--rollback drop table cattle.animal_status;
+
+--changeset cedric.brasey:baseline-cattle-005-animal
 create table cattle.animal
 (
   id                    bigint                   not null generated always as identity,
   ear_tag               text                     not null,
-  status                text                     not null default 'pending',
+  status_id             smallint                 not null default 1,
+  status_reason         text,
+  status_changed_by     text,
   cts_status            text,
   date_birth            date,
   sex_id                smallint                 not null default 0,
@@ -92,16 +112,17 @@ create table cattle.animal
   constraint animal_submission_animal_id_fk foreign key (submission_animal_id) references intake.submission_animal (id),
   constraint animal_sex_id_fk foreign key (sex_id) references cattle.sex (id),
   constraint animal_breed_id_fk foreign key (breed_id) references cattle.breed (id),
-  constraint animal_status_check check (status in ('pending', 'registered', 'error', 'dead')),
+  constraint animal_status_id_fk foreign key (status_id) references cattle.animal_status (id),
   constraint animal_cts_status_check check (cts_status in ('pending', 'sent', 'accepted', 'rejected', 'failed'))
 );
 
 create index animal_submission_id_index on cattle.animal (submission_id);
 create index animal_current_cph_index on cattle.animal (current_cph);
 create index animal_breed_id_index on cattle.animal (breed_id);
+create index animal_status_id_index on cattle.animal (status_id);
 --rollback drop table cattle.animal;
 
---changeset cedric.brasey:baseline-cattle-005-identity-type
+--changeset cedric.brasey:baseline-cattle-006-identity-type
 create table cattle.identity_type
 (
   id          smallint not null,
@@ -112,7 +133,7 @@ create table cattle.identity_type
 );
 --rollback drop table cattle.identity_type;
 
---changeset cedric.brasey:baseline-cattle-006-animal-identity
+--changeset cedric.brasey:baseline-cattle-007-animal-identity
 create table cattle.animal_identity
 (
   id               bigint                   not null generated always as identity,
@@ -137,7 +158,7 @@ create index animal_identity_animal_id_index on cattle.animal_identity (animal_i
 create unique index animal_identity_current_unique on cattle.animal_identity (animal_id) where valid_to is null;
 --rollback drop table cattle.animal_identity;
 
---changeset cedric.brasey:baseline-cattle-007-relationship-type
+--changeset cedric.brasey:baseline-cattle-008-relationship-type
 create table cattle.relationship_type
 (
   id          smallint not null,
@@ -148,7 +169,7 @@ create table cattle.relationship_type
 );
 --rollback drop table cattle.relationship_type;
 
---changeset cedric.brasey:baseline-cattle-008-animal-relationship
+--changeset cedric.brasey:baseline-cattle-009-animal-relationship
 create table cattle.animal_relationship
 (
   id                   bigint                   not null generated always as identity,
@@ -172,7 +193,7 @@ create index animal_relationship_related_animal_id_index on cattle.animal_relati
 create index animal_relationship_related_ear_tag_index on cattle.animal_relationship (related_ear_tag);
 --rollback drop table cattle.animal_relationship;
 
---changeset cedric.brasey:baseline-cattle-009-animal-error
+--changeset cedric.brasey:baseline-cattle-010-animal-error
 create table cattle.animal_error
 (
   id            bigint                   not null generated always as identity,
@@ -189,7 +210,70 @@ create table cattle.animal_error
 );
 --rollback drop table cattle.animal_error;
 
---changeset cedric.brasey:baseline-cattle-010-grants
+--changeset cedric.brasey:baseline-cattle-011-animal-status-history
+--comment: one row per status change of an animal, and one for the status it was created in; written only by the trigger
+create table cattle.animal_status_history
+(
+  id                 bigint                   not null generated always as identity,
+  animal_id          bigint                   not null,
+  previous_status_id smallint,
+  status_id          smallint                 not null,
+  reason             text,
+  changed_by         text,
+  created_at         timestamp with time zone not null default clock_timestamp(),
+  constraint animal_status_history_pk primary key (id),
+  constraint animal_status_history_animal_id_fk foreign key (animal_id) references cattle.animal (id) on delete cascade,
+  constraint animal_status_history_status_id_fk foreign key (status_id) references cattle.animal_status (id),
+  constraint animal_status_history_previous_status_id_fk foreign key (previous_status_id) references cattle.animal_status (id)
+);
+
+create index animal_status_history_animal_id_created_at_index on cattle.animal_status_history (animal_id, created_at);
+--rollback drop table cattle.animal_status_history;
+
+--changeset cedric.brasey:baseline-cattle-012-animal-status-history-triggers splitStatements:false
+--comment: a history row is written when an animal is created or its status changes, and only then
+create function cattle.record_animal_status_transition() returns trigger
+  language plpgsql as
+$$
+begin
+  insert into cattle.animal_status_history (animal_id, previous_status_id, status_id, reason, changed_by)
+  values (new.id, case when tg_op = 'UPDATE' then old.status_id end, new.status_id, new.status_reason,
+          new.status_changed_by);
+  return null;
+end;
+$$;
+
+create trigger animal_status_insert_history
+  after insert on cattle.animal
+  for each row execute function cattle.record_animal_status_transition();
+
+create trigger animal_status_update_history
+  after update of status_id on cattle.animal
+  for each row when (old.status_id is distinct from new.status_id)
+  execute function cattle.record_animal_status_transition();
+
+-- History is written only by the transition trigger, so animal.status_id always matches the latest entry.
+create function cattle.prevent_direct_animal_status_history_write() returns trigger
+  language plpgsql as
+$$
+begin
+  if pg_trigger_depth() < 2 then
+    raise exception 'animal_status_history is maintained automatically; change animal.status_id instead';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger animal_status_history_no_direct_write
+  before insert or update on cattle.animal_status_history
+  for each row execute function cattle.prevent_direct_animal_status_history_write();
+--rollback drop trigger animal_status_history_no_direct_write on cattle.animal_status_history;
+--rollback drop function cattle.prevent_direct_animal_status_history_write();
+--rollback drop trigger animal_status_update_history on cattle.animal;
+--rollback drop trigger animal_status_insert_history on cattle.animal;
+--rollback drop function cattle.record_animal_status_transition();
+
+--changeset cedric.brasey:baseline-cattle-013-grants
 --comment: the default privileges cover tables the DDL role creates; this also covers a run as any other role
 grant select, insert, update, delete on all tables in schema cattle to lis_api_cattle;
 grant usage, select on all sequences in schema cattle to lis_api_cattle;

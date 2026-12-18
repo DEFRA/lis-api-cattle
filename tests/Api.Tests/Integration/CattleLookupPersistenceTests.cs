@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 public sealed class CattleLookupPersistenceTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     [Fact]
-    public async Task TheChangelog_LoadsTheSexesAndTheCtsBreeds()
+    public async Task TheChangelog_LoadsTheSexesTheCtsBreedsAndTheAnimalStatuses()
     {
         await using var db = postgres.CreateDbContext();
 
@@ -23,6 +23,9 @@ public sealed class CattleLookupPersistenceTests(PostgresFixture postgres) : ICl
             [(Sex.UnknownId, "Unknown"), (Sex.MaleId, "Male"), (Sex.FemaleId, "Female")],
             (await db.Set<Sex>().OrderBy(s => s.Id).ToListAsync(TestContext.Current.CancellationToken)).Select(s => (s.Id, s.Description)));
         Assert.Equal(279, await db.Set<Breed>().CountAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(
+            [(AnimalStatus.UnknownId, "UNKNOWN"), (AnimalStatus.NewId, "NEW"), (AnimalStatus.ProcessingId, "PROCESSING"), (AnimalStatus.ActiveId, "ACTIVE"), (AnimalStatus.SuspendedId, "SUSPENDED")],
+            (await db.Set<AnimalStatus>().OrderBy(s => s.Id).ToListAsync(TestContext.Current.CancellationToken)).Select(s => (s.Id, s.Code)));
 
         var angus = await db.Set<Breed>().SingleAsync(b => b.Code == "AA", TestContext.Current.CancellationToken);
         Assert.Equal((1, "Aberdeen Angus", false, true), (angus.Id, angus.Description, angus.IsDairy, angus.IsAvailable));

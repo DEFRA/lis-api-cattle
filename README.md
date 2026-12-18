@@ -181,7 +181,7 @@ split into one schema per domain:
 |---|---|---|
 | `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
 | `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
-| `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
+| `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `animal_status`, `animal_status_history`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
 | `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
 | `cts` | `request` | The temporary CTS integration's requests |
 
@@ -205,6 +205,15 @@ application. A tag only ever identifies one animal, and the API finds an animal 
 (`AnimalFinder`, and the animal locker). `eartag_id` links the tag to the issued tag in `eartag.eartag`; it is null for
 a tag LIS did not issue, such as the foreign tag an imported animal arrived with. `identity_type_id` says whether the tag
 is UK or foreign (`cattle.identity_type`).
+
+An animal's `status_id` points at `cattle.animal_status`: Unknown (0), New (1), Processing (2), Active (3) and
+Suspended (4). A record is created New and the application allows only New → Processing → Active, then Active →
+Suspended and back as often as needed (suspension is mostly by hand, though some events may do it). Unknown is for a
+record whose state is not known, such as one migrated from older data. Each change takes who made it and, for a
+suspension, why (`status_changed_by` and `status_reason` on the animal), and a trigger copies them into
+`cattle.animal_status_history`: one row for the status the animal was created in and one per change, as
+`eartag.eartag_history` does for ear tags. Nothing else can write to the history. Death is not a status: an animal with a
+`date_of_death` is dead, whatever its status, and that is what blocks its moves and makes its ear tag `DEAD`.
 
 A calf's genetic dam, surrogate dam and sire are `cattle.animal_relationship` rows, one each. The parent's tag is kept
 as declared (`related_ear_tag`, in CTS form), and `related_animal_id` links the parent's record once LIS holds an
@@ -239,14 +248,14 @@ Registration bundles:
   goes to the dead-letter queue. For each message `RegistrationBundleHandler`, in one transaction keyed by the
   submission ID (so a redelivered message is not stored twice):
   1. stores the bundle and its animals (status `submitted`);
-  2. creates a `pending` animal record for each animal whose ear tag is not already allocated, places it on the birth
+  2. creates a `New` animal record for each animal whose ear tag is not already allocated, places it on the birth
      holding and records its birth journey. An animal whose tag is allocated, or repeated in the bundle, is marked
      `error` (`CTWS192`, `CTWS204`) and gets no record; if every animal is turned down the bundle is `error`;
   3. for an animal with a `death` block, records it `dead` with its death holding, date and reason, and a death
      journey off its birth holding;
   4. marks the ear tag of each new animal record `USED` (then `DEAD` for an animal registered dead), if the tag is in
      the `eartag` table and `NEW`. Any other tag is left unchanged and does not stop the registration.
-  The animals stay `pending` until their passports are issued (still to be defined). CTS is told about the births
+  The animals stay `New` until their passports are issued (still to be defined). CTS is told about the births
   through the cattle events, after the bundle is stored (`BirthsRecorded`, then `DeathsRecorded` for animals
   registered dead; see [CTS](#cts)).
 - The message is deleted only after the bundle is stored. A database failure or an unreadable message leaves it on
@@ -342,7 +351,7 @@ every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` mess
 The answers are recorded on LIS's records by the API's `CtsOutcomeRecorder` (`ICtsOutcomeRecorder`): the
 `cts_status` of each animal a registration created, or of the movement side a move bundle reported (`pending`,
 `sent`, `accepted`, `rejected` or `failed`), with CTS's errors on the animal (source `cts`) or the movement side. No
-other status changes: an animal CTS rejects stays `pending`, and a move CTS rejects stands in LIS, for reconciling.
+other status changes: an animal CTS rejects keeps its status, and a move CTS rejects stands in LIS, for reconciling.
 Recording the same answer again changes nothing, and a final answer is never taken back to `sent`.
 
 Each message is retried by SQS until it succeeds and goes to the CTS dead-letter queue after the queue's
