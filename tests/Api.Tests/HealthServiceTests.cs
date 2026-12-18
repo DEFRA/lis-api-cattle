@@ -119,7 +119,7 @@ public sealed class HealthServiceTests : IDisposable
         // Arrange
         var options = new DbContextOptionsBuilder<CattleDbContext>()
             .UseNpgsql(
-                "Host=nonexistent-host-for-health-test;Database=db;Username=u;Password=p;Timeout=1;CommandTimeout=1")
+                $"Host=nonexistent-host-for-health-test;Database=db;Username=u;Password={TestSecrets.Create()};Timeout=1;CommandTimeout=1")
             .Options;
 
         await using var dbContext = new CattleDbContext(options);
@@ -141,7 +141,7 @@ public sealed class HealthServiceTests : IDisposable
     {
         // Arrange
         var options = new DbContextOptionsBuilder<CattleDbContext>()
-            .UseNpgsql("Host=192.0.2.1;Database=db;Username=u;Password=p;Timeout=10;CommandTimeout=10")
+            .UseNpgsql($"Host=192.0.2.1;Database=db;Username=u;Password={TestSecrets.Create()};Timeout=10;CommandTimeout=10")
             .Options;
 
         await using var dbContext = new CattleDbContext(options);

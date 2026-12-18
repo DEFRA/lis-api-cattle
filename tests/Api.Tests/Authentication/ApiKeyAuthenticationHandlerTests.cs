@@ -101,12 +101,13 @@ public class ApiKeyAuthenticationHandlerTests
     {
         await using var app = await StartAppAsync();
 
-        await SendAsync(app, "/protected", "presented-secret-value");
+        var presentedKey = TestSecrets.Create();
+        await SendAsync(app, "/protected", presentedKey);
         await SendAsync(app, "/protected", TestAuthentication.ApiKey);
         await app.GetTestClient().GetAsync("/protected", TestContext.Current.CancellationToken);
 
         Assert.NotEmpty(logs.Messages);
-        Assert.DoesNotContain(logs.Messages, message => message.Contains("presented-secret-value", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Messages, message => message.Contains(presentedKey, StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Messages, message => message.Contains(TestAuthentication.ApiKey, StringComparison.Ordinal));
     }
 

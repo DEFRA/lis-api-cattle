@@ -31,7 +31,7 @@ public class CorrelationIdMiddlewareTests
 {
     private const string CorrelationId = "corr-598";
     private const string TestClient = "krds-client";
-    private const string TestPassphrase = "krds-passphrase";
+    private static readonly string TestPassphrase = TestSecrets.Create();
 
     [Fact]
     public async Task Request_WithoutTheHeader_IsRejectedWith400BeforeReachingTheEndpoint()

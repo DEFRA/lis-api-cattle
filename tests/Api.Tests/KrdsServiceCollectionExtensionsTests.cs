@@ -38,7 +38,7 @@ public class KrdsServiceCollectionExtensionsTests
             {
                 ["KrdsApi:BaseUrl"] = "http://krds.test/",
                 ["KrdsApi:ClientId"] = "krds-client",
-                ["KrdsApi:ClientSecret"] = "krds-passphrase",
+                ["KrdsApi:ClientSecret"] = TestSecrets.Create(),
             })
             .Build();
 

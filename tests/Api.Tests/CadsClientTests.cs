@@ -47,13 +47,14 @@ public class CadsClientTests
     public async Task NotifyMovesAsync_SendsTheGatewayApiKeyWhenConfigured()
     {
         // Arrange
+        var gatewayApiKey = TestSecrets.Create();
         handler.RespondWith(HttpStatusCode.Accepted);
 
         // Act
-        await CreateClient(gatewayApiKey: "cads-gateway-key").NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken);
+        await CreateClient(gatewayApiKey).NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["cads-gateway-key"], Assert.Single(handler.Requests).Headers.GetValues("x-api-key"));
+        Assert.Equal([gatewayApiKey], Assert.Single(handler.Requests).Headers.GetValues("x-api-key"));
     }
 
     [Fact]
@@ -82,7 +83,7 @@ public class CadsClientTests
         {
             BaseUrl = "http://cads.test/cads/",
             ClientId = "cads-client",
-            ClientSecret = "cads-passphrase",
+            ClientSecret = TestSecrets.Create(),
             GatewayApiKey = gatewayApiKey,
             CircuitBreakerConsecutiveFailureThreshold = 5,
         });

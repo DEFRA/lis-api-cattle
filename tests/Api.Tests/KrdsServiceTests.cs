@@ -125,8 +125,8 @@ public class KrdsServiceTests
                                                """;
 
     private const string TestClient = "krds-client";
-    private const string TestPassphrase = "krds-passphrase";
-    private const string TestGatewayKey = "krds-gateway-key";
+    private static readonly string TestPassphrase = TestSecrets.Create();
+    private static readonly string TestGatewayKey = TestSecrets.Create();
 
     private static readonly KrdsApiOptions Options = new()
     {
@@ -1369,12 +1369,12 @@ public class KrdsServiceTests
         FamilyName = "Farmer",
     };
 
-    private static KrdsApiOptions WithGatewayKey(string gatewayApiKey = TestGatewayKey) => new()
+    private static KrdsApiOptions WithGatewayKey(string? gatewayApiKey = null) => new()
     {
         BaseUrl = Options.BaseUrl,
         ClientId = Options.ClientId,
         ClientSecret = Options.ClientSecret,
-        GatewayApiKey = gatewayApiKey,
+        GatewayApiKey = gatewayApiKey ?? TestGatewayKey,
     };
 
     private KrdsService CreateService(

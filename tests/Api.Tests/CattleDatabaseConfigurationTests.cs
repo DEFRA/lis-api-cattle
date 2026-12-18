@@ -16,7 +16,7 @@ public class CattleDatabaseConfigurationTests
 {
     // PostgresOptions is internal to the SDK, so these tests read its configuration section directly.
     private const string PostgresSection = "Postgres";
-    private const string LocalConnectionString = "Host=localhost;Port=5432;Database=lis_api_cattle;Username=test;Password=test";
+    private static readonly string LocalConnectionString = $"Host=localhost;Port=5432;Database=lis_api_cattle;Username=test;Password={TestSecrets.Create()}";
 
     [Fact]
     public void AppSettings_PostgresSection_HasCdpPlaceholders()
