@@ -81,7 +81,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         Assert.Empty(queue.Fetches);
 
         // CTS only adds to LIS's record: every animal stays pending until its passport is issued.
-        Assert.All(animals, a => Assert.Equal(AnimalStatuses.Pending, a.Status));
+        Assert.All(animals, a => Assert.Equal(AnimalStatus.NewId, a.StatusId));
         var error = Assert.Single(animals.Single(a => a.EarTag == rejectedTag).Errors);
         Assert.Equal(ValidationRuleCodes.Ctws014, error.ErrorCode);
         Assert.Equal(ValidationRuleCodes.GetDescription(ValidationRuleCodes.Ctws014), error.ErrorText);
@@ -123,7 +123,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         Assert.All(await LoadAnimalsAsync(births.SubmissionId), a =>
         {
             Assert.Equal(CtsStatuses.Failed, a.CtsStatus);
-            Assert.Equal(AnimalStatuses.Pending, a.Status);
+            Assert.Equal(AnimalStatus.NewId, a.StatusId);
             Assert.Equal("CTWS808", Assert.Single(a.Errors).ErrorCode);
         });
     }
@@ -323,7 +323,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         await using var db = postgres.CreateDbContext();
         return await db.Set<Animal>()
             .Include(a => a.Errors)
-            .Where(a => a.SubmissionId == submissionId)
+            .Where(a => a.Submission!.Reference == submissionId)
             .AsSplitQuery()
             .ToListAsync(TestContext.Current.CancellationToken);
     }
@@ -335,7 +335,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         var rows = await (
                 from movement in db.Set<Movement>()
                 join animal in db.Set<Animal>() on movement.AnimalId equals animal.Id
-                where animal.SubmissionId == registrationId && movement.Reason == reason
+                where animal.Submission!.Reference == registrationId && movement.Reason == reason
                 select new { animal.EarTag, Movement = movement })
             .ToListAsync(TestContext.Current.CancellationToken);
         return rows.ConvertAll(r => (r.EarTag, r.Movement));

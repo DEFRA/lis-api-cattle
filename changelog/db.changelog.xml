@@ -4,16 +4,16 @@
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
                       http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.6.xsd">
-    <include file="schema/01/initial.sql" />
-    <include file="schema/02/update_status_check.sql" />
-    <include file="schema/03/cts_requests.sql" />
-    <include file="schema/04/cts_results_polling.sql" />
-    <include file="schema/05/eartag_initial_build.sql" />
-    <include file="schema/06/animals.sql" />
-    <include file="schema/07/eartag_lifecycle.sql" />
-    <include file="schema/08/movements.sql" />
-    <include file="schema/09/cts_schema.sql" />
+    <include file="schema/01/00-roles.sql" />
+    <include file="schema/01/01-eartag.sql" />
+    <include file="schema/01/02-intake.sql" />
+    <include file="schema/01/03-cattle.sql" />
+    <include file="schema/01/04-movement.sql" />
+    <include file="schema/01/05-cts.sql" />
 
-    <!-- must be last -->
+    <!-- Preload data, one file per table: after every schema change, and run on every update (runAlways). -->
+    <includeAll path="data/" relativeToChangelogFile="true" />
+
+    <!-- Test container seed, only with the testcontainer context. Must be last: it needs the preload data. -->
     <include file="schema/testcontainer.postgresql.sql" />
 </databaseChangeLog>

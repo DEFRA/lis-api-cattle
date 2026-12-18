@@ -24,26 +24,26 @@ public class Movement
     {
     }
 
-    private Movement(Guid animalId, string reason, string changedBy, DateTimeOffset at)
+    private Movement(Animal animal, string reason, string changedBy, DateTimeOffset at)
     {
-        if (animalId == Guid.Empty)
-        {
-            throw new ArgumentException("Animal ID must be valid.", nameof(animalId));
-        }
-
+        ArgumentNullException.ThrowIfNull(animal);
         ArgumentException.ThrowIfNullOrWhiteSpace(reason);
         ArgumentException.ThrowIfNullOrWhiteSpace(changedBy);
 
-        Id = Guid.NewGuid();
-        AnimalId = animalId;
+        Animal = animal;
+        AnimalId = animal.Id;
         Reason = reason;
         LastChangedBy = changedBy;
         CreatedAt = at;
     }
 
-    public Guid Id { get; private set; }
+    /// <summary>Gets the ID, assigned by the database when the movement is first saved.</summary>
+    public long Id { get; }
 
-    public Guid AnimalId { get; private set; }
+    public long AnimalId { get; }
+
+    /// <summary>Gets the animal, when it is loaded or the movement is new.</summary>
+    public Animal? Animal { get; private set; }
 
     /// <summary>Gets why the animal made the journey (see <see cref="MovementReasons"/>).</summary>
     public string Reason { get; private set; } = string.Empty;
@@ -62,7 +62,10 @@ public class Movement
 
     public string? OffConfirmedBy { get; private set; }
 
-    public Guid? OffSubmissionId { get; private set; }
+    public long? OffSubmissionId { get; private set; }
+
+    /// <summary>Gets the bundle that reported the off side, when it is loaded or was set by this instance.</summary>
+    public Submission? OffSubmission { get; private set; }
 
     /// <summary>Gets whether CTS has been told about the off side (see <see cref="CtsStatuses"/>).</summary>
     public string? OffCtsStatus { get; private set; }
@@ -83,7 +86,10 @@ public class Movement
 
     public string? OnConfirmedBy { get; private set; }
 
-    public Guid? OnSubmissionId { get; private set; }
+    public long? OnSubmissionId { get; private set; }
+
+    /// <summary>Gets the bundle that reported the on side, when it is loaded or was set by this instance.</summary>
+    public Submission? OnSubmission { get; private set; }
 
     /// <summary>Gets whether CTS has been told about the on side (see <see cref="CtsStatuses"/>).</summary>
     public string? OnCtsStatus { get; private set; }
@@ -107,17 +113,17 @@ public class Movement
     /// The birth journey: only an on side, at the birth holding, confirmed by the registration. CTS is told about a
     /// birth by the registration's Birth request, so the side has no CTS status of its own.
     /// </summary>
-    /// <param name="animalId">The animal.</param>
+    /// <param name="animal">The animal.</param>
     /// <param name="cph">The birth holding.</param>
     /// <param name="dateOfBirth">The date of birth.</param>
-    /// <param name="submissionId">The registration submission.</param>
+    /// <param name="submission">The registration submission.</param>
     /// <param name="confirmedBy">Who submitted the registration.</param>
     /// <param name="at">When the registration was stored.</param>
     /// <returns>The movement, not yet saved.</returns>
-    public static Movement Birth(Guid animalId, string cph, DateOnly dateOfBirth, Guid submissionId, string confirmedBy, DateTimeOffset at)
+    public static Movement Birth(Animal animal, string cph, DateOnly dateOfBirth, Submission submission, string confirmedBy, DateTimeOffset at)
     {
-        var movement = new Movement(animalId, MovementReasons.Birth, confirmedBy, at);
-        movement.SetOn(cph, dateOfBirth, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, ctsStatus: null);
+        var movement = new Movement(animal, MovementReasons.Birth, confirmedBy, at);
+        movement.SetOn(cph, dateOfBirth, MovementSideStatuses.Confirmed, submission, confirmedBy, at, ctsStatus: null);
         return movement;
     }
 
@@ -125,18 +131,18 @@ public class Movement
     /// Starts a journey from the seller's report: the off side is confirmed, and the destination is not known until
     /// the buyer reports it.
     /// </summary>
-    /// <param name="animalId">The animal.</param>
+    /// <param name="animal">The animal.</param>
     /// <param name="reason">A <see cref="MovementReasons.Move"/> or <see cref="MovementReasons.Death"/>.</param>
     /// <param name="cph">The holding the animal went off.</param>
     /// <param name="date">The date it went off.</param>
-    /// <param name="submissionId">The bundle that reported it.</param>
+    /// <param name="submission">The bundle that reported it.</param>
     /// <param name="confirmedBy">Who reported it.</param>
     /// <param name="at">When it was reported.</param>
     /// <returns>The movement, not yet saved.</returns>
-    public static Movement ReportedOff(Guid animalId, string reason, string cph, DateOnly date, Guid submissionId, string confirmedBy, DateTimeOffset at)
+    public static Movement ReportedOff(Animal animal, string reason, string cph, DateOnly date, Submission submission, string confirmedBy, DateTimeOffset at)
     {
-        var movement = new Movement(animalId, reason, confirmedBy, at);
-        movement.SetOff(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
+        var movement = new Movement(animal, reason, confirmedBy, at);
+        movement.SetOff(cph, date, MovementSideStatuses.Confirmed, submission, confirmedBy, at, CtsStatuses.Pending);
         return movement;
     }
 
@@ -144,24 +150,24 @@ public class Movement
     /// Starts a journey from the buyer's report: the on side is confirmed, and the off side is expected from the
     /// holding the animal was on, until that keeper reports it.
     /// </summary>
-    /// <param name="animalId">The animal.</param>
+    /// <param name="animal">The animal.</param>
     /// <param name="expectedOffCph">The holding the animal was on, or <see langword="null"/> if it was on none.</param>
     /// <param name="cph">The holding the animal went on to.</param>
     /// <param name="date">The date it went on.</param>
-    /// <param name="submissionId">The bundle that reported it.</param>
+    /// <param name="submission">The bundle that reported it.</param>
     /// <param name="confirmedBy">Who reported it.</param>
     /// <param name="at">When it was reported.</param>
     /// <returns>The movement, not yet saved.</returns>
-    public static Movement ReportedOn(Guid animalId, string? expectedOffCph, string cph, DateOnly date, Guid submissionId, string confirmedBy, DateTimeOffset at)
+    public static Movement ReportedOn(Animal animal, string? expectedOffCph, string cph, DateOnly date, Submission submission, string confirmedBy, DateTimeOffset at)
     {
-        var movement = new Movement(animalId, MovementReasons.Move, confirmedBy, at);
+        var movement = new Movement(animal, MovementReasons.Move, confirmedBy, at);
         if (!string.IsNullOrWhiteSpace(expectedOffCph))
         {
             movement.OffCph = expectedOffCph;
             movement.OffStatus = MovementSideStatuses.Expected;
         }
 
-        movement.SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
+        movement.SetOn(cph, date, MovementSideStatuses.Confirmed, submission, confirmedBy, at, CtsStatuses.Pending);
         return movement;
     }
 
@@ -170,17 +176,17 @@ public class Movement
     /// </summary>
     /// <param name="date">The date the animal went off.</param>
     /// <param name="death">Whether the seller reported it as a death move, which makes the journey a death.</param>
-    /// <param name="submissionId">The bundle that reported it.</param>
+    /// <param name="submission">The bundle that reported it.</param>
     /// <param name="confirmedBy">Who reported it.</param>
     /// <param name="at">When it was reported.</param>
-    public void ConfirmOff(DateOnly date, bool death, Guid submissionId, string confirmedBy, DateTimeOffset at)
+    public void ConfirmOff(DateOnly date, bool death, Submission submission, string confirmedBy, DateTimeOffset at)
     {
         if (OffStatus != MovementSideStatuses.Expected)
         {
             throw new InvalidOperationException($"Movement {Id} is not expecting an off to be confirmed (off is {OffStatus ?? "absent"}).");
         }
 
-        SetOff(OffCph!, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
+        SetOff(OffCph!, date, MovementSideStatuses.Confirmed, submission, confirmedBy, at, CtsStatuses.Pending);
         UpdatedAt = at;
         if (death)
         {
@@ -194,17 +200,17 @@ public class Movement
     /// </summary>
     /// <param name="cph">The holding the animal went on to.</param>
     /// <param name="date">The date it went on.</param>
-    /// <param name="submissionId">The bundle that reported it.</param>
+    /// <param name="submission">The bundle that reported it.</param>
     /// <param name="confirmedBy">Who reported it.</param>
     /// <param name="at">When it was reported.</param>
-    public void ConfirmOn(string cph, DateOnly date, Guid submissionId, string confirmedBy, DateTimeOffset at)
+    public void ConfirmOn(string cph, DateOnly date, Submission submission, string confirmedBy, DateTimeOffset at)
     {
         if (!IsAwaitingOn || (OnStatus == MovementSideStatuses.Expected && !string.Equals(OnCph, cph, StringComparison.Ordinal)))
         {
             throw new InvalidOperationException($"Movement {Id} is not expecting an on to {cph}.");
         }
 
-        SetOn(cph, date, MovementSideStatuses.Confirmed, submissionId, confirmedBy, at, CtsStatuses.Pending);
+        SetOn(cph, date, MovementSideStatuses.Confirmed, submission, confirmedBy, at, CtsStatuses.Pending);
         UpdatedAt = at;
     }
 
@@ -217,7 +223,7 @@ public class Movement
     /// <param name="error">The CTS error, when it rejected or failed the side.</param>
     /// <param name="at">When the outcome was recorded.</param>
     /// <returns><see langword="true"/> if the movement changed.</returns>
-    public bool RecordCtsOutcome(Guid submissionId, string status, string? error, DateTimeOffset at)
+    public bool RecordCtsOutcome(long submissionId, string status, string? error, DateTimeOffset at)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         var errorText = status is CtsStatuses.Rejected or CtsStatuses.Failed ? error : null;
@@ -264,13 +270,14 @@ public class Movement
             return false;
         }
 
-        errors.Add(new MovementError(Id, errorCode, errorText, ErrorSources.Api, at));
+        errors.Add(new MovementError(errorCode, errorText, ErrorSources.Api, at));
         return true;
     }
 
-    private void SetOff(string cph, DateOnly date, string status, Guid submissionId, string confirmedBy, DateTimeOffset at, string? ctsStatus)
+    private void SetOff(string cph, DateOnly date, string status, Submission submission, string confirmedBy, DateTimeOffset at, string? ctsStatus)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cph);
+        ArgumentNullException.ThrowIfNull(submission);
         ArgumentException.ThrowIfNullOrWhiteSpace(confirmedBy);
 
         OffCph = cph;
@@ -279,15 +286,17 @@ public class Movement
         OffStatus = status;
         OffConfirmedAt = at;
         OffConfirmedBy = confirmedBy;
-        OffSubmissionId = submissionId;
+        OffSubmission = submission;
+        OffSubmissionId = submission.Id == 0 ? null : submission.Id;
         OffCtsStatus = ctsStatus;
         OffCtsError = null;
         LastChangedBy = confirmedBy;
     }
 
-    private void SetOn(string cph, DateOnly date, string status, Guid submissionId, string confirmedBy, DateTimeOffset at, string? ctsStatus)
+    private void SetOn(string cph, DateOnly date, string status, Submission submission, string confirmedBy, DateTimeOffset at, string? ctsStatus)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(cph);
+        ArgumentNullException.ThrowIfNull(submission);
         ArgumentException.ThrowIfNullOrWhiteSpace(confirmedBy);
 
         OnCph = cph;
@@ -296,7 +305,8 @@ public class Movement
         OnStatus = status;
         OnConfirmedAt = at;
         OnConfirmedBy = confirmedBy;
-        OnSubmissionId = submissionId;
+        OnSubmission = submission;
+        OnSubmissionId = submission.Id == 0 ? null : submission.Id;
         OnCtsStatus = ctsStatus;
         OnCtsError = null;
         LastChangedBy = confirmedBy;

@@ -49,6 +49,7 @@ public class CattleService : ICattleService
         var animals = await dbContext.Set<Animal>()
             .AsNoTracking()
             .Include(a => a.Errors)
+            .Include(a => a.Breed)
             .Where(a => a.CurrentCph == storedCph)
             .OrderBy(a => a.EarTag)
             .ToListAsync(cancellationToken);
@@ -67,12 +68,12 @@ public class CattleService : ICattleService
     /// <exception cref="NotFoundException">LIS has no record of the animal.</exception>
     public async Task<CattleDetailsResponse> GetCattleDetailsAsync(string earTag, CancellationToken cancellationToken = default)
     {
-        var storedEarTag = CtsFormat.EarTag(earTag)
-            ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
-
         var animal = await dbContext.Set<Animal>()
             .AsNoTracking()
-            .FirstOrDefaultAsync(a => a.EarTag == storedEarTag, cancellationToken)
+            .Include(a => a.Breed)
+            .Include(a => a.Relationships)
+            .Include(a => a.SubmissionAnimal)
+            .FindByEarTagAsync(earTag, cancellationToken)
             ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
 
         var journeys = await dbContext.Set<Movement>()
@@ -98,21 +99,22 @@ public class CattleService : ICattleService
         {
             EarTag = animal.EarTag,
             Species = Species,
-            Sex = animal.Sex,
+            Sex = Sex.DescriptionOf(animal.SexId),
             DateBirth = animal.DateBirth,
             DateRegistered = DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime),
             DateOnCph = animal.CurrentCph is null ? null : animal.CurrentCphSince,
             CurrentLocation = ToLocation(animal.CurrentCph),
             RegisteredLocation = ToLocation(birthCph),
             DeathLocation = ToLocation(deathCph),
-            Breed = animal.Breed,
-            BreedCode = animal.Breed,
+            Breed = animal.Breed?.Code,
+            BreedCode = animal.Breed?.Code,
+            BreedName = animal.Breed?.Description,
             State = animal.IsDead ? DeadState : AliveState,
             DamType = DamTypeOf(animal),
-            GeneticDamEarTag = animal.DamGeneticEarTag,
-            SurrogateDamEarTag = animal.DamSurrogateEarTag,
-            SireEarTag = animal.SireEarTag,
-            SireName = animal.SireName,
+            GeneticDamEarTag = animal.GeneticDam?.RelatedEarTag,
+            SurrogateDamEarTag = animal.SurrogateDam?.RelatedEarTag,
+            SireEarTag = animal.Sire?.RelatedEarTag,
+            SireName = animal.Sire?.RelatedName,
         };
     }
 
@@ -128,7 +130,7 @@ public class CattleService : ICattleService
 
         return submissions.Select(s => new BundleResponse
         {
-            Id = s.Id,
+            Id = s.Reference,
             ClientReference = s.ClientReference,
             CountyParishHolding = s.CountyParishHolding,
             SubmittedBy = s.SubmittedBy,
@@ -137,7 +139,7 @@ public class CattleService : ICattleService
             Animals = s.Animals.Select(a => new BundleAnimalResponse
             {
                 Id = a.Id,
-                SubmissionId = a.SubmissionId,
+                SubmissionId = s.Reference,
                 Status = a.Status,
                 EarTag = a.EarTag,
                 DateBirth = a.DateBirth,
@@ -179,40 +181,42 @@ public class CattleService : ICattleService
         cph is null ? null : new CattleLocationResponse { Identifier = cph, FullIdentifier = cph };
 
     /// <summary>
-    /// The dam type given at registration, lower-cased; when none was given, it is worked out from the dams recorded,
-    /// as the CADS response did: surrogate if a surrogate dam is present, otherwise genetic if a genetic dam is.
+    /// The dam type given at registration (kept on the submission animal, as received), lower-cased; when none was
+    /// given, it is worked out from the dams recorded, as the CADS response did: surrogate if a surrogate dam is
+    /// present, otherwise genetic if a genetic dam is.
     /// </summary>
     private static string? DamTypeOf(Animal animal)
     {
-        if (!string.IsNullOrWhiteSpace(animal.DamType))
+        if (!string.IsNullOrWhiteSpace(animal.SubmissionAnimal?.DamType))
         {
-            return animal.DamType.Trim().ToLowerInvariant();
+            return animal.SubmissionAnimal.DamType.Trim().ToLowerInvariant();
         }
 
-        if (!string.IsNullOrWhiteSpace(animal.DamSurrogateEarTag))
+        if (animal.SurrogateDam is not null)
         {
             return SurrogateDamType;
         }
 
-        return string.IsNullOrWhiteSpace(animal.DamGeneticEarTag) ? null : GeneticDamType;
+        return animal.GeneticDam is null ? null : GeneticDamType;
     }
 
     /// <summary>
-    /// LIS stores the breed code given at registration and has no breed names, so the code fills both the breed and
-    /// breed code fields, which the breed filter matches.
+    /// The breed field keeps the breed code, as before the breed lookup; the breed name is its long description. The
+    /// breed filter matches either.
     /// </summary>
     private static CattleResponse ToCattleResponse(Animal animal) => new()
     {
         EarTag = animal.EarTag,
         DateBirth = animal.DateBirth,
         DateOnCph = animal.CurrentCphSince,
-        Sex = animal.Sex,
-        Breed = animal.Breed,
-        BreedCode = animal.Breed,
-        Status = animal.Status,
+        Sex = Sex.DescriptionOf(animal.SexId),
+        Breed = animal.Breed?.Code,
+        BreedCode = animal.Breed?.Code,
+        BreedName = animal.Breed?.Description,
+        Status = AnimalStatus.DescriptionOf(animal.StatusId),
         Errors = animal.Errors
             .OrderBy(e => e.CreatedAt)
-            .Select(e => new CattleErrorResponse { ErrorCode = e.ErrorCode, ErrorText = e.ErrorText })
+            .Select(e => new CattleErrorResponse { ErrorCode = e.ErrorCode, ErrorText = e.ErrorText, InvalidValue = e.InvalidValue })
             .ToList(),
     };
 }

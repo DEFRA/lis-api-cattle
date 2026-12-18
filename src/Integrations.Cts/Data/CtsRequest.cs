@@ -8,7 +8,7 @@ using System.Globalization;
 using System.Xml.Linq;
 
 /// <summary>
-/// One request to CTS (<c>cts.requests</c>): the births, moves or deaths LIS recorded for one submission, and where
+/// One request to CTS (<c>cts.request</c>): the births, moves or deaths LIS recorded for one submission, and where
 /// CTS has got to with them.
 /// </summary>
 public sealed class CtsRequest
@@ -26,7 +26,6 @@ public sealed class CtsRequest
         ArgumentException.ThrowIfNullOrWhiteSpace(txnId);
         ArgumentException.ThrowIfNullOrWhiteSpace(payload);
 
-        Id = Guid.NewGuid();
         SubmissionId = submissionId;
         Kind = kind;
         Operation = CtsRequestKinds.RegisterOperation(kind);
@@ -41,7 +40,7 @@ public sealed class CtsRequest
     {
     }
 
-    public Guid Id { get; private set; }
+    public long Id { get; }
 
     public Guid SubmissionId { get; private set; }
 

@@ -46,7 +46,7 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
 
         await using var check = postgres.CreateDbContext();
         var animal = await check.Set<Animal>().SingleAsync(a => a.EarTag == CtsFormat.EarTag(earTag), TestContext.Current.CancellationToken);
-        Assert.Equal(AnimalStatuses.Dead, animal.Status);
+        Assert.True(animal.IsDead);
         Assert.Null(animal.CurrentCph);
 
         var journeys = await check.Set<Movement>().Where(m => m.AnimalId == animal.Id).OrderBy(m => m.CreatedAt)
@@ -111,12 +111,12 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
             TestContext.Current.CancellationToken);
     }
 
-    private async Task<List<(string Side, string? Previous, string Status, string By)>> HistoryAsync(Guid movementId)
+    private async Task<List<(string Side, string? Previous, string Status, string By)>> HistoryAsync(long movementId)
     {
         await using var connection = new NpgsqlConnection(postgres.ConnectionString);
         await connection.OpenAsync(TestContext.Current.CancellationToken);
         await using var command = new NpgsqlCommand(
-            "select side, previous_status, status, changed_by from public.movement_history where movement_id = @id order by changed_at, side",
+            "select side, previous_status, status, changed_by from movement.movement_history where movement_id = @id order by changed_at, side",
             connection);
         command.Parameters.AddWithValue("id", movementId);
 

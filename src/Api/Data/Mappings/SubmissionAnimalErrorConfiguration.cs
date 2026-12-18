@@ -13,18 +13,17 @@ public class SubmissionAnimalErrorConfiguration : IEntityTypeConfiguration<Submi
 {
     public void Configure(EntityTypeBuilder<SubmissionAnimalError> builder)
     {
-        builder.ToTable("submission_animal_errors", "public");
+        builder.ToTable("submission_animal_error", "intake");
 
-        builder.HasKey(e => e.Id).HasName("submission_animal_errors_pk");
+        builder.HasKey(e => e.Id).HasName("submission_animal_error_pk");
 
-        // The entity creates its own ID, so an error added to an animal that is already stored is inserted rather
-        // than mistaken for an existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(SubmissionAnimalError.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.AnimalId)
-            .HasColumnName(nameof(SubmissionAnimalError.AnimalId).ToSnakeCase())
+            .HasColumnName("submission_animal_id")
             .IsRequired();
 
         builder.Property(e => e.ErrorCode)

@@ -13,15 +13,14 @@ public class SubmissionAnimalConfiguration : IEntityTypeConfiguration<Submission
 {
     public void Configure(EntityTypeBuilder<SubmissionAnimal> builder)
     {
-        builder.ToTable("submission_animals", "public");
+        builder.ToTable("submission_animal", "intake");
 
         builder.HasKey(e => e.Id).HasName("submission_animal_pk");
 
-        // The entity creates its own ID, so an animal added to a bundle that is already stored is inserted rather
-        // than mistaken for an existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
-            .HasColumnName("id")
-            .ValueGeneratedNever();
+            .HasColumnName(nameof(SubmissionAnimal.Id).ToSnakeCase())
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.SubmissionId)
             .HasColumnName(nameof(SubmissionAnimal.SubmissionId).ToSnakeCase())
@@ -62,6 +61,6 @@ public class SubmissionAnimalConfiguration : IEntityTypeConfiguration<Submission
         builder.HasMany(e => e.Errors)
             .WithOne(err => err.Animal)
             .HasForeignKey(err => err.AnimalId)
-            .HasConstraintName("submission_animal_errors_submission_animal_id_fk");
+            .HasConstraintName("submission_animal_error_submission_animal_id_fk");
     }
 }

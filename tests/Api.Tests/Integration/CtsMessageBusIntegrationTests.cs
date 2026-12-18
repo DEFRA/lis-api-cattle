@@ -72,7 +72,7 @@ public sealed class CtsMessageBusIntegrationTests(PostgresFixture postgres, Loca
         Assert.Equal(1, cts.Sends[request.TxnId]);
 
         await using var check = postgres.CreateDbContext();
-        var animals = await check.Set<Animal>().Where(a => a.SubmissionId == registration.SubmissionId)
+        var animals = await check.Set<Animal>().Where(a => a.Submission!.Reference == registration.SubmissionId)
             .ToListAsync(TestContext.Current.CancellationToken);
         Assert.Equal(
             [CtsStatuses.Accepted, CtsStatuses.Rejected],

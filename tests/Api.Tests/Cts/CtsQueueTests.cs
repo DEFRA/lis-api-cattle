@@ -22,7 +22,7 @@ public class CtsQueueTests
     public async Task FetchResultsLaterAsync_DelaysTheMessageByTheSetDelay_WithinWhatSqsAllows(int setting, int expected)
     {
         var queue = new CtsQueue(publisher.Object, Options.Create(new CtsQueueOptions { QueueUrl = "q", ResultsPollDelaySeconds = setting }));
-        var message = new FetchCtsResults { RequestId = Guid.NewGuid(), SubmissionId = Guid.NewGuid() };
+        var message = new FetchCtsResults { RequestId = 42, SubmissionId = Guid.NewGuid() };
 
         await queue.FetchResultsLaterAsync(message, TestContext.Current.CancellationToken);
 

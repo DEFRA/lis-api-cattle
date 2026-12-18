@@ -157,7 +157,7 @@ public sealed partial class CtsResultsFetcher(
     }
 
     [LoggerMessage(LogLevel.Warning, "CTS request {RequestId} for submission {SubmissionId} was not found, so its results were not fetched")]
-    private partial void LogRequestNotFound(Guid requestId, Guid submissionId);
+    private partial void LogRequestNotFound(long requestId, Guid submissionId);
 
     [LoggerMessage(LogLevel.Information, "CTS has not finished validating the {Kind} of submission {SubmissionId} (receipt {ReceiptNumber})")]
     private partial void LogNotReady(string kind, Guid submissionId, long receiptNumber);

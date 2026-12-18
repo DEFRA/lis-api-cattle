@@ -15,12 +15,12 @@ public class MovementCtsOutcomeTests
     [Fact]
     public void RecordCtsOutcome_ChangesOnlyTheSideTheBundleReported()
     {
-        var seller = Guid.NewGuid();
-        var buyer = Guid.NewGuid();
-        var journey = Movement.ReportedOff(Guid.NewGuid(), MovementReasons.Move, "10/081/1234", Moved, seller, "seller", At);
+        var seller = StoredEntities.Submission(1);
+        var buyer = StoredEntities.Submission(2, "20/202/2020");
+        var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, seller, "seller", At);
         journey.ConfirmOn("20/202/2020", Moved, buyer, "buyer", At);
 
-        Assert.True(journey.RecordCtsOutcome(buyer, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
+        Assert.True(journey.RecordCtsOutcome(buyer.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
 
         Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
         Assert.Null(journey.OffCtsError);
@@ -32,10 +32,10 @@ public class MovementCtsOutcomeTests
     [Fact]
     public void RecordCtsOutcome_KeepsTheErrorOnlyForARejectionOrFailure()
     {
-        var submission = Guid.NewGuid();
-        var journey = Movement.ReportedOff(Guid.NewGuid(), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
+        var submission = StoredEntities.Submission(1);
+        var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
 
-        journey.RecordCtsOutcome(submission, CtsStatuses.Accepted, "ignored", At);
+        journey.RecordCtsOutcome(submission.Id, CtsStatuses.Accepted, "ignored", At);
 
         Assert.Equal(CtsStatuses.Accepted, journey.OffCtsStatus);
         Assert.Null(journey.OffCtsError);
@@ -44,11 +44,11 @@ public class MovementCtsOutcomeTests
     [Fact]
     public void RecordCtsOutcome_RecordingTheSameOutcomeAgain_ChangesNothing()
     {
-        var submission = Guid.NewGuid();
-        var journey = Movement.ReportedOff(Guid.NewGuid(), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
-        journey.RecordCtsOutcome(submission, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At);
+        var submission = StoredEntities.Submission(1);
+        var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
+        journey.RecordCtsOutcome(submission.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At);
 
-        Assert.False(journey.RecordCtsOutcome(submission, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
+        Assert.False(journey.RecordCtsOutcome(submission.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
         Assert.Equal(At, journey.UpdatedAt);
     }
 
@@ -58,21 +58,21 @@ public class MovementCtsOutcomeTests
     [InlineData(CtsStatuses.Failed)]
     public void RecordCtsOutcome_NeverTakesAFinalAnswerBackToSent(string final)
     {
-        var submission = Guid.NewGuid();
-        var journey = Movement.ReportedOff(Guid.NewGuid(), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
-        journey.RecordCtsOutcome(submission, final, "CTWS014: Invalid Breed", At);
+        var submission = StoredEntities.Submission(1);
+        var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
+        journey.RecordCtsOutcome(submission.Id, final, "CTWS014: Invalid Breed", At);
 
-        Assert.False(journey.RecordCtsOutcome(submission, CtsStatuses.Sent, null, At.AddMinutes(1)));
+        Assert.False(journey.RecordCtsOutcome(submission.Id, CtsStatuses.Sent, null, At.AddMinutes(1)));
         Assert.Equal(final, journey.OffCtsStatus);
     }
 
     [Fact]
     public void RecordCtsOutcome_LeavesABirthJourneyAlone_BecauseABirthsAnswerGoesOnTheAnimal()
     {
-        var registration = Guid.NewGuid();
-        var birth = Movement.Birth(Guid.NewGuid(), "10/081/1234", new DateOnly(2026, 2, 1), registration, "registrar", At);
+        var registration = StoredEntities.Submission(1, type: SubmissionTypes.Registration);
+        var birth = Movement.Birth(StoredEntities.Animal(1), "10/081/1234", new DateOnly(2026, 2, 1), registration, "registrar", At);
 
-        Assert.False(birth.RecordCtsOutcome(registration, CtsStatuses.Accepted, null, At));
+        Assert.False(birth.RecordCtsOutcome(registration.Id, CtsStatuses.Accepted, null, At));
         Assert.Null(birth.OnCtsStatus);
     }
 }

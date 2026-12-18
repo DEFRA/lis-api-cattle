@@ -27,7 +27,7 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   OpenAPI document needs `x-api-key`.
 - Downstream calls:
   - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
-    `ClientSecret`). Animal data is read from the API's own `animals` and `movements` tables, never from CADS.
+    `ClientSecret`). Animal data is read from the API's own `cattle.animal` and `movement.movement` tables, never from CADS.
   - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
     [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
   - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth and Movement requests,
@@ -155,8 +155,12 @@ read-write and read-only hosts. Locally it uses the connection strings
 `ConnectionStrings__ReadWritePostgresConnection` and `ConnectionStrings__ReadOnlyPostgresConnection`.
 
 The schema is managed with Liquibase. The changelog is in [changelog/](changelog), with
-`db.changelog.xml` as the entry point and the SQL under `changelog/schema/`. The API does not run
-migrations itself.
+`db.changelog.xml` as the entry point, the schema under `changelog/schema/` and the preload data (lookup rows)
+under `changelog/data/`. The API does not run migrations itself.
+
+Each file in `changelog/data/` loads one table and runs on every update (`runAlways`), after all the schema
+changesets and before the test container seed. Its rows are upserted (inserted, or updated where they differ), so
+to change a lookup you edit its file. Rows to remove go in the file's marked delete section, ahead of the upsert.
 
 - Locally with lis-dev: the `lis-api-cattle-liquibase` service downloads the changelog for the API
   version in use (`LIS_API_CATTLE_VERSION`) and applies it before the API starts. See the
@@ -167,13 +171,62 @@ migrations itself.
   `lis_api_cattle_ddl` role (`build-test-dotnet` in [lis-github-actions](https://github.com/DEFRA/lis-github-actions)).
 - In CDP: the publish pipeline uploads the validated changelog to S3 for CDP to apply. See
   `.github/workflows/publish.yml`.
-- In the tests: the integration tests apply `changelog/schema` to a Postgres container.
+- In the tests: the integration tests apply `changelog/schema` and then `changelog/data` to a Postgres container.
+
+The database was rebuilt from scratch with one baseline (`changelog/schema/01/`): there is no migration from the
+earlier uuid schema. Every table has a `bigint` identity key, assigned by the database on insert, and the tables are
+split into one schema per domain:
+
+| Schema | Tables | What it holds |
+|---|---|---|
+| `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
+| `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
+| `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `animal_status`, `animal_status_history`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
+| `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
+| `cts` | `request` | The temporary CTS integration's requests |
+
+`cattle.breed` is loaded from the CTS breed table (CT_BREEDS, numbered from 1 in code order) and `cattle.sex` holds Unknown,
+Male and Female. An animal's `breed_id` and `sex_id` point at them. When a registration's breed code names no breed,
+the animal is still recorded, with no breed and a `CTWS014` error whose `invalid_value` is the code as sent; the
+births event then passes that code on to CTS, which gives its own answer. `intake.submission_animal` keeps the breed
+and sex exactly as received.
+
+Liquibase's own tables stay in `public`. Foreign keys cross between the core schemas; the `cts` schema takes none,
+so it can be dropped with the integration. SQL always names the schema rather than relying on `search_path`.
+
+A submission has an internal `id` (every other table joins on it) and a public `reference` (a uuid). The API
+creates the reference when it accepts a bundle, before anything is stored, and returns it as the bundle's ID. Every
+message and event carries it as the submission ID, and it is also the CTS `TxnId` and the CADS idempotency key, so it
+stays unique when the database is rebuilt and the internal IDs start again from 1.
+
+Each ear tag an animal is, or was, known by is a `cattle.animal_identity` row, valid from one date to another
+(`valid_to` is null on the current one). `cattle.animal.ear_tag` is a copy of the current tag, kept in step by the
+application. A tag only ever identifies one animal, and the API finds an animal by any of its tags through this table
+(`AnimalFinder`, and the animal locker). `eartag_id` links the tag to the issued tag in `eartag.eartag`; it is null for
+a tag LIS did not issue, such as the foreign tag an imported animal arrived with. `identity_type_id` says whether the tag
+is UK or foreign (`cattle.identity_type`).
+
+An animal's `status_id` points at `cattle.animal_status`: Unknown (0), New (1), Processing (2), Active (3) and
+Suspended (4). A record is created New and the application allows only New → Processing → Active, then Active →
+Suspended and back as often as needed (suspension is mostly by hand, though some events may do it). Unknown is for a
+record whose state is not known, such as one migrated from older data. Each change takes who made it and, for a
+suspension, why (`status_changed_by` and `status_reason` on the animal), and a trigger copies them into
+`cattle.animal_status_history`: one row for the status the animal was created in and one per change, as
+`eartag.eartag_history` does for ear tags. Nothing else can write to the history. Death is not a status: an animal with a
+`date_of_death` is dead, whatever its status, and that is what blocks its moves and makes its ear tag `DEAD`.
+
+A calf's genetic dam, surrogate dam and sire are `cattle.animal_relationship` rows, one each. The parent's tag is kept
+as declared (`related_ear_tag`, in CTS form), and `related_animal_id` links the parent's record once LIS holds an
+animal by that tag: when the calf is registered, or when the parent is registered later. A sire may be given by name
+alone. `AnimalLineage` finds the calves of a dam or sire by any of the parent's tags, and traces an animal's ancestry
+back through the generations (a recursive query that ends each branch at a parent LIS holds no record for). The
+dam type and parents as the keeper sent them stay on `intake.submission_animal`.
 
 Each animal keeps its birth holding (`birth_cph`), where it is now (`current_cph`) and where it died (`death_cph`,
-with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movements` row with an off side
+with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movement.movement` row with an off side
 and an on side.
 
-Errors found in an animal or a journey are stored against it, in `animal_errors` and `movement_errors` (one row per
+Errors found in an animal or a journey are stored against it, in `cattle.animal_error` and `movement.movement_error` (one row per
 error code, with a source of `api` or `cts`). An error never stops the animal or journey being recorded; it is there
 to block later actions.
 
@@ -195,14 +248,14 @@ Registration bundles:
   goes to the dead-letter queue. For each message `RegistrationBundleHandler`, in one transaction keyed by the
   submission ID (so a redelivered message is not stored twice):
   1. stores the bundle and its animals (status `submitted`);
-  2. creates a `pending` animal record for each animal whose ear tag is not already allocated, places it on the birth
+  2. creates a `New` animal record for each animal whose ear tag is not already allocated, places it on the birth
      holding and records its birth journey. An animal whose tag is allocated, or repeated in the bundle, is marked
      `error` (`CTWS192`, `CTWS204`) and gets no record; if every animal is turned down the bundle is `error`;
   3. for an animal with a `death` block, records it `dead` with its death holding, date and reason, and a death
      journey off its birth holding;
   4. marks the ear tag of each new animal record `USED` (then `DEAD` for an animal registered dead), if the tag is in
      the `eartag` table and `NEW`. Any other tag is left unchanged and does not stop the registration.
-  The animals stay `pending` until their passports are issued (still to be defined). CTS is told about the births
+  The animals stay `New` until their passports are issued (still to be defined). CTS is told about the births
   through the cattle events, after the bundle is stored (`BirthsRecorded`, then `DeathsRecorded` for animals
   registered dead; see [CTS](#cts)).
 - The message is deleted only after the bundle is stored. A database failure or an unreadable message leaves it on
@@ -284,7 +337,7 @@ every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` mess
 
 1. `CtsSubmitter` builds the CTSWeb request from the event (`Register_Births_Asynchronous` for births,
    `Register_Movements_Asynchronous` for moves and deaths, a death being a `Mov` row with `MType` `death` at the
-   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.requests`, once per submission
+   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.request`, once per submission
    and kind. The request is stored without its `Authentication` element, so no credentials reach the database.
 2. Under a lock on the request row, a request that has not been sent yet is sent through `CtsWebClient`, and the
    receipt or CTS's rejection is saved. When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, nothing is
@@ -298,7 +351,7 @@ every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` mess
 The answers are recorded on LIS's records by the API's `CtsOutcomeRecorder` (`ICtsOutcomeRecorder`): the
 `cts_status` of each animal a registration created, or of the movement side a move bundle reported (`pending`,
 `sent`, `accepted`, `rejected` or `failed`), with CTS's errors on the animal (source `cts`) or the movement side. No
-other status changes: an animal CTS rejects stays `pending`, and a move CTS rejects stands in LIS, for reconciling.
+other status changes: an animal CTS rejects keeps its status, and a move CTS rejects stands in LIS, for reconciling.
 Recording the same answer again changes nothing, and a final answer is never taken back to `sent`.
 
 Each message is retried by SQS until it succeeds and goes to the CTS dead-letter queue after the queue's

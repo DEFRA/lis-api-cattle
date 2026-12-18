@@ -23,9 +23,10 @@ public class EarTagConfiguration : IEntityTypeConfiguration<EarTag>
 
         builder.HasKey(e => e.Id).HasName("eartag_pk");
 
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(EarTag.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.Tag)
             .HasColumnName(nameof(EarTag.Tag).ToSnakeCase())

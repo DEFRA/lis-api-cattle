@@ -36,7 +36,7 @@ public class EarTagTests
     {
         var earTag = new EarTag(" uk 123456 700001 ", Cph);
 
-        Assert.NotEqual(Guid.Empty, earTag.Id);
+        Assert.Equal(0, earTag.Id); // assigned by the database when the tag is saved
         Assert.Equal(Tag, earTag.Tag);
         Assert.Equal(Cph, earTag.Cph);
         Assert.Equal(EarTagStatus.New, earTag.Status);

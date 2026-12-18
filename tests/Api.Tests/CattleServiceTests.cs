@@ -25,6 +25,10 @@ public class CattleServiceTests
 
         context = new TestDbContext(options);
         service = new CattleService(context);
+
+        // The breeds the tests use (cattle.breed is loaded by the changelog in a real database).
+        context.AddRange(new Breed(1, "AA", "Aberdeen Angus"), new Breed(132, "HF", "Holstein Friesian"));
+        context.SaveChanges();
     }
 
     [Fact]
@@ -43,11 +47,11 @@ public class CattleServiceTests
             damSurrogateEarTag: "UK123456700020",
             sireEarTag: "UK123456700030",
             sireName: "Big Ben");
-        var animal = new Animal(submissionAnimal, "UK123456700001");
+        var animal = new Animal(submissionAnimal, "UK123456700001", context.Set<Breed>().Local.Single(b => b.Id == 1), Sex.FemaleId);
         animal.PlaceOnHolding(cph, born, DateTimeOffset.UtcNow);
         context.Add(submission);
         context.Add(animal);
-        context.Add(Movement.Birth(animal.Id, cph, born, submission.Id, "user1", DateTimeOffset.UtcNow));
+        context.Add(Movement.Birth(animal, cph, born, submission, "user1", DateTimeOffset.UtcNow));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         var details = await service.GetCattleDetailsAsync("uk1234567 00001", TestContext.Current.CancellationToken);
@@ -82,11 +86,11 @@ public class CattleServiceTests
         var animal = new Animal(submission.AddAnimal("UK123456700001", dateBirth: born), "UK123456700001");
         animal.PlaceOnHolding(cph, born, DateTimeOffset.UtcNow);
         animal.RecordDeath(died, DateTimeOffset.UtcNow);
-        var death = Movement.ReportedOff(animal.Id, MovementReasons.Death, cph, died, submission.Id, "user1", DateTimeOffset.UtcNow);
-        death.ConfirmOn(abattoir, died, submission.Id, "abattoir1", DateTimeOffset.UtcNow);
+        var death = Movement.ReportedOff(animal, MovementReasons.Death, cph, died, submission, "user1", DateTimeOffset.UtcNow);
+        death.ConfirmOn(abattoir, died, submission, "abattoir1", DateTimeOffset.UtcNow);
         context.Add(submission);
         context.Add(animal);
-        context.Add(Movement.Birth(animal.Id, cph, born, submission.Id, "user1", DateTimeOffset.UtcNow));
+        context.Add(Movement.Birth(animal, cph, born, submission, "user1", DateTimeOffset.UtcNow));
         context.Add(death);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -147,7 +151,7 @@ public class CattleServiceTests
         Assert.Equal("Female", animal.Sex);
         Assert.Equal("AA", animal.Breed);
         Assert.Equal("AA", animal.BreedCode);
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal("New", animal.Status);
     }
 
     [Fact]
@@ -165,7 +169,7 @@ public class CattleServiceTests
         var animal = Assert.Single(await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken));
 
         // CTS only adds to LIS's record: the animal stays pending until its passport is issued.
-        Assert.Equal(AnimalStatuses.Pending, animal.Status);
+        Assert.Equal("New", animal.Status);
         var error = Assert.Single(animal.Errors);
         Assert.Equal("CTWS192", error.ErrorCode);
         Assert.Equal("Ear tag already allocated", error.ErrorText);
@@ -293,7 +297,11 @@ public class CattleServiceTests
         string? breed = null)
     {
         var submissionAnimal = submission.AddAnimal(earTag, dateBirth: since, sex: sex, breed: breed);
-        var animal = new Animal(submissionAnimal, earTag);
+        var animal = new Animal(
+            submissionAnimal,
+            earTag,
+            breed is null ? null : context.Set<Breed>().Local.SingleOrDefault(b => b.Code == breed),
+            Sex.IdFor(sex) ?? Sex.UnknownId);
         animal.PlaceOnHolding(cph, since, DateTimeOffset.UtcNow);
         then?.Invoke(animal);
 
@@ -315,36 +323,7 @@ public class CattleServiceTests
     private class TestDbContext(DbContextOptions<TestDbContext> options)
         : DbContext(options)
     {
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            ConfigureModel(modelBuilder);
-        }
-
-        private static void ConfigureModel(ModelBuilder modelBuilder)
-        {
-            modelBuilder.Entity<Submission>(builder =>
-            {
-                builder.ToTable("submissions", "public");
-                builder.HasKey(e => e.Id);
-                builder.HasMany(e => e.Animals).WithOne(a => a.Submission).HasForeignKey(a => a.SubmissionId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimal>(builder =>
-            {
-                builder.ToTable("submission_animals", "public");
-                builder.HasKey(e => e.Id);
-                builder.HasMany(e => e.Errors).WithOne(a => a.Animal).HasForeignKey(a => a.AnimalId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimalError>(builder =>
-            {
-                builder.ToTable("submission_animal_errors", "public");
-                builder.HasKey(e => e.Id);
-            });
-
-            modelBuilder.ApplyConfiguration(new AnimalConfiguration());
-            modelBuilder.ApplyConfiguration(new AnimalErrorConfiguration());
-            modelBuilder.ApplyConfiguration(new MovementConfiguration());
-        }
+        // The real mappings, on the in-memory provider, which assigns the IDs a Postgres identity column would.
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCattleMappings();
     }
 }

@@ -25,10 +25,12 @@ public sealed class CtsDbContext(DbContextOptions<CtsDbContext> options) : DbCon
         modelBuilder.HasDefaultSchema(Schema);
         modelBuilder.Entity<CtsRequest>(request =>
         {
-            request.ToTable("requests");
+            request.ToTable("request");
             request.HasKey(r => r.Id);
-            request.Property(r => r.Id).HasColumnName("id");
-            request.Property(r => r.SubmissionId).HasColumnName("submission_id");
+            request.Property(r => r.Id).HasColumnName("id").UseIdentityAlwaysColumn();
+
+            // The submission's public reference: a plain value, with no foreign key into the LIS schemas.
+            request.Property(r => r.SubmissionId).HasColumnName("submission_reference");
             request.Property(r => r.Kind).HasColumnName("kind");
             request.Property(r => r.TxnId).HasColumnName("txn_id");
             request.Property(r => r.Operation).HasColumnName("operation");

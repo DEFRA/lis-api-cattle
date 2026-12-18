@@ -53,11 +53,21 @@ public sealed partial class CattleEventPublisher(
     public async Task PublishBirthsAsync(Guid submissionId, CancellationToken cancellationToken = default)
     {
         var submission = await LoadSubmissionAsync(submissionId, cancellationToken);
+
+        // A breed or sex LIS could not match is passed on as the keeper sent it, so CTS still hears of the birth and
+        // gives its own answer on it.
         var births = await dbContext.Set<Animal>()
             .AsNoTracking()
-            .Where(a => a.SubmissionId == submissionId)
+            .Where(a => a.SubmissionId == submission.Id)
             .OrderBy(a => a.EarTag)
-            .Select(a => new RecordedBirth(a.EarTag, a.DateBirth, a.Sex, a.Breed, a.DamGeneticEarTag, a.DamSurrogateEarTag, a.SireEarTag))
+            .Select(a => new RecordedBirth(
+                a.EarTag,
+                a.DateBirth,
+                a.SexId != Sex.UnknownId ? a.Sex!.Description : a.SubmissionAnimal!.Sex,
+                a.Breed != null ? a.Breed.Code : a.SubmissionAnimal!.Breed,
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.GeneticDamId).Select(r => r.RelatedEarTag).FirstOrDefault(),
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.SurrogateDamId).Select(r => r.RelatedEarTag).FirstOrDefault(),
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.SireId).Select(r => r.RelatedEarTag).FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
         if (births.Count == 0)
@@ -82,20 +92,21 @@ public sealed partial class CattleEventPublisher(
     public async Task PublishMovementsAsync(Guid submissionId, CancellationToken cancellationToken = default)
     {
         var submission = await LoadSubmissionAsync(submissionId, cancellationToken);
+        var id = submission.Id;
 
         // A move bundle reports one side of each journey: the off side, or the on side.
         var sides = await (
                 from movement in dbContext.Set<Movement>().AsNoTracking()
                 join animal in dbContext.Set<Animal>().AsNoTracking() on movement.AnimalId equals animal.Id
-                where (movement.OffSubmissionId == submissionId || movement.OnSubmissionId == submissionId)
+                where (movement.OffSubmissionId == id || movement.OnSubmissionId == id)
                       && movement.Reason != MovementReasons.Birth
                 orderby animal.EarTag
                 select new
                 {
                     animal.EarTag,
-                    IsOff = movement.OffSubmissionId == submissionId,
+                    IsOff = movement.OffSubmissionId == id,
                     movement.Reason,
-                    Date = movement.OffSubmissionId == submissionId ? movement.OffDate : movement.OnDate,
+                    Date = movement.OffSubmissionId == id ? movement.OffDate : movement.OnDate,
                     animal.DateOfDeath,
                     animal.DeathCph,
                     animal.DeathReason,
@@ -137,7 +148,7 @@ public sealed partial class CattleEventPublisher(
     }
 
     private async Task<Submission> LoadSubmissionAsync(Guid submissionId, CancellationToken cancellationToken) =>
-        await dbContext.Set<Submission>().AsNoTracking().SingleOrDefaultAsync(s => s.Id == submissionId, cancellationToken)
+        await dbContext.Set<Submission>().AsNoTracking().SingleOrDefaultAsync(s => s.Reference == submissionId, cancellationToken)
         ?? throw new InvalidOperationException($"Submission {submissionId} was not found, so its events cannot be published.");
 
     private async Task PublishAsync<TEvent>(TEvent cattleEvent, Guid submissionId, int count, CancellationToken cancellationToken)

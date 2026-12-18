@@ -4,6 +4,7 @@
 
 namespace Defra.Livestock.Api.Messaging.Move;
 
+using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Models.Requests;
@@ -38,13 +39,13 @@ internal sealed class MoveBundleApplication
     private readonly bool isDeath;
     private readonly DateTimeOffset now;
 
-    private MoveBundleApplication(Submission submission, MoveBundleRequest bundle, List<Animal> animals, List<Movement> journeys, DateTimeOffset now)
+    private MoveBundleApplication(Submission submission, MoveBundleRequest bundle, Dictionary<string, Animal> animals, List<Movement> journeys, DateTimeOffset now)
     {
         Submission = submission;
         cph = submission.CountyParishHolding;
         isOn = string.Equals(bundle.Direction.Trim(), MoveBundleRequestValidator.OnDirection, StringComparison.OrdinalIgnoreCase);
         isDeath = MoveBundleRequestValidator.IsDeath(bundle.Reason);
-        this.animals = animals.ToDictionary(a => a.EarTag, StringComparer.Ordinal);
+        this.animals = animals;
         this.journeys = journeys;
         this.now = now;
     }
@@ -66,7 +67,7 @@ internal sealed class MoveBundleApplication
     /// </summary>
     /// <param name="dbContext">The context, inside the transaction that holds the lock on the animals.</param>
     /// <param name="message">The queued bundle.</param>
-    /// <param name="earTags">The bundle's ear tags in CTS form, as stored on the animal record.</param>
+    /// <param name="earTags">The bundle's ear tags in CTS form.</param>
     /// <param name="now">When the bundle is applied.</param>
     /// <param name="cancellationToken">A token to cancel the operation.</param>
     /// <returns>The application, ready for <see cref="Animal"/> to be called for each animal.</returns>
@@ -80,7 +81,7 @@ internal sealed class MoveBundleApplication
         var bundle = message.Bundle;
         var submittedBy = string.IsNullOrWhiteSpace(bundle.SubmittedBy) ? RegistrationBundleMapper.DefaultSubmittedBy : bundle.SubmittedBy.Trim();
         var submission = new Submission(
-            id: message.SubmissionId,
+            reference: message.SubmissionId,
             clientReference: bundle.ClientReference,
             countyParishHolding: bundle.Holding.Cph.Trim(),
             submittedBy: submittedBy,
@@ -88,11 +89,10 @@ internal sealed class MoveBundleApplication
             type: SubmissionTypes.Move);
         submission.RecordCorrelationId(message.CorrelationId);
 
-        var animals = await dbContext.Set<Animal>()
-            .Where(a => earTags.Contains(a.EarTag))
-            .ToListAsync(cancellationToken);
+        // An animal is found by any of its tags, so a move reported on an old tag still finds it.
+        var animals = await dbContext.Set<Animal>().FindByEarTagsAsync(earTags, cancellationToken);
 
-        var animalIds = animals.ConvertAll(a => a.Id);
+        var animalIds = animals.Values.Select(a => a.Id).Distinct().ToList();
         var journeys = await dbContext.Set<Movement>()
             .Where(m => animalIds.Contains(m.AnimalId)
                 && (m.OnStatus == null || m.OnStatus == MovementSideStatuses.Expected || m.OffStatus == MovementSideStatuses.Expected))
@@ -184,13 +184,13 @@ internal sealed class MoveBundleApplication
         }
         else
         {
-            Start(Movement.ReportedOn(animal.Id, animal.CurrentCph, cph, date, Submission.Id, Submission.SubmittedBy, now));
+            Start(Movement.ReportedOn(animal, animal.CurrentCph, cph, date, Submission, Submission.SubmittedBy, now));
         }
 
         animal.PlaceOnHolding(cph, date, now);
         return null;
 
-        void Confirm(Movement journey) => journey.ConfirmOn(cph, date, Submission.Id, Submission.SubmittedBy, now);
+        void Confirm(Movement journey) => journey.ConfirmOn(cph, date, Submission, Submission.SubmittedBy, now);
     }
 
     private string? Off(Animal animal, DateOnly date, DeathRequest? death)
@@ -211,12 +211,12 @@ internal sealed class MoveBundleApplication
 
         if (expectedHere is not null)
         {
-            expectedHere.ConfirmOff(date, isDeath, Submission.Id, Submission.SubmittedBy, now);
+            expectedHere.ConfirmOff(date, isDeath, Submission, Submission.SubmittedBy, now);
         }
         else if (string.Equals(animal.CurrentCph, cph, StringComparison.Ordinal))
         {
             var reason = isDeath ? MovementReasons.Death : MovementReasons.Move;
-            Start(Movement.ReportedOff(animal.Id, reason, cph, date, Submission.Id, Submission.SubmittedBy, now));
+            Start(Movement.ReportedOff(animal, reason, cph, date, Submission, Submission.SubmittedBy, now));
             if (!isDeath)
             {
                 animal.TakeOffHolding(date, now);
