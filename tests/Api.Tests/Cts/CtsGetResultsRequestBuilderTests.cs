@@ -11,7 +11,7 @@ using Defra.Livestock.Integrations.Cts;
 
 public class CtsGetResultsRequestBuilderTests
 {
-    private const string CtsOnlinePasswordValue = "cts-secret";
+    private static readonly string CtsOnlinePasswordValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     private static readonly CtsWebOptions Options = new()
     {

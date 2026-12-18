@@ -15,7 +15,7 @@ using Defra.Livestock.Messaging.Contracts;
 /// </summary>
 public class CtsRequestBuilderTests
 {
-    private const string CtsOnlineSecretValue = "cts-secret";
+    private static readonly string CtsOnlineSecretValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     private static readonly XNamespace Births = CtsBirthRequestBuilder.Namespace;
     private static readonly XNamespace Movements = CtsMovementRequestBuilder.Namespace;
@@ -25,7 +25,7 @@ public class CtsRequestBuilderTests
         Url = "http://cts.test/cts_ws/DefraDataTransferPublicNWSE.asmx",
         ServiceName = "TEST",
         DthUsername = "dth",
-        DthPassword = "dth-secret",
+        DthPassword = TestSecrets.Create(),
         CtsOnlineUsername = "cts-user",
         CtsOnlinePassword = CtsOnlineSecretValue,
     };

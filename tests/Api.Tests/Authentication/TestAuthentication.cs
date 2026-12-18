@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 /// </summary>
 internal static class TestAuthentication
 {
-    public const string ApiKey = "test-api-key";
+    public static readonly string ApiKey = TestSecrets.Create();
 
     public static IServiceCollection AddTestServiceToServiceAuthentication(this IServiceCollection services, params string[] keys)
     {

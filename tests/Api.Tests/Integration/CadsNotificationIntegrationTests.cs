@@ -141,7 +141,7 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
             ["CadsNotifications:VisibilityTimeoutSeconds"] = visibilityTimeoutSeconds.ToString(CultureInfo.InvariantCulture),
             ["CadsApi:BaseUrl"] = "http://cads.test/cads/",
             ["CadsApi:ClientId"] = "cads-client",
-            ["CadsApi:ClientSecret"] = "cads-passphrase",
+            ["CadsApi:ClientSecret"] = TestSecrets.Create(),
             ["CadsApi:CircuitBreakerConsecutiveFailureThreshold"] = "5",
         });
 

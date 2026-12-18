@@ -239,7 +239,7 @@ public class DatabaseSeederTests
         services.AddDbContext<CattleDbContext>(options =>
         {
             options.UseNpgsql(
-                "Host=nonexistent-host;Database=lis_test;Username=user;Password=pass;Timeout=1;CommandTimeout=1");
+                $"Host=nonexistent-host;Database=lis_test;Username=user;Password={TestSecrets.Create()};Timeout=1;CommandTimeout=1");
         });
 
         var hostServices = services.BuildServiceProvider();

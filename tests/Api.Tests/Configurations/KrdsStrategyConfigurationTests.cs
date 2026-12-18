@@ -19,8 +19,8 @@ using Microsoft.Extensions.Options;
 public class KrdsStrategyConfigurationTests
 {
     private const string KrdsTestClient = "krds-client";
-    private const string KrdsTestPassphrase = "krds-passphrase";
-    private const string KrdsTestGatewayKey = "krds-gateway-key";
+    private static readonly string KrdsTestPassphrase = TestSecrets.Create();
+    private static readonly string KrdsTestGatewayKey = TestSecrets.Create();
 
     [Fact]
     public void AddKrdsClient_ReturnsSameServiceCollectionInstance()

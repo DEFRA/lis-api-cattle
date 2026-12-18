@@ -5,6 +5,7 @@
 namespace Defra.Livestock.Api.Tests.Cts;
 
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Xml.Linq;
 using Defra.Livestock.Integrations.Cts;
@@ -14,7 +15,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 /// CTSWeb runs ancient XML and SOAP libraries, so what LIS sends must match, byte for byte, what the CTS
 /// proving-facility sender (cts-evidence) sent: both XML declarations, the namespaces declared on the envelope and
 /// their order, the indentation, and the SOAPAction header. The golden files were written in that sender's format,
-/// with test credentials. If one of these tests fails, compare the change with that sender before updating a golden
+/// with test credentials. The credentials are random, so the golden files hold placeholders for them (and for the
+/// base64 data, which carries one): <see cref="Golden"/> fills them in. If one of these tests fails, compare the change with that sender before updating a golden
 /// file.
 /// </summary>
 public class CtsWireFormatTests
@@ -24,9 +26,9 @@ public class CtsWireFormatTests
         Url = "http://cts.test/cts_ws/DefraDataTransferPublicNWSE.asmx",
         ServiceName = "LIS-TEST-SERVICE",
         DthUsername = "dth-user",
-        DthPassword = "dth-password",
+        DthPassword = TestSecrets.Create(),
         CtsOnlineUsername = "cts-user",
-        CtsOnlinePassword = "cts-password",
+        CtsOnlinePassword = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength),
         MaxAttempts = 1,
         RetryDelayMilliseconds = 0,
     };
@@ -75,8 +77,27 @@ public class CtsWireFormatTests
         return CtsWebClient.BuildEnvelope(Options, CtsGetResultsRequestBuilder.BirthResultsOperation, request);
     }
 
-    private static string Golden(string name) =>
-        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cts", "Golden", name)).ReplaceLineEndings("\n");
+    private static string Golden(string name)
+    {
+        var data = GoldenTemplate("get-birth-results-data.xml")
+            .Replace("{CtsOnlinePassword}", Options.CtsOnlinePassword, StringComparison.Ordinal);
+        if (name == "get-birth-results-data.xml")
+        {
+            return data;
+        }
+
+        return GoldenTemplate(name)
+            .Replace("{DthPasswordMd5}", Md5(Options.DthPassword), StringComparison.Ordinal)
+            .Replace("{Data}", Convert.ToBase64String(Encoding.UTF8.GetBytes(data)), StringComparison.Ordinal);
+    }
+
+    // Editors add a final newline; what LIS sends has none.
+    private static string GoldenTemplate(string name) =>
+        File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Cts", "Golden", name)).ReplaceLineEndings("\n").TrimEnd('\n');
+
+#pragma warning disable CA5351, S4790 // CTS takes the DTH password as an MD5 hash; this only reproduces it.
+    private static string Md5(string value) => Convert.ToHexStringLower(MD5.HashData(Encoding.ASCII.GetBytes(value)));
+#pragma warning restore CA5351, S4790
 
     private sealed class CapturingHandler : HttpMessageHandler
     {

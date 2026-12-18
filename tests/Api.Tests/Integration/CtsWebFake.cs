@@ -25,9 +25,9 @@ using Microsoft.Extensions.Options;
 internal sealed class CtsWebFake : HttpMessageHandler
 {
     public const string DthUser = "integration-dth";
-    public const string DthSecretValue = "integration-dth-secret";
     public const string CtsOnlineUser = "int-cts";
-    public const string CtsOnlineSecretValue = "int-cts-secret";
+    public static readonly string DthSecretValue = TestSecrets.Create();
+    public static readonly string CtsOnlineSecretValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     // Receipts are unique across fakes, as real CTS receipts are, because requests from earlier tests stay in the
     // database.

@@ -17,8 +17,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 public class CtsWebClientTests
 {
-    private const string DthPasswordValue = "dth-secret";
-    private const string CtsOnlinePasswordValue = "cts-secret";
+    private static readonly string DthPasswordValue = TestSecrets.Create();
+    private static readonly string CtsOnlinePasswordValue = TestSecrets.Create(TestSecrets.CtsOnlinePasswordMaxLength);
 
     private static readonly XNamespace Births = CtsBirthRequestBuilder.Namespace;
 

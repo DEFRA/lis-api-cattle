@@ -213,7 +213,7 @@ public class SubjectLoggingTests
         {
             BaseUrl = "http://fake-service.test/krds",
             ClientId = nameof(SubjectLoggingTests),
-            ClientSecret = Guid.NewGuid().ToString("N"),
+            ClientSecret = TestSecrets.Create(),
             CircuitBreakerConsecutiveFailureThreshold = 5,
         }));
         builder.Services.AddScoped<IKrdsService, KrdsService>();
