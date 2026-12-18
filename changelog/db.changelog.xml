@@ -10,8 +10,10 @@
     <include file="schema/01/03-cattle.sql" />
     <include file="schema/01/04-movement.sql" />
     <include file="schema/01/05-cts.sql" />
-    <include file="schema/02/01-cattle-lookups.sql" />
 
-    <!-- must be last -->
+    <!-- Preload data, one file per table: after every schema change, and run on every update (runAlways). -->
+    <includeAll path="data/" relativeToChangelogFile="true" />
+
+    <!-- Test container seed, only with the testcontainer context. Must be last: it needs the preload data. -->
     <include file="schema/testcontainer.postgresql.sql" />
 </databaseChangeLog>

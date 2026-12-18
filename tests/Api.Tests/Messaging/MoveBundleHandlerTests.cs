@@ -171,8 +171,7 @@ public class MoveBundleHandlerTests
     [Fact]
     public async Task Death_MakesTheAnimalAndItsEarTagDeadAndRecordsADeathJourney()
     {
-        var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm);
-        await SeedEarTagAsync("UK123456100001", EarTagStatus.Used);
+        var animal = await SeedAnimalAsync("UK 12 3456 100001", Farm, issuedTagStatus: EarTagStatus.Used);
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001", reason: "death"));
 
@@ -332,25 +331,20 @@ public class MoveBundleHandlerTests
             .HandleAsync(message, TestContext.Current.CancellationToken);
 
     /// <summary>
-    /// An animal LIS registered on <paramref name="cph"/>, as the registration handler leaves it.
+    /// An animal LIS registered on <paramref name="cph"/>, as the registration handler leaves it: with its identity
+    /// linked to the issued tag when <paramref name="issuedTagStatus"/> is given.
     /// </summary>
-    private async Task<Animal> SeedAnimalAsync(string earTag, string cph)
+    private async Task<Animal> SeedAnimalAsync(string earTag, string cph, EarTagStatus? issuedTagStatus = null)
     {
         var registration = new Submission("REG", cph, "registrar");
         var item = registration.AddAnimal(earTag, dateBirth: Born);
-        var animal = new Animal(item, CtsFormat.EarTag(earTag)!);
+        var issuedTag = issuedTagStatus is { } status ? new EarTag(EarTag.Normalise(earTag), Farm, status) : null;
+        var animal = new Animal(item, CtsFormat.EarTag(earTag)!, issuedTag: issuedTag);
         animal.PlaceOnHolding(cph, Born, clock.GetUtcNow());
         context.AddRange(registration, animal, Movement.Birth(animal, cph, Born, registration, "registrar", clock.GetUtcNow()));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         context.ChangeTracker.Clear();
         return animal;
-    }
-
-    private async Task SeedEarTagAsync(string tag, EarTagStatus status)
-    {
-        context.Add(new EarTag(tag, Farm, status));
-        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
-        context.ChangeTracker.Clear();
     }
 
     private async Task<List<Movement>> JourneysAsync(long animalId)

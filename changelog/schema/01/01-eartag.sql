@@ -13,7 +13,7 @@
 -- ordered, not where it is now.
 
 --changeset cedric.brasey:baseline-eartag-001-schema
-create schema eartag;
+create schema if not exists eartag;
 alter schema eartag owner to lis_api_cattle_ddl;
 grant usage on schema eartag to lis_api_cattle;
 alter default privileges for role lis_api_cattle_ddl in schema eartag
@@ -23,7 +23,7 @@ alter default privileges for role lis_api_cattle_ddl in schema eartag
 --rollback drop schema eartag;
 
 --changeset cedric.brasey:baseline-eartag-002-lookups
---comment: status and order_type lookups. Ids are assigned explicitly so they match in every environment.
+--comment: status and order_type lookups; their rows are loaded from changelog/data
 create table eartag.status
 (
   id          smallint          not null,
@@ -33,12 +33,6 @@ create table eartag.status
   constraint status_code_unique unique (code)
 );
 
-insert into eartag.status (id, code, description)
-values (1, 'NEW', 'New'),
-       (2, 'CANCELLED', 'Cancelled'),
-       (3, 'USED', 'Used'),
-       (4, 'DEAD', 'Dead');
-
 create table eartag.order_type
 (
   id          smallint          not null,
@@ -47,13 +41,6 @@ create table eartag.order_type
   constraint order_type_pk primary key (id),
   constraint order_type_code_unique unique (code)
 );
-
-insert into eartag.order_type (id, code, description)
-values (1, 'CONVENTIONAL', 'Conventional'),
-       (2, 'EID', 'EID'),
-       (3, 'REINSTATEMENT', 'Reinstatement'),
-       (4, 'REPLICA', 'Replica'),
-       (5, 'SLAUGHTER', 'Slaughter');
 --rollback drop table eartag.order_type;
 --rollback drop table eartag.status;
 

@@ -38,13 +38,66 @@ public class AnimalTests
         Assert.Equal(Sex.FemaleId, animal.SexId);
         Assert.Same(breed, animal.Breed);
         Assert.Equal(1, animal.BreedId);
-        Assert.Equal("surrogate", animal.DamType);
-        Assert.Equal("UK 12 3456 000002", animal.DamGeneticEarTag);
-        Assert.Equal("UK 12 3456 000003", animal.DamSurrogateEarTag);
-        Assert.Equal("UK 12 3456 000010", animal.SireEarTag);
-        Assert.Equal("Example sire", animal.SireName);
+        Assert.Equal(3, animal.Relationships.Count);
+        Assert.Equal(("UK123456000002", (string?)null), (animal.GeneticDam?.RelatedEarTag, animal.GeneticDam?.RelatedName));
+        Assert.Equal("UK123456000003", animal.SurrogateDam?.RelatedEarTag);
+        Assert.Equal(("UK123456000010", "Example sire"), (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName));
+        Assert.All(animal.Relationships, r => Assert.False(r.IsLinked));
         Assert.Null(animal.UpdatedAt);
         Assert.Empty(animal.Errors);
+    }
+
+    [Fact]
+    public void Constructor_GivesTheAnimalOneCurrentIdentity_KnownByItsTagFromBirth_AndLinkedToTheIssuedTag()
+    {
+        var submissionAnimal = new Submission("REF-1003", "10/081/1234", "test user")
+            .AddAnimal("UK 12 3456 100001", dateBirth: new DateOnly(2026, 2, 1));
+        var issued = new EarTag("UK123456100001", "10/081/1234");
+
+        var animal = new Animal(submissionAnimal, "UK123456100001", issuedTag: issued);
+
+        var identity = Assert.Single(animal.Identities);
+        Assert.Same(identity, animal.CurrentIdentity);
+        Assert.Equal(animal.EarTag, identity.EarTag);
+        Assert.Same(issued, identity.IssuedTag);
+        Assert.Equal(IdentityType.UkId, identity.IdentityTypeId);
+        Assert.Equal(new DateOnly(2026, 2, 1), identity.ValidFrom);
+        Assert.Null(identity.ValidTo);
+    }
+
+    [Theory]
+    [InlineData("UK123456100001", IdentityType.UkId)]
+    [InlineData("UK A1213 00003", IdentityType.UkId)]
+    [InlineData("IE123456789012", IdentityType.ForeignId)]
+    [InlineData("FR1234567890", IdentityType.ForeignId)]
+    public void Constructor_RecordsATagLisDidNotIssueUnlinked_WithItsKind(string earTag, short identityTypeId)
+    {
+        var submissionAnimal = new Submission("REF-1003", "10/081/1234", "test user").AddAnimal(earTag);
+
+        var animal = new Animal(submissionAnimal, earTag);
+
+        var identity = Assert.Single(animal.Identities);
+        Assert.Null(identity.IssuedTag);
+        Assert.Null(identity.EarTagId);
+        Assert.Equal(identityTypeId, identity.IdentityTypeId);
+        Assert.Equal(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime), identity.ValidFrom); // no date of birth
+    }
+
+    [Fact]
+    public void Constructor_RecordsOnlyTheParentsDeclared_AndASireGivenByNameAlone()
+    {
+        var submissionAnimal = new Submission("REF-1003", "10/081/1234", "test user").AddAnimal(
+            earTag: "UK 12 3456 100001",
+            damGeneticEarTag: "UK 12 3456 000002",
+            damSurrogateEarTag: " ",
+            sireName: "AI bull");
+
+        var animal = new Animal(submissionAnimal, "UK123456100001");
+
+        Assert.Equal(2, animal.Relationships.Count);
+        Assert.NotNull(animal.GeneticDam);
+        Assert.Null(animal.SurrogateDam);
+        Assert.Equal(((string?)null, "AI bull"), (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName));
     }
 
     [Theory]

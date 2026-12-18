@@ -15,7 +15,7 @@ using Testcontainers.PostgreSql;
 /// </summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private static readonly string[] ChangelogFiles = ["schema/01/00-roles.sql", "schema/01/01-eartag.sql", "schema/01/02-intake.sql", "schema/01/03-cattle.sql", "schema/01/04-movement.sql", "schema/01/05-cts.sql", "schema/02/01-cattle-lookups.sql"];
+    private static readonly string[] ChangelogFiles = ["schema/01/00-roles.sql", "schema/01/01-eartag.sql", "schema/01/02-intake.sql", "schema/01/03-cattle.sql", "schema/01/04-movement.sql", "schema/01/05-cts.sql"];
 
     private readonly PostgreSqlContainer container = new PostgreSqlBuilder("postgres:16-alpine").Build();
 
@@ -34,9 +34,11 @@ public sealed class PostgresFixture : IAsyncLifetime
             await role.ExecuteNonQueryAsync();
         }
 
-        foreach (var file in ChangelogFiles)
+        // The schema, then the preload data (one file per table), as the changelog runs them.
+        var data = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "changelog", "data"), "*.sql").Order(StringComparer.Ordinal);
+        foreach (var file in ChangelogFiles.Select(f => Path.Combine(AppContext.BaseDirectory, "changelog", f)).Concat(data))
         {
-            var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "changelog", file));
+            var sql = await File.ReadAllTextAsync(file);
             await using var command = new NpgsqlCommand(sql, connection);
             await command.ExecuteNonQueryAsync();
         }

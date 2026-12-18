@@ -65,9 +65,9 @@ public sealed partial class CattleEventPublisher(
                 a.DateBirth,
                 a.SexId != Sex.UnknownId ? a.Sex!.Description : a.SubmissionAnimal!.Sex,
                 a.Breed != null ? a.Breed.Code : a.SubmissionAnimal!.Breed,
-                a.DamGeneticEarTag,
-                a.DamSurrogateEarTag,
-                a.SireEarTag))
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.GeneticDamId).Select(r => r.RelatedEarTag).FirstOrDefault(),
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.SurrogateDamId).Select(r => r.RelatedEarTag).FirstOrDefault(),
+                a.Relationships.Where(r => r.RelationshipTypeId == RelationshipType.SireId).Select(r => r.RelatedEarTag).FirstOrDefault()))
             .ToListAsync(cancellationToken);
 
         if (births.Count == 0)

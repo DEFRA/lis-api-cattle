@@ -22,7 +22,7 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
             .HasColumnName(nameof(Animal.Id).ToSnakeCase())
             .UseIdentityAlwaysColumn();
 
-        // One record per animal: an ear tag is never issued to two animals.
+        // A copy of the current identity's tag. An ear tag is never issued to two animals.
         builder.Property(e => e.EarTag)
             .HasColumnName(nameof(Animal.EarTag).ToSnakeCase())
             .IsRequired();
@@ -62,21 +62,6 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
 
         builder.HasIndex(e => e.BreedId)
             .HasDatabaseName("animal_breed_id_index");
-
-        builder.Property(e => e.DamType)
-            .HasColumnName(nameof(Animal.DamType).ToSnakeCase());
-
-        builder.Property(e => e.DamGeneticEarTag)
-            .HasColumnName(nameof(Animal.DamGeneticEarTag).ToSnakeCase());
-
-        builder.Property(e => e.DamSurrogateEarTag)
-            .HasColumnName(nameof(Animal.DamSurrogateEarTag).ToSnakeCase());
-
-        builder.Property(e => e.SireEarTag)
-            .HasColumnName(nameof(Animal.SireEarTag).ToSnakeCase());
-
-        builder.Property(e => e.SireName)
-            .HasColumnName(nameof(Animal.SireName).ToSnakeCase());
 
         builder.Property(e => e.SubmissionId)
             .HasColumnName(nameof(Animal.SubmissionId).ToSnakeCase())
@@ -137,5 +122,25 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
             .HasConstraintName("animal_error_animal_id_fk");
 
         builder.Navigation(e => e.Errors).HasField("errors");
+
+        builder.HasMany(e => e.Identities)
+            .WithOne()
+            .HasForeignKey(i => i.AnimalId)
+            .HasConstraintName("animal_identity_animal_id_fk");
+
+        builder.Navigation(e => e.Identities).HasField("identities");
+
+        builder.Ignore(e => e.CurrentIdentity);
+
+        builder.HasMany(e => e.Relationships)
+            .WithOne()
+            .HasForeignKey(r => r.AnimalId)
+            .HasConstraintName("animal_relationship_animal_id_fk");
+
+        builder.Navigation(e => e.Relationships).HasField("relationships");
+
+        builder.Ignore(e => e.GeneticDam);
+        builder.Ignore(e => e.SurrogateDam);
+        builder.Ignore(e => e.Sire);
     }
 }

@@ -20,8 +20,9 @@ using Microsoft.Extensions.Logging;
 /// <remarks>
 /// The bundle and its animals are stored in one transaction, keyed by the submission ID that the API gave the
 /// bundle, so a redelivered message does not store a second bundle. The same transaction creates a pending animal
-/// record for each animal whose ear tag is not already allocated (LREG-1003), puts it on the birth holding and
-/// records its birth journey (LREG-1061). The animals stay pending until their passports are issued. CTS is told
+/// record for each animal whose ear tag is not already allocated (LREG-1003), links it to its parents' records (and
+/// any calves already recorded against its tag to it), puts it on the birth holding and records its birth journey
+/// (LREG-1061). The animals stay pending until their passports are issued. CTS is told
 /// about the births through the cattle events, after this returns (Integrations.Cts). A database failure is thrown,
 /// so that the message is left on the queue and retried.
 /// </remarks>
@@ -60,11 +61,12 @@ public partial class RegistrationBundleHandler(
 
     // The animal is recorded whatever its breed and sex: a breed code that names no breed leaves the breed empty, with
     // the code kept in a CTWS014 error, and a sex that is not recognised is unknown.
-    private static Animal NewAnimal(SubmissionAnimal submissionAnimal, string earTag, Dictionary<string, Breed> breeds, DateTimeOffset now)
+    // Its identity links the tag to the issued tag when LIS issued it; a tag LIS did not issue is recorded unlinked.
+    private static Animal NewAnimal(SubmissionAnimal submissionAnimal, string earTag, Dictionary<string, Breed> breeds, EarTag? issuedTag, DateTimeOffset now)
     {
         var breedCode = submissionAnimal.Breed?.Trim();
         var breed = breedCode is not null && breeds.TryGetValue(breedCode, out var found) ? found : null;
-        var animal = new Animal(submissionAnimal, earTag, breed, Sex.IdFor(submissionAnimal.Sex) ?? Sex.UnknownId);
+        var animal = new Animal(submissionAnimal, earTag, breed, Sex.IdFor(submissionAnimal.Sex) ?? Sex.UnknownId, issuedTag);
 
         if (breed is null && !string.IsNullOrWhiteSpace(submissionAnimal.Breed))
         {
@@ -76,6 +78,27 @@ public partial class RegistrationBundleHandler(
         }
 
         return animal;
+    }
+
+    /// <summary>
+    /// The animal's status drives its ear tag: each new animal's issued tag (the one its identity links to) is used,
+    /// and an animal registered after it died has its tag used, then dead. A tag that is not new is left as it is.
+    /// </summary>
+    private static void MarkEarTagsUsed(List<Animal> animals, string changedBy)
+    {
+        foreach (var animal in animals)
+        {
+            if (animal.CurrentIdentity?.IssuedTag is not { Status: EarTagStatus.New } issued)
+            {
+                continue;
+            }
+
+            issued.MarkUsed(changedBy);
+            if (animal.IsDead)
+            {
+                issued.RecordDeath("registered dead", changedBy);
+            }
+        }
     }
 
     private async Task<RegistrationBundleOutcome> StoreAsync(RegistrationBundleMessage message, CancellationToken cancellationToken)
@@ -90,6 +113,7 @@ public partial class RegistrationBundleHandler(
 
         var submission = RegistrationBundleMapper.ToSubmission(message);
         var animals = await CreateAnimalRecordsAsync(submission, cancellationToken);
+        await AnimalLineage.LinkParentsAsync(dbContext, animals, cancellationToken);
         if (animals.Count == 0)
         {
             // LIS turned down every animal, so nothing was registered.
@@ -98,7 +122,7 @@ public partial class RegistrationBundleHandler(
 
         var births = RecordBirths(animals, submission);
         var deaths = RecordDeaths(animals, message.Bundle, submission);
-        await MarkEarTagsUsedAsync(animals, submission.SubmittedBy, cancellationToken);
+        MarkEarTagsUsed(animals, submission.SubmittedBy);
         await dbContext.Set<Submission>().AddAsync(submission, cancellationToken);
         await dbContext.Set<Animal>().AddRangeAsync(animals, cancellationToken);
         await dbContext.Set<Movement>().AddRangeAsync(births, cancellationToken);
@@ -173,35 +197,11 @@ public partial class RegistrationBundleHandler(
         return journeys;
     }
 
-    private async Task MarkEarTagsUsedAsync(
-        List<Animal> animals,
-        string changedBy,
-        CancellationToken cancellationToken)
-    {
-        var tags = animals.Select(a => EarTag.Normalise(a.EarTag)).ToList();
-
-        // Tracked, so the caller's SaveChangesAsync writes the change.
-        var earTags = await dbContext.Set<EarTag>()
-            .Where(t => tags.Contains(t.Tag) && t.Status == EarTagStatus.New)
-            .ToListAsync(cancellationToken);
-
-        // The animal's status drives its ear tag: an animal registered after it died has its tag used, then dead.
-        var dead = animals.Where(a => a.IsDead).Select(a => EarTag.Normalise(a.EarTag)).ToHashSet(StringComparer.Ordinal);
-        foreach (var earTag in earTags)
-        {
-            earTag.MarkUsed(changedBy);
-            if (dead.Contains(earTag.Tag))
-            {
-                earTag.RecordDeath("registered dead", changedBy);
-            }
-        }
-    }
-
     /// <summary>
     /// Creates the pending animal record for each animal in the bundle. An ear tag identifies one animal across every submission, so an animal whose tag is already
-    /// allocated, or repeated earlier in the same bundle, gets no record and is marked as errored with the CTWS code
-    /// the API's validation uses. If another bundle allocates the same tag at the same time, the unique ear tag
-    /// index fails the save, and the retried message finds the tag allocated.
+    /// allocated (any animal is, or was, known by it), or repeated earlier in the same bundle, gets no record and is
+    /// marked as errored with the CTWS code the API's validation uses. If another bundle allocates the same tag at the
+    /// same time, the unique ear tag index fails the save, and the retried message finds the tag allocated.
     /// </summary>
     private async Task<List<Animal>> CreateAnimalRecordsAsync(Submission submission, CancellationToken cancellationToken)
     {
@@ -211,12 +211,19 @@ public partial class RegistrationBundleHandler(
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
+        // A tag any animal is, or was, known by is allocated.
         var allocated = (await dbContext.Set<Animal>()
             .AsNoTracking()
-            .Where(a => earTags.Contains(a.EarTag))
-            .Select(a => a.EarTag)
-            .ToListAsync(cancellationToken))
+            .FindByEarTagsAsync(earTags, cancellationToken))
+            .Keys
             .ToHashSet(StringComparer.Ordinal);
+
+        // The issued tags the bundle's tags match and no animal is linked to yet. Tracked, so the caller's save writes
+        // their status changes. LIS holds issued tags without spaces.
+        var normalisedTags = earTags.ConvertAll(EarTag.Normalise);
+        var issuedTags = await dbContext.Set<EarTag>()
+            .Where(t => normalisedTags.Contains(t.Tag) && !dbContext.Set<AnimalIdentity>().Any(i => i.EarTagId == t.Id))
+            .ToDictionaryAsync(t => t.Tag, StringComparer.Ordinal, cancellationToken);
 
         var breedCodes = submission.Animals
             .Select(a => a.Breed?.Trim())
@@ -246,7 +253,9 @@ public partial class RegistrationBundleHandler(
                 continue;
             }
 
-            animals.Add(NewAnimal(submissionAnimal, earTag!, breeds, now));
+            // Taken from the list, so two spellings of one tag in the bundle cannot both link to it.
+            issuedTags.Remove(EarTag.Normalise(earTag!), out var issuedTag);
+            animals.Add(NewAnimal(submissionAnimal, earTag!, breeds, issuedTag, now));
             allocated.Add(earTag!);
         }
 

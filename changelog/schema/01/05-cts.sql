@@ -15,7 +15,7 @@
 --                   failed    CTS rejected the request, or its results can never be fetched
 
 --changeset cedric.brasey:baseline-cts-001-schema
-create schema cts;
+create schema if not exists cts;
 alter schema cts owner to lis_api_cattle_ddl;
 grant usage on schema cts to lis_api_cattle;
 alter default privileges for role lis_api_cattle_ddl in schema cts

@@ -155,8 +155,12 @@ read-write and read-only hosts. Locally it uses the connection strings
 `ConnectionStrings__ReadWritePostgresConnection` and `ConnectionStrings__ReadOnlyPostgresConnection`.
 
 The schema is managed with Liquibase. The changelog is in [changelog/](changelog), with
-`db.changelog.xml` as the entry point and the SQL under `changelog/schema/`. The API does not run
-migrations itself.
+`db.changelog.xml` as the entry point, the schema under `changelog/schema/` and the preload data (lookup rows)
+under `changelog/data/`. The API does not run migrations itself.
+
+Each file in `changelog/data/` loads one table and runs on every update (`runAlways`), after all the schema
+changesets and before the test container seed. Its rows are upserted (inserted, or updated where they differ), so
+to change a lookup you edit its file. Rows to remove go in the file's marked delete section, ahead of the upsert.
 
 - Locally with lis-dev: the `lis-api-cattle-liquibase` service downloads the changelog for the API
   version in use (`LIS_API_CATTLE_VERSION`) and applies it before the API starts. See the
@@ -167,7 +171,7 @@ migrations itself.
   `lis_api_cattle_ddl` role (`build-test-dotnet` in [lis-github-actions](https://github.com/DEFRA/lis-github-actions)).
 - In CDP: the publish pipeline uploads the validated changelog to S3 for CDP to apply. See
   `.github/workflows/publish.yml`.
-- In the tests: the integration tests apply `changelog/schema` to a Postgres container.
+- In the tests: the integration tests apply `changelog/schema` and then `changelog/data` to a Postgres container.
 
 The database was rebuilt from scratch with one baseline (`changelog/schema/01/`): there is no migration from the
 earlier uuid schema. Every table has a `bigint` identity key, assigned by the database on insert, and the tables are
@@ -177,11 +181,11 @@ split into one schema per domain:
 |---|---|---|
 | `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
 | `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
-| `cattle` | `animal`, `animal_error`, `breed`, `sex` | The LIS record of each animal: birth, where it is now, death; and its breed and sex lookups |
+| `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
 | `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
 | `cts` | `request` | The temporary CTS integration's requests |
 
-`cattle.breed` is loaded from the CTS breed table (CT_BREEDS, keeping CTS's ids) and `cattle.sex` holds Unknown,
+`cattle.breed` is loaded from the CTS breed table (CT_BREEDS, numbered from 1 in code order) and `cattle.sex` holds Unknown,
 Male and Female. An animal's `breed_id` and `sex_id` point at them. When a registration's breed code names no breed,
 the animal is still recorded, with no breed and a `CTWS014` error whose `invalid_value` is the code as sent; the
 births event then passes that code on to CTS, which gives its own answer. `intake.submission_animal` keeps the breed
@@ -194,6 +198,20 @@ A submission has an internal `id` (every other table joins on it) and a public `
 creates the reference when it accepts a bundle, before anything is stored, and returns it as the bundle's ID. Every
 message and event carries it as the submission ID, and it is also the CTS `TxnId` and the CADS idempotency key, so it
 stays unique when the database is rebuilt and the internal IDs start again from 1.
+
+Each ear tag an animal is, or was, known by is a `cattle.animal_identity` row, valid from one date to another
+(`valid_to` is null on the current one). `cattle.animal.ear_tag` is a copy of the current tag, kept in step by the
+application. A tag only ever identifies one animal, and the API finds an animal by any of its tags through this table
+(`AnimalFinder`, and the animal locker). `eartag_id` links the tag to the issued tag in `eartag.eartag`; it is null for
+a tag LIS did not issue, such as the foreign tag an imported animal arrived with. `identity_type_id` says whether the tag
+is UK or foreign (`cattle.identity_type`).
+
+A calf's genetic dam, surrogate dam and sire are `cattle.animal_relationship` rows, one each. The parent's tag is kept
+as declared (`related_ear_tag`, in CTS form), and `related_animal_id` links the parent's record once LIS holds an
+animal by that tag: when the calf is registered, or when the parent is registered later. A sire may be given by name
+alone. `AnimalLineage` finds the calves of a dam or sire by any of the parent's tags, and traces an animal's ancestry
+back through the generations (a recursive query that ends each branch at a parent LIS holds no record for). The
+dam type and parents as the keeper sent them stay on `intake.submission_animal`.
 
 Each animal keeps its birth holding (`birth_cph`), where it is now (`current_cph`) and where it died (`death_cph`,
 with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movement.movement` row with an off side

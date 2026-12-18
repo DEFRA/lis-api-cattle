@@ -4,8 +4,11 @@
 
 namespace Defra.Livestock.Api.Data.Entities;
 
+using Defra.Livestock.Api.Cts;
+
 /// <summary>
-/// The LIS master record for one animal, keyed by its ear tag (LREG-1003). It is created in the
+/// The LIS master record for one animal (LREG-1003). Every ear tag it is known by is one of its
+/// <see cref="Identities"/>, and <see cref="EarTag"/> is a copy of the current one, changed only with them. It is created in the
 /// <see cref="AnimalStatuses.Pending"/> state when the registration bundle that names the animal is received, and it
 /// keeps a link to the submission and submission animal that created it. What CTS says about its birth is recorded
 /// in <see cref="CtsStatus"/>, with any CTS errors, and never changes its status.
@@ -16,6 +19,8 @@ public class Animal
     public const string CtsErrorSource = ErrorSources.Cts;
 
     private readonly List<AnimalError> errors = [];
+    private readonly List<AnimalIdentity> identities = [];
+    private readonly List<AnimalRelationship> relationships = [];
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Animal"/> class, in the <see cref="AnimalStatuses.Pending"/>
@@ -25,7 +30,15 @@ public class Animal
     /// <param name="earTag">The animal's normalised ear tag, which identifies it across every submission.</param>
     /// <param name="breed">The breed the bundle's breed code names, or <see langword="null"/> when it names none.</param>
     /// <param name="sexId">The sex the bundle gave (see <see cref="Entities.Sex"/>); unknown when not given.</param>
-    public Animal(SubmissionAnimal submissionAnimal, string earTag, Breed? breed = null, short sexId = Entities.Sex.UnknownId)
+    /// <param name="issuedTag">
+    /// The issued tag in <c>eartag.eartag</c> the ear tag matches, or <see langword="null"/> when LIS did not issue it.
+    /// </param>
+    public Animal(
+        SubmissionAnimal submissionAnimal,
+        string earTag,
+        Breed? breed = null,
+        short sexId = Entities.Sex.UnknownId,
+        Entities.EarTag? issuedTag = null)
     {
         ArgumentNullException.ThrowIfNull(submissionAnimal);
         ArgumentException.ThrowIfNullOrWhiteSpace(earTag);
@@ -37,16 +50,19 @@ public class Animal
         Breed = breed;
         BreedId = breed?.Id;
         SexId = sexId;
-        DamType = submissionAnimal.DamType;
-        DamGeneticEarTag = submissionAnimal.DamGeneticEarTag;
-        DamSurrogateEarTag = submissionAnimal.DamSurrogateEarTag;
-        SireEarTag = submissionAnimal.SireEarTag;
-        SireName = submissionAnimal.SireName;
         Submission = submissionAnimal.Submission;
         SubmissionId = submissionAnimal.SubmissionId;
         SubmissionAnimal = submissionAnimal;
         SubmissionAnimalId = submissionAnimal.Id;
         CreatedAt = DateTimeOffset.UtcNow;
+
+        // The animal is known by its tag from the day it was born, or from today when the date is not known.
+        identities.Add(new AnimalIdentity(earTag, issuedTag, DateBirth ?? DateOnly.FromDateTime(CreatedAt.UtcDateTime), CreatedAt));
+
+        // Its parents as declared, not yet linked to their records (see AnimalLineage.LinkParentsAsync).
+        AddParent(RelationshipType.GeneticDamId, submissionAnimal.DamGeneticEarTag, name: null);
+        AddParent(RelationshipType.SurrogateDamId, submissionAnimal.DamSurrogateEarTag, name: null);
+        AddParent(RelationshipType.SireId, submissionAnimal.SireEarTag, submissionAnimal.SireName);
     }
 
     private Animal()
@@ -56,6 +72,10 @@ public class Animal
     /// <summary>Gets the ID, assigned by the database when the animal is first saved.</summary>
     public long Id { get; }
 
+    /// <summary>
+    /// Gets the animal's current ear tag in CTS form: a copy of the tag of its current identity, kept in step with
+    /// <see cref="Identities"/>. Find an animal by any of its tags through the identities (see <c>AnimalFinder</c>).
+    /// </summary>
     public string EarTag { get; private set; } = string.Empty;
 
     public string Status { get; private set; } = string.Empty;
@@ -80,16 +100,6 @@ public class Animal
 
     /// <summary>Gets the breed, when it is loaded or the record is new.</summary>
     public Breed? Breed { get; private set; }
-
-    public string? DamType { get; private set; }
-
-    public string? DamGeneticEarTag { get; private set; }
-
-    public string? DamSurrogateEarTag { get; private set; }
-
-    public string? SireEarTag { get; private set; }
-
-    public string? SireName { get; private set; }
 
     /// <summary>Gets the submission that created this record.</summary>
     public long SubmissionId { get; private set; }
@@ -134,6 +144,24 @@ public class Animal
     public bool IsDead => Status == AnimalStatuses.Dead;
 
     public IReadOnlyCollection<AnimalError> Errors => errors.AsReadOnly();
+
+    /// <summary>Gets every ear tag the animal is, or was, known by, when they are loaded or the record is new.</summary>
+    public IReadOnlyCollection<AnimalIdentity> Identities => identities.AsReadOnly();
+
+    /// <summary>Gets the current identity, when the identities are loaded or the record is new.</summary>
+    public AnimalIdentity? CurrentIdentity => identities.Find(i => i.IsCurrent);
+
+    /// <summary>Gets the animal's parents, when they are loaded or the record is new.</summary>
+    public IReadOnlyCollection<AnimalRelationship> Relationships => relationships.AsReadOnly();
+
+    /// <summary>Gets the genetic dam, when the relationships are loaded and one was declared.</summary>
+    public AnimalRelationship? GeneticDam => Parent(RelationshipType.GeneticDamId);
+
+    /// <summary>Gets the surrogate dam, when the relationships are loaded and one was declared.</summary>
+    public AnimalRelationship? SurrogateDam => Parent(RelationshipType.SurrogateDamId);
+
+    /// <summary>Gets the sire, when the relationships are loaded and one was declared.</summary>
+    public AnimalRelationship? Sire => Parent(RelationshipType.SireId);
 
     /// <summary>
     /// Records the holding the animal was born on, and puts it there.
@@ -268,6 +296,21 @@ public class Animal
         }
 
         return changed;
+    }
+
+    private AnimalRelationship? Parent(short relationshipTypeId) =>
+        relationships.Find(r => r.RelationshipTypeId == relationshipTypeId);
+
+    // A parent given by neither tag nor name is not recorded. The tag is kept in CTS form, as identities hold tags.
+    private void AddParent(short relationshipTypeId, string? earTag, string? name)
+    {
+        var tag = CtsFormat.EarTag(earTag);
+        if (tag is null && string.IsNullOrWhiteSpace(name))
+        {
+            return;
+        }
+
+        relationships.Add(new AnimalRelationship(relationshipTypeId, tag, name, CreatedAt));
     }
 
     private void ThrowIfDead(string action)

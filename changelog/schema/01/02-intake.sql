@@ -9,7 +9,7 @@
 -- unique across rebuilds of the database, where id starts again from 1.
 
 --changeset cedric.brasey:baseline-intake-001-schema
-create schema intake;
+create schema if not exists intake;
 alter schema intake owner to lis_api_cattle_ddl;
 grant usage on schema intake to lis_api_cattle;
 alter default privileges for role lis_api_cattle_ddl in schema intake

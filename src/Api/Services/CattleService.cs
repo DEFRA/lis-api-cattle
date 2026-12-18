@@ -68,13 +68,12 @@ public class CattleService : ICattleService
     /// <exception cref="NotFoundException">LIS has no record of the animal.</exception>
     public async Task<CattleDetailsResponse> GetCattleDetailsAsync(string earTag, CancellationToken cancellationToken = default)
     {
-        var storedEarTag = CtsFormat.EarTag(earTag)
-            ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
-
         var animal = await dbContext.Set<Animal>()
             .AsNoTracking()
             .Include(a => a.Breed)
-            .FirstOrDefaultAsync(a => a.EarTag == storedEarTag, cancellationToken)
+            .Include(a => a.Relationships)
+            .Include(a => a.SubmissionAnimal)
+            .FindByEarTagAsync(earTag, cancellationToken)
             ?? throw new NotFoundException($"Animal '{earTag}' was not found.");
 
         var journeys = await dbContext.Set<Movement>()
@@ -112,10 +111,10 @@ public class CattleService : ICattleService
             BreedName = animal.Breed?.Description,
             State = animal.IsDead ? DeadState : AliveState,
             DamType = DamTypeOf(animal),
-            GeneticDamEarTag = animal.DamGeneticEarTag,
-            SurrogateDamEarTag = animal.DamSurrogateEarTag,
-            SireEarTag = animal.SireEarTag,
-            SireName = animal.SireName,
+            GeneticDamEarTag = animal.GeneticDam?.RelatedEarTag,
+            SurrogateDamEarTag = animal.SurrogateDam?.RelatedEarTag,
+            SireEarTag = animal.Sire?.RelatedEarTag,
+            SireName = animal.Sire?.RelatedName,
         };
     }
 
@@ -182,22 +181,23 @@ public class CattleService : ICattleService
         cph is null ? null : new CattleLocationResponse { Identifier = cph, FullIdentifier = cph };
 
     /// <summary>
-    /// The dam type given at registration, lower-cased; when none was given, it is worked out from the dams recorded,
-    /// as the CADS response did: surrogate if a surrogate dam is present, otherwise genetic if a genetic dam is.
+    /// The dam type given at registration (kept on the submission animal, as received), lower-cased; when none was
+    /// given, it is worked out from the dams recorded, as the CADS response did: surrogate if a surrogate dam is
+    /// present, otherwise genetic if a genetic dam is.
     /// </summary>
     private static string? DamTypeOf(Animal animal)
     {
-        if (!string.IsNullOrWhiteSpace(animal.DamType))
+        if (!string.IsNullOrWhiteSpace(animal.SubmissionAnimal?.DamType))
         {
-            return animal.DamType.Trim().ToLowerInvariant();
+            return animal.SubmissionAnimal.DamType.Trim().ToLowerInvariant();
         }
 
-        if (!string.IsNullOrWhiteSpace(animal.DamSurrogateEarTag))
+        if (animal.SurrogateDam is not null)
         {
             return SurrogateDamType;
         }
 
-        return string.IsNullOrWhiteSpace(animal.DamGeneticEarTag) ? null : GeneticDamType;
+        return animal.GeneticDam is null ? null : GeneticDamType;
     }
 
     /// <summary>

@@ -1,45 +1,16 @@
 --liquibase formatted sql
 
--- Lookups for the animal record: its breed and its sex. cattle.animal points at them, in place of the free text the
--- keeper sent (which intake.submission_animal still keeps exactly as received). A value that matches no lookup row
--- leaves the column null and is recorded as an animal_error, with the value in invalid_value: an error never stops the
--- animal being recorded.
---
--- cattle.breed is loaded from the CTS breed table (CT_BREEDS), in breed code order and numbered from 1 in that order
--- (not CTS's BRD_ID; the code is what links a breed to CTS). The ids are given explicitly so every environment matches.
--- Only the code, description, type and status are kept: not CTS's audit columns, version, short description or scheme
--- eligibility. is_available is
--- BRD_CURRENT_STATUS 1 (status 2 marks a breed replaced by another code: DE by DEX, for example), and is_dairy is
--- BRD_TYPE D.
+-- Preload data for cattle.breed. Runs on every Liquibase update (runAlways) and is
+-- safe to run again: rows are inserted, or updated where they differ.
+-- Breeds come from the CTS breed table (CT_BREEDS), numbered from 1 in breed code order.
 
---changeset cedric.brasey:cattle-lookups-001-sex
-create table cattle.sex
-(
-  id          smallint not null,
-  description text     not null,
-  constraint sex_pk primary key (id),
-  constraint sex_description_unique unique (description)
-);
+--changeset cedric.brasey:data-cattle-breed runAlways:true runOnChange:true
 
-insert into cattle.sex (id, description)
-values (0, 'Unknown'),
-       (1, 'Male'),
-       (2, 'Female');
---rollback drop table cattle.sex;
+-- Deletes: rows to remove go here, before the upsert, so a code they free can be reused. A row still referenced
+-- by another table cannot be deleted; retire it instead where the table has a flag for that.
+-- delete from cattle.breed where id in (...);
 
---changeset cedric.brasey:cattle-lookups-002-breed
-create table cattle.breed
-(
-  id                 integer               not null,
-  code               character varying(5)  not null,
-  description        character varying(40) not null,
-  is_dairy           boolean               not null,
-  is_available       boolean               not null,
-  constraint breed_pk primary key (id),
-  constraint breed_code_unique unique (code)
-);
-
-insert into cattle.breed (id, code, description, is_dairy, is_available)
+insert into cattle.breed as breed (id, code, description, is_dairy, is_available)
 values (1, 'AA', 'Aberdeen Angus', false, true),
        (2, 'AAX', 'Aberdeen Angus X', false, true),
        (3, 'AB', 'Abondance', false, true),
@@ -318,28 +289,11 @@ values (1, 'AA', 'Aberdeen Angus', false, true),
        (276, 'WWX', 'Welsh White X', false, true),
        (277, 'YK', 'Yak', false, true),
        (278, 'YKX', 'Yak Cross', false, true),
-       (279, 'ZE', 'Zebu', false, true);
---rollback drop table cattle.breed;
-
---changeset cedric.brasey:cattle-lookups-003-animal
---comment: the animal's breed and sex become references to the lookups; the database was rebuilt, so there is nothing to carry over
-alter table cattle.animal
-  drop column breed,
-  drop column sex,
-  add column breed_id integer,
-  add column sex_id   smallint not null default 0,
-  add constraint animal_breed_id_fk foreign key (breed_id) references cattle.breed (id),
-  add constraint animal_sex_id_fk foreign key (sex_id) references cattle.sex (id);
-
-create index animal_breed_id_index on cattle.animal (breed_id);
---rollback alter table cattle.animal drop column sex_id, drop column breed_id, add column breed text, add column sex text;
-
---changeset cedric.brasey:cattle-lookups-004-animal-error-invalid-value
---comment: the value that broke the rule, when there is one (the breed code that matched no breed, for example)
-alter table cattle.animal_error
-  add column invalid_value text;
---rollback alter table cattle.animal_error drop column invalid_value;
-
---changeset cedric.brasey:cattle-lookups-005-grants
-grant select, insert, update, delete on cattle.sex, cattle.breed to lis_api_cattle;
---rollback revoke select, insert, update, delete on cattle.sex, cattle.breed from lis_api_cattle;
+       (279, 'ZE', 'Zebu', false, true)
+on conflict (id) do update
+set code = excluded.code,
+    description = excluded.description,
+    is_dairy = excluded.is_dairy,
+    is_available = excluded.is_available
+where (breed.code, breed.description, breed.is_dairy, breed.is_available) is distinct from (excluded.code, excluded.description, excluded.is_dairy, excluded.is_available);
+--rollback empty

@@ -16,7 +16,7 @@
 -- a slaughterhouse or knackers yard; the animal is dead from the moment the off is reported.
 
 --changeset cedric.brasey:baseline-movement-001-schema
-create schema movement;
+create schema if not exists movement;
 alter schema movement owner to lis_api_cattle_ddl;
 grant usage on schema movement to lis_api_cattle;
 alter default privileges for role lis_api_cattle_ddl in schema movement

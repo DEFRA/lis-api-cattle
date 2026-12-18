@@ -129,7 +129,8 @@ public partial class MoveBundleHandler(
 
     /// <summary>
     /// The animal's status drives its ear tag: each animal that died in this bundle has its used ear tag made dead.
-    /// A tag LIS does not hold, or that is not in use, is left as it is.
+    /// The tag is the issued tag its current identity links to. A tag LIS did not issue, or that is not in use, is
+    /// left as it is.
     /// </summary>
     private async Task RecordEarTagDeathsAsync(List<Animal> died, string changedBy, CancellationToken cancellationToken)
     {
@@ -138,9 +139,9 @@ public partial class MoveBundleHandler(
             return;
         }
 
-        var tags = died.Select(a => EarTag.Normalise(a.EarTag)).ToList();
+        var ids = died.Select(a => a.CurrentIdentity?.EarTagId).OfType<long>().ToList();
         var earTags = await dbContext.Set<EarTag>()
-            .Where(t => tags.Contains(t.Tag))
+            .Where(t => ids.Contains(t.Id))
             .ToListAsync(cancellationToken);
 
         foreach (var earTag in earTags)
