@@ -11,7 +11,7 @@ public class SubmissionAnimal
     // Sonar S107: one parameter per animal column, matching Submission.AddAnimal, which calls it.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Major Code Smell", "S107:Methods should not have too many parameters", Justification = "One parameter per animal column, as Submission.AddAnimal passes them.")]
     public SubmissionAnimal(
-        Guid submissionId,
+        Submission submission,
         string earTag,
         string status = Statuses.Submitted,
         DateOnly? dateBirth = null,
@@ -23,15 +23,11 @@ public class SubmissionAnimal
         string? sireEarTag = null,
         string? sireName = null)
     {
-        if (submissionId == Guid.Empty)
-        {
-            throw new ArgumentException("Submission ID must be valid.", nameof(submissionId));
-        }
-
+        ArgumentNullException.ThrowIfNull(submission);
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
 
-        Id = Guid.NewGuid();
-        SubmissionId = submissionId;
+        Submission = submission;
+        SubmissionId = submission.Id;
         EarTag = earTag ?? string.Empty;
         Status = status;
         DateBirth = dateBirth;
@@ -44,9 +40,14 @@ public class SubmissionAnimal
         SireName = sireName;
     }
 
-    public Guid Id { get; private set; }
+    // For EF Core materialisation.
+    private SubmissionAnimal()
+    {
+    }
 
-    public Guid SubmissionId { get; private set; }
+    public long Id { get; }
+
+    public long SubmissionId { get; private set; }
 
     public Submission Submission { get; private set; } = null!;
 
@@ -74,7 +75,7 @@ public class SubmissionAnimal
 
     public SubmissionAnimalError AddError(string errorCode, string errorText)
     {
-        var error = new SubmissionAnimalError(Id, errorCode, errorText);
+        var error = new SubmissionAnimalError(this, errorCode, errorText);
         errors.Add(error);
         return error;
     }

@@ -48,13 +48,13 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
         Assert.Equal("CTWS014", Assert.Single(animal.Errors).ErrorCode);
     }
 
-    private static Task<Submission> LoadAsync(DbContext db, Guid id) =>
+    private static Task<Submission> LoadAsync(DbContext db, long id) =>
         db.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
             .AsSplitQuery()
             .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
 
-    private async Task<Guid> StoreBundleAsync()
+    private async Task<long> StoreBundleAsync()
     {
         var bundle = new Submission(Guid.NewGuid(), "REF-KEYS", "10/081/1234", "integration-test");
         bundle.AddAnimal("UK123456100001");

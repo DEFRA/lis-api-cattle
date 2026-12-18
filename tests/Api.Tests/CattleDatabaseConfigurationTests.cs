@@ -9,6 +9,7 @@ using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Data.Locking;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -68,18 +69,19 @@ public class CattleDatabaseConfigurationTests
 
         // Assert
         Assert.NotNull(submissionType);
-        Assert.Equal("submissions", submissionType.GetTableName());
-        Assert.Equal("public", submissionType.GetSchema());
+        Assert.Equal("submission", submissionType.GetTableName());
+        Assert.Equal("intake", submissionType.GetSchema());
+        Assert.Equal("reference", submissionType.FindProperty(nameof(Submission.Reference))?.GetColumnName());
 
         Assert.NotNull(animalType);
-        Assert.Equal("submission_animals", animalType.GetTableName());
-        Assert.Equal("public", animalType.GetSchema());
+        Assert.Equal("submission_animal", animalType.GetTableName());
+        Assert.Equal("intake", animalType.GetSchema());
 
         Assert.NotNull(errorType);
-        Assert.Equal("submission_animal_errors", errorType.GetTableName());
-        Assert.Equal("public", errorType.GetSchema());
+        Assert.Equal("submission_animal_error", errorType.GetTableName());
+        Assert.Equal("intake", errorType.GetSchema());
         Assert.Equal("id", errorType.FindProperty(nameof(SubmissionAnimalError.Id))?.GetColumnName());
-        Assert.Equal("animal_id", errorType.FindProperty(nameof(SubmissionAnimalError.AnimalId))?.GetColumnName());
+        Assert.Equal("submission_animal_id", errorType.FindProperty(nameof(SubmissionAnimalError.AnimalId))?.GetColumnName());
         Assert.Equal("error_code", errorType.FindProperty(nameof(SubmissionAnimalError.ErrorCode))?.GetColumnName());
         Assert.Equal("error_text", errorType.FindProperty(nameof(SubmissionAnimalError.ErrorText))?.GetColumnName());
         Assert.Equal("created_at", errorType.FindProperty(nameof(SubmissionAnimalError.CreatedAt))?.GetColumnName());
@@ -88,6 +90,30 @@ public class CattleDatabaseConfigurationTests
 
         // Verifies Set<Submission> does not throw InvalidOperationException
         Assert.NotNull(context.Set<Submission>());
+    }
+
+    [Theory]
+    [InlineData(typeof(Submission), "intake", "submission")]
+    [InlineData(typeof(SubmissionAnimal), "intake", "submission_animal")]
+    [InlineData(typeof(SubmissionAnimalError), "intake", "submission_animal_error")]
+    [InlineData(typeof(Animal), "cattle", "animal")]
+    [InlineData(typeof(AnimalError), "cattle", "animal_error")]
+    [InlineData(typeof(Movement), "movement", "movement")]
+    [InlineData(typeof(MovementError), "movement", "movement_error")]
+    [InlineData(typeof(EarTag), "eartag", "eartag")]
+    public void CattleDbContext_Model_MapsEachEntityToItsDomainSchema_WithADatabaseAssignedId(Type entity, string schema, string table)
+    {
+        using var context = new CattleDbContext(
+            new DbContextOptionsBuilder<CattleDbContext>().UseInMemoryDatabase("TestDb_" + Guid.NewGuid()).Options);
+
+        var entityType = context.Model.FindEntityType(entity);
+
+        Assert.NotNull(entityType);
+        Assert.Equal(schema, entityType.GetSchema());
+        Assert.Equal(table, entityType.GetTableName());
+        var id = entityType.FindPrimaryKey()!.Properties.Single();
+        Assert.Equal(typeof(long), id.ClrType);
+        Assert.Equal(ValueGenerated.OnAdd, id.ValueGenerated);
     }
 
     [Fact]

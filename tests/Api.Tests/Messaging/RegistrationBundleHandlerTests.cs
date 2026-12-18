@@ -9,6 +9,7 @@ using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Data.Mappings;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Validation;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using RegistrationBundleHandler = Defra.Livestock.Api.Messaging.Registration.RegistrationBundleHandler;
@@ -21,6 +22,11 @@ public class RegistrationBundleHandlerTests
     public RegistrationBundleHandlerTests()
     {
         context = new TestDbContext(new DbContextOptionsBuilder<TestDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+
+        // The breed the test bundles use (cattle.breed is loaded by the changelog in a real database).
+        context.Add(new Breed(1, "AA", "Aberdeen Angus"));
+        context.SaveChanges();
+        context.ChangeTracker.Clear();
     }
 
     [Fact]
@@ -100,11 +106,11 @@ public class RegistrationBundleHandlerTests
         {
             var record = Assert.Single(records, r => r.SubmissionAnimalId == submissionAnimal.Id);
             Assert.Equal(AnimalStatuses.Pending, record.Status);
-            Assert.Equal(message.SubmissionId, record.SubmissionId);
+            Assert.Equal(stored.Id, record.SubmissionId);
             Assert.Equal(CtsFormat.EarTag(submissionAnimal.EarTag), record.EarTag);
             Assert.Equal(submissionAnimal.DateBirth, record.DateBirth);
-            Assert.Equal("female", record.Sex);
-            Assert.Equal("AA", record.Breed);
+            Assert.Equal(Sex.FemaleId, record.SexId);
+            Assert.Equal(1, record.BreedId);
             Assert.Equal("surrogate", record.DamType);
             Assert.Equal(submissionAnimal.DamGeneticEarTag, record.DamGeneticEarTag);
             Assert.Equal(submissionAnimal.DamSurrogateEarTag, record.DamSurrogateEarTag);
@@ -115,6 +121,30 @@ public class RegistrationBundleHandlerTests
         }
 
         Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenABreedCodeNamesNoBreed_RecordsTheAnimalWithNoBreedAndAnErrorKeepingTheCode()
+    {
+        var message = Message(animals: 2);
+        message.Bundle.Animals[1].Breed = "ZZZ";
+
+        var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
+
+        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        context.ChangeTracker.Clear();
+        var records = await context.Set<Animal>().Include(a => a.Errors).ToListAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(2, records.Count);
+
+        var known = Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[0].EarTag));
+        Assert.Equal(1, known.BreedId);
+        Assert.Empty(known.Errors);
+
+        var unknown = Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[1].EarTag));
+        Assert.Null(unknown.BreedId);
+        Assert.Equal(Sex.FemaleId, unknown.SexId);
+        var error = Assert.Single(unknown.Errors);
+        Assert.Equal((ValidationRuleCodes.Ctws014, "ZZZ", ErrorSources.Api), (error.ErrorCode, error.InvalidValue, error.Source));
     }
 
     [Fact]
@@ -142,7 +172,7 @@ public class RegistrationBundleHandlerTests
             Assert.Equal(MovementSideStatuses.Confirmed, birth.OnStatus);
             Assert.Equal("test user", birth.OnConfirmedBy);
             Assert.Equal(clock.GetUtcNow(), birth.OnConfirmedAt);
-            Assert.Equal(message.SubmissionId, birth.OnSubmissionId);
+            Assert.Equal(await SubmissionIdAsync(message.SubmissionId), birth.OnSubmissionId);
             Assert.Null(birth.OnCtsStatus);
         }
     }
@@ -187,7 +217,7 @@ public class RegistrationBundleHandlerTests
         Assert.Equal("10/081/1234", death.OffCph);
         Assert.Equal(new DateOnly(2026, 2, 5), death.OffDate);
         Assert.Equal(MovementSideStatuses.Confirmed, death.OffStatus);
-        Assert.Equal(message.SubmissionId, death.OffSubmissionId);
+        Assert.Equal(await SubmissionIdAsync(message.SubmissionId), death.OffSubmissionId);
 
         var live = Assert.Single(records, r => !r.IsDead);
         Assert.Equal("10/081/1234", live.CurrentCph);
@@ -230,7 +260,8 @@ public class RegistrationBundleHandlerTests
 
         var records = await context.Set<Animal>().ToListAsync(TestContext.Current.CancellationToken);
         Assert.Equal(2, records.Count);
-        Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(first.Bundle.Animals[0].EarTag) && r.SubmissionId == first.SubmissionId);
+        var firstId = await SubmissionIdAsync(first.SubmissionId);
+        Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(first.Bundle.Animals[0].EarTag) && r.SubmissionId == firstId);
         Assert.Single(records, r => r.SubmissionAnimalId == fresh.Id);
         Assert.Equal(Statuses.Submitted, stored.Status);
     }
@@ -398,8 +429,14 @@ public class RegistrationBundleHandlerTests
         context.ChangeTracker.Clear();
         return await context.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
-            .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
+            .SingleAsync(s => s.Reference == id, TestContext.Current.CancellationToken);
     }
+
+    private Task<long> SubmissionIdAsync(Guid reference) =>
+        context.Set<Submission>()
+            .Where(s => s.Reference == reference)
+            .Select(s => s.Id)
+            .SingleAsync(TestContext.Current.CancellationToken);
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
@@ -411,43 +448,7 @@ public class RegistrationBundleHandlerTests
         public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) =>
             failSaves ? throw new DbUpdateException("The save failed.") : base.SaveChangesAsync(cancellationToken);
 
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            modelBuilder.ApplyConfiguration(new EarTagConfiguration());
-
-            modelBuilder.Entity<Submission>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Animals).WithOne(a => a.Submission).HasForeignKey(a => a.SubmissionId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimal>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Errors).WithOne(a => a.Animal).HasForeignKey(a => a.AnimalId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimalError>(builder => builder.HasKey(e => e.Id));
-            modelBuilder.Entity<Animal>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Errors).WithOne().HasForeignKey(e => e.AnimalId);
-            });
-
-            modelBuilder.Entity<AnimalError>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-
-            modelBuilder.Entity<Movement>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-        }
+        // The real mappings, on the in-memory provider, which assigns the IDs a Postgres identity column would.
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCattleMappings();
     }
 }

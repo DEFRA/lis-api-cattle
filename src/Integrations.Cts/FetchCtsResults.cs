@@ -13,8 +13,8 @@ public sealed record FetchCtsResults
     /// <summary>The message type identifier on the bus.</summary>
     public const string MessageType = "defra.livestock.cattle.cts.fetch-results.v1";
 
-    /// <summary>Gets the request (<c>cts.requests.id</c>).</summary>
-    public required Guid RequestId { get; init; }
+    /// <summary>Gets the request (<c>cts.request.id</c>).</summary>
+    public required long RequestId { get; init; }
 
     /// <summary>Gets the LIS submission the request reports, for the logs.</summary>
     public required Guid SubmissionId { get; init; }

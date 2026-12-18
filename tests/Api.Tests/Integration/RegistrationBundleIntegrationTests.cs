@@ -75,8 +75,8 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
 
         await using var db = postgres.CreateDbContext();
         var ids = messages.Select(m => m.SubmissionId).ToList();
-        Assert.Equal(messages.Count, await db.Set<Submission>().CountAsync(s => ids.Contains(s.Id), TestContext.Current.CancellationToken));
-        Assert.Equal(messages.Count, await db.Set<Animal>().CountAsync(a => ids.Contains(a.SubmissionId), TestContext.Current.CancellationToken));
+        Assert.Equal(messages.Count, await db.Set<Submission>().CountAsync(s => ids.Contains(s.Reference), TestContext.Current.CancellationToken));
+        Assert.Equal(messages.Count, await db.Set<Animal>().CountAsync(a => ids.Contains(a.Submission!.Reference), TestContext.Current.CancellationToken));
         Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
     }
 
@@ -90,7 +90,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         Assert.Contains(RegistrationBundleOutcome.Stored, outcomes);
         Assert.Contains(RegistrationBundleOutcome.AlreadyStored, outcomes);
         await using var db = postgres.CreateDbContext();
-        Assert.Equal(1, await db.Set<Animal>().CountAsync(a => a.SubmissionId == message.SubmissionId, TestContext.Current.CancellationToken));
+        Assert.Equal(1, await db.Set<Animal>().CountAsync(a => a.Submission!.Reference == message.SubmissionId, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -180,9 +180,9 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
 
         await using var db = postgres.CreateDbContext();
         var earTag = CtsFormat.EarTag(first.Bundle.Animals[0].EarTag);
-        var record = await db.Set<Animal>().SingleAsync(a => a.EarTag == earTag, TestContext.Current.CancellationToken);
-        Assert.Contains(record.SubmissionId, new[] { first.SubmissionId, second.SubmissionId });
-        Assert.Equal(2, await db.Set<Submission>().CountAsync(s => s.Id == first.SubmissionId || s.Id == second.SubmissionId, TestContext.Current.CancellationToken));
+        var record = await db.Set<Animal>().Include(a => a.Submission).SingleAsync(a => a.EarTag == earTag, TestContext.Current.CancellationToken);
+        Assert.Contains(record.Submission!.Reference, new[] { first.SubmissionId, second.SubmissionId });
+        Assert.Equal(2, await db.Set<Submission>().CountAsync(s => s.Reference == first.SubmissionId || s.Reference == second.SubmissionId, TestContext.Current.CancellationToken));
     }
 
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
@@ -221,7 +221,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         return await db.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
             .AsSplitQuery()
-            .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
+            .SingleAsync(s => s.Reference == id, TestContext.Current.CancellationToken);
     }
 
     private async Task<List<Animal>> LoadAnimalRecordsAsync(Guid submissionId)
@@ -229,7 +229,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         await using var db = postgres.CreateDbContext();
         return await db.Set<Animal>()
             .Include(a => a.Errors)
-            .Where(a => a.SubmissionId == submissionId)
+            .Where(a => a.Submission!.Reference == submissionId)
             .AsSplitQuery()
             .ToListAsync(TestContext.Current.CancellationToken);
     }

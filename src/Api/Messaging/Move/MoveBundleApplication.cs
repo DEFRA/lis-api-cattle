@@ -80,7 +80,7 @@ internal sealed class MoveBundleApplication
         var bundle = message.Bundle;
         var submittedBy = string.IsNullOrWhiteSpace(bundle.SubmittedBy) ? RegistrationBundleMapper.DefaultSubmittedBy : bundle.SubmittedBy.Trim();
         var submission = new Submission(
-            id: message.SubmissionId,
+            reference: message.SubmissionId,
             clientReference: bundle.ClientReference,
             countyParishHolding: bundle.Holding.Cph.Trim(),
             submittedBy: submittedBy,
@@ -184,13 +184,13 @@ internal sealed class MoveBundleApplication
         }
         else
         {
-            Start(Movement.ReportedOn(animal.Id, animal.CurrentCph, cph, date, Submission.Id, Submission.SubmittedBy, now));
+            Start(Movement.ReportedOn(animal, animal.CurrentCph, cph, date, Submission, Submission.SubmittedBy, now));
         }
 
         animal.PlaceOnHolding(cph, date, now);
         return null;
 
-        void Confirm(Movement journey) => journey.ConfirmOn(cph, date, Submission.Id, Submission.SubmittedBy, now);
+        void Confirm(Movement journey) => journey.ConfirmOn(cph, date, Submission, Submission.SubmittedBy, now);
     }
 
     private string? Off(Animal animal, DateOnly date, DeathRequest? death)
@@ -211,12 +211,12 @@ internal sealed class MoveBundleApplication
 
         if (expectedHere is not null)
         {
-            expectedHere.ConfirmOff(date, isDeath, Submission.Id, Submission.SubmittedBy, now);
+            expectedHere.ConfirmOff(date, isDeath, Submission, Submission.SubmittedBy, now);
         }
         else if (string.Equals(animal.CurrentCph, cph, StringComparison.Ordinal))
         {
             var reason = isDeath ? MovementReasons.Death : MovementReasons.Move;
-            Start(Movement.ReportedOff(animal.Id, reason, cph, date, Submission.Id, Submission.SubmittedBy, now));
+            Start(Movement.ReportedOff(animal, reason, cph, date, Submission, Submission.SubmittedBy, now));
             if (!isDeath)
             {
                 animal.TakeOffHolding(date, now);

@@ -596,7 +596,7 @@ public class HoldingEndpointsTests
                 [
                     new BundleAnimalResponse
                     {
-                        Id = Guid.NewGuid(),
+                        Id = 1,
                         EarTag = "UK123456700001",
                         Status = Statuses.Pending,
                         Errors =

@@ -13,7 +13,8 @@ public class SubmissionAggregateTests
     {
         var submission = new Submission("CLIENT-123", "12/345/6789", "tester");
 
-        Assert.NotEqual(Guid.Empty, submission.Id);
+        Assert.NotEqual(Guid.Empty, submission.Reference);
+        Assert.Equal(0, submission.Id); // assigned by the database when the submission is saved
         Assert.Equal("CLIENT-123", submission.ClientReference);
         Assert.Equal("12/345/6789", submission.CountyParishHolding);
         Assert.Equal("tester", submission.SubmittedBy);
@@ -44,7 +45,7 @@ public class SubmissionAggregateTests
             breed: "Angus");
 
         Assert.Single(submission.Animals);
-        Assert.Equal(submission.Id, animal.SubmissionId);
+        Assert.Same(submission, animal.Submission);
         Assert.Equal("UK123456700001", animal.EarTag);
         Assert.Equal(Statuses.Submitted, animal.Status);
         Assert.Equal(new DateOnly(2025, 1, 1), animal.DateBirth);

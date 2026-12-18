@@ -22,4 +22,10 @@ public class CattleErrorResponse
     /// </summary>
     [Description("The error text.")]
     public string ErrorText { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Gets or sets the value that broke the rule, when there is one (a breed code that matched no breed, say).
+    /// </summary>
+    [Description("The value that broke the rule, when there is one.")]
+    public string? InvalidValue { get; set; }
 }

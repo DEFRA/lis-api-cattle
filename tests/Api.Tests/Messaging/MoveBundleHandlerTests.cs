@@ -45,7 +45,7 @@ public class MoveBundleHandlerTests
         Assert.Equal("keeper", journey.OffConfirmedBy);
         Assert.Equal(clock.GetUtcNow(), journey.OffConfirmedAt);
         Assert.Equal(clock.GetUtcNow(), journey.OffReportedAt);
-        Assert.Equal(message.SubmissionId, journey.OffSubmissionId);
+        Assert.Equal(await SubmissionIdAsync(message.SubmissionId), journey.OffSubmissionId);
         Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
         Assert.Null(journey.OnCph);
         Assert.Null(journey.OnStatus);
@@ -120,7 +120,7 @@ public class MoveBundleHandlerTests
         var journey = await SingleJourneyAsync(animal.Id);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
         Assert.Equal(Moved.AddDays(-1), journey.OffDate);
-        Assert.Equal(sellerReport.SubmissionId, journey.OffSubmissionId);
+        Assert.Equal(await SubmissionIdAsync(sellerReport.SubmissionId), journey.OffSubmissionId);
         Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
         Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
@@ -140,7 +140,7 @@ public class MoveBundleHandlerTests
         Assert.Equal(Buyer, journey.OnCph);
         Assert.Equal(Moved.AddDays(1), journey.OnDate);
         Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(buyerReport.SubmissionId, journey.OnSubmissionId);
+        Assert.Equal(await SubmissionIdAsync(buyerReport.SubmissionId), journey.OnSubmissionId);
         var stored = await LoadAnimalAsync(animal.Id);
         Assert.Equal(Buyer, stored.CurrentCph);
         Assert.Equal(Moved.AddDays(1), stored.CurrentCphSince);
@@ -340,7 +340,7 @@ public class MoveBundleHandlerTests
         var item = registration.AddAnimal(earTag, dateBirth: Born);
         var animal = new Animal(item, CtsFormat.EarTag(earTag)!);
         animal.PlaceOnHolding(cph, Born, clock.GetUtcNow());
-        context.AddRange(registration, animal, Movement.Birth(animal.Id, cph, Born, registration.Id, "registrar", clock.GetUtcNow()));
+        context.AddRange(registration, animal, Movement.Birth(animal, cph, Born, registration, "registrar", clock.GetUtcNow()));
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         context.ChangeTracker.Clear();
         return animal;
@@ -353,7 +353,7 @@ public class MoveBundleHandlerTests
         context.ChangeTracker.Clear();
     }
 
-    private async Task<List<Movement>> JourneysAsync(Guid animalId)
+    private async Task<List<Movement>> JourneysAsync(long animalId)
     {
         context.ChangeTracker.Clear();
         return await context.Set<Movement>()
@@ -361,9 +361,9 @@ public class MoveBundleHandlerTests
             .ToListAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<Movement> SingleJourneyAsync(Guid animalId) => Assert.Single(await JourneysAsync(animalId));
+    private async Task<Movement> SingleJourneyAsync(long animalId) => Assert.Single(await JourneysAsync(animalId));
 
-    private async Task<Animal> LoadAnimalAsync(Guid id)
+    private async Task<Animal> LoadAnimalAsync(long id)
     {
         context.ChangeTracker.Clear();
         return await context.Set<Animal>().SingleAsync(a => a.Id == id, TestContext.Current.CancellationToken);
@@ -374,8 +374,10 @@ public class MoveBundleHandlerTests
         context.ChangeTracker.Clear();
         return await context.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
-            .SingleAsync(s => s.Id == id, TestContext.Current.CancellationToken);
+            .SingleAsync(s => s.Reference == id, TestContext.Current.CancellationToken);
     }
+
+    private async Task<long> SubmissionIdAsync(Guid reference) => (await LoadSubmissionAsync(reference)).Id;
 
     private async Task AssertRejectedAsync(string code)
     {
@@ -405,43 +407,7 @@ public class MoveBundleHandlerTests
 
     private sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
     {
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            modelBuilder.ApplyConfiguration(new EarTagConfiguration());
-
-            modelBuilder.Entity<Submission>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Animals).WithOne(a => a.Submission).HasForeignKey(a => a.SubmissionId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimal>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Errors).WithOne(a => a.Animal).HasForeignKey(a => a.AnimalId);
-            });
-
-            modelBuilder.Entity<SubmissionAnimalError>(builder => builder.HasKey(e => e.Id));
-            modelBuilder.Entity<Animal>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-                builder.HasMany(e => e.Errors).WithOne().HasForeignKey(e => e.AnimalId);
-            });
-
-            modelBuilder.Entity<AnimalError>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-
-            modelBuilder.Entity<Movement>(builder =>
-            {
-                builder.HasKey(e => e.Id);
-                builder.Property(e => e.Id).ValueGeneratedNever();
-            });
-        }
+        // The real mappings, on the in-memory provider, which assigns the IDs a Postgres identity column would.
+        protected override void OnModelCreating(ModelBuilder modelBuilder) => modelBuilder.ApplyCattleMappings();
     }
 }

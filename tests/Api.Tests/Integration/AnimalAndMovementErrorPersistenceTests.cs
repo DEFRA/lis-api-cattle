@@ -65,7 +65,7 @@ public sealed class AnimalAndMovementErrorPersistenceTests(PostgresFixture postg
         var submissionAnimal = bundle.AddAnimal(earTag, dateBirth: new DateOnly(2026, 11, 1));
         var animal = new Animal(submissionAnimal, earTag);
         animal.RecordBirth("10/081/1234", new DateOnly(2026, 11, 1), Now);
-        var birth = Movement.Birth(animal.Id, "10/081/1234", new DateOnly(2026, 11, 1), bundle.Id, "integration-test", Now);
+        var birth = Movement.Birth(animal, "10/081/1234", new DateOnly(2026, 11, 1), bundle, "integration-test", Now);
 
         await using var db = postgres.CreateDbContext();
         db.Set<Submission>().Add(bundle);

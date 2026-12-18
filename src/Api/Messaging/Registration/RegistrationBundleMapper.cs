@@ -26,7 +26,7 @@ public static class RegistrationBundleMapper
 
         var submittedBy = string.IsNullOrWhiteSpace(bundle.SubmittedBy) ? DefaultSubmittedBy : bundle.SubmittedBy;
         var submission = new Submission(
-            id: message.SubmissionId,
+            reference: message.SubmissionId,
             clientReference: bundle.ClientReference,
             countyParishHolding: bundle.Holding.Cph,
             submittedBy: submittedBy,

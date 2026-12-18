@@ -23,24 +23,28 @@ public class Animal
     /// </summary>
     /// <param name="submissionAnimal">The submission animal that names this animal.</param>
     /// <param name="earTag">The animal's normalised ear tag, which identifies it across every submission.</param>
-    public Animal(SubmissionAnimal submissionAnimal, string earTag)
+    /// <param name="breed">The breed the bundle's breed code names, or <see langword="null"/> when it names none.</param>
+    /// <param name="sexId">The sex the bundle gave (see <see cref="Entities.Sex"/>); unknown when not given.</param>
+    public Animal(SubmissionAnimal submissionAnimal, string earTag, Breed? breed = null, short sexId = Entities.Sex.UnknownId)
     {
         ArgumentNullException.ThrowIfNull(submissionAnimal);
         ArgumentException.ThrowIfNullOrWhiteSpace(earTag);
 
-        Id = Guid.NewGuid();
         EarTag = earTag;
         Status = AnimalStatuses.Pending;
         CtsStatus = CtsStatuses.Pending;
         DateBirth = submissionAnimal.DateBirth;
-        Sex = submissionAnimal.Sex;
-        Breed = submissionAnimal.Breed;
+        Breed = breed;
+        BreedId = breed?.Id;
+        SexId = sexId;
         DamType = submissionAnimal.DamType;
         DamGeneticEarTag = submissionAnimal.DamGeneticEarTag;
         DamSurrogateEarTag = submissionAnimal.DamSurrogateEarTag;
         SireEarTag = submissionAnimal.SireEarTag;
         SireName = submissionAnimal.SireName;
+        Submission = submissionAnimal.Submission;
         SubmissionId = submissionAnimal.SubmissionId;
+        SubmissionAnimal = submissionAnimal;
         SubmissionAnimalId = submissionAnimal.Id;
         CreatedAt = DateTimeOffset.UtcNow;
     }
@@ -49,7 +53,8 @@ public class Animal
     {
     }
 
-    public Guid Id { get; private set; }
+    /// <summary>Gets the ID, assigned by the database when the animal is first saved.</summary>
+    public long Id { get; }
 
     public string EarTag { get; private set; } = string.Empty;
 
@@ -64,9 +69,17 @@ public class Animal
 
     public DateOnly? DateBirth { get; private set; }
 
-    public string? Sex { get; private set; }
+    /// <summary>Gets the sex (see <see cref="Entities.Sex"/>).</summary>
+    public short SexId { get; private set; }
 
-    public string? Breed { get; private set; }
+    /// <summary>Gets the sex, when it is loaded.</summary>
+    public Sex? Sex { get; }
+
+    /// <summary>Gets the breed, or <see langword="null"/> when the bundle's breed code named none.</summary>
+    public int? BreedId { get; private set; }
+
+    /// <summary>Gets the breed, when it is loaded or the record is new.</summary>
+    public Breed? Breed { get; private set; }
 
     public string? DamType { get; private set; }
 
@@ -79,10 +92,16 @@ public class Animal
     public string? SireName { get; private set; }
 
     /// <summary>Gets the submission that created this record.</summary>
-    public Guid SubmissionId { get; private set; }
+    public long SubmissionId { get; private set; }
+
+    /// <summary>Gets the submission that created this record, when it is loaded or the record is new.</summary>
+    public Submission? Submission { get; private set; }
 
     /// <summary>Gets the submission animal that created this record.</summary>
-    public Guid SubmissionAnimalId { get; private set; }
+    public long SubmissionAnimalId { get; private set; }
+
+    /// <summary>Gets the submission animal that created this record, when it is loaded or the record is new.</summary>
+    public SubmissionAnimal? SubmissionAnimal { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -188,15 +207,16 @@ public class Animal
     /// <param name="errorCode">The rule's code.</param>
     /// <param name="errorText">The rule's text.</param>
     /// <param name="at">When the error was found.</param>
+    /// <param name="invalidValue">The value that broke the rule, when there is one.</param>
     /// <returns><see langword="true"/> if the error was added.</returns>
-    public bool AddError(string errorCode, string errorText, DateTimeOffset at)
+    public bool AddError(string errorCode, string errorText, DateTimeOffset at, string? invalidValue = null)
     {
         if (errors.Exists(e => string.Equals(e.ErrorCode, errorCode, StringComparison.Ordinal)))
         {
             return false;
         }
 
-        errors.Add(new AnimalError(Id, errorCode, errorText, ErrorSources.Api, at));
+        errors.Add(new AnimalError(errorCode, errorText, ErrorSources.Api, at, invalidValue));
         return true;
     }
 
@@ -237,7 +257,7 @@ public class Animal
                     continue;
                 }
 
-                errors.Add(new AnimalError(Id, errorCode, string.IsNullOrWhiteSpace(errorText) ? errorCode : errorText, CtsErrorSource, at));
+                errors.Add(new AnimalError(errorCode, string.IsNullOrWhiteSpace(errorText) ? errorCode : errorText, CtsErrorSource, at));
                 changed = true;
             }
         }

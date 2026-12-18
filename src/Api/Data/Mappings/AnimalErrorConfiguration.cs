@@ -13,15 +13,14 @@ public class AnimalErrorConfiguration : IEntityTypeConfiguration<AnimalError>
 {
     public void Configure(EntityTypeBuilder<AnimalError> builder)
     {
-        builder.ToTable("animal_errors", "public");
+        builder.ToTable("animal_error", "cattle");
 
         builder.HasKey(e => e.Id).HasName("animal_error_pk");
 
-        // The entity creates its own ID, so an error added to an animal that is already stored is inserted rather
-        // than mistaken for an existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(AnimalError.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.AnimalId)
             .HasColumnName(nameof(AnimalError.AnimalId).ToSnakeCase())
@@ -42,6 +41,9 @@ public class AnimalErrorConfiguration : IEntityTypeConfiguration<AnimalError>
         builder.Property(e => e.CreatedAt)
             .HasColumnName(nameof(AnimalError.CreatedAt).ToSnakeCase())
             .IsRequired();
+
+        builder.Property(e => e.InvalidValue)
+            .HasColumnName(nameof(AnimalError.InvalidValue).ToSnakeCase());
 
         // Recording the same CTS response twice must not store the same error twice.
         builder.HasIndex(e => new { e.AnimalId, e.ErrorCode })

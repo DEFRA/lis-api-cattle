@@ -83,7 +83,7 @@ public partial class MoveBundleHandler(
 
         await using var animalLock = await animalLocker.LockAsync(dbContext, earTags, cancellationToken);
 
-        if (await dbContext.Set<Submission>().AnyAsync(s => s.Id == message.SubmissionId, cancellationToken))
+        if (await dbContext.Set<Submission>().AnyAsync(s => s.Reference == message.SubmissionId, cancellationToken))
         {
             LogBundleAlreadyApplied(message.SubmissionId);
             await animalLock.CommitAsync(cancellationToken);
@@ -159,6 +159,6 @@ public partial class MoveBundleHandler(
     private async Task<bool> AppliedByAnotherInstanceAsync(Guid submissionId, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
-        return await dbContext.Set<Submission>().AnyAsync(s => s.Id == submissionId, cancellationToken);
+        return await dbContext.Set<Submission>().AnyAsync(s => s.Reference == submissionId, cancellationToken);
     }
 }

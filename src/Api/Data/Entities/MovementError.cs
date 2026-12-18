@@ -10,28 +10,22 @@ namespace Defra.Livestock.Api.Data.Entities;
 /// </summary>
 public class MovementError
 {
-    public MovementError(Guid movementId, string errorCode, string errorText, string source, DateTimeOffset createdAt)
+    public MovementError(string errorCode, string errorText, string source, DateTimeOffset createdAt)
     {
-        if (movementId == Guid.Empty)
-        {
-            throw new ArgumentException("Movement ID must be valid.", nameof(movementId));
-        }
-
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(errorText);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
 
-        Id = Guid.NewGuid();
-        MovementId = movementId;
         ErrorCode = errorCode;
         ErrorText = errorText;
         Source = source;
         CreatedAt = createdAt;
     }
 
-    public Guid Id { get; private set; }
+    public long Id { get; }
 
-    public Guid MovementId { get; private set; }
+    /// <summary>Gets the movement's ID, set by EF Core from the movement the error was added to.</summary>
+    public long MovementId { get; }
 
     public string ErrorCode { get; private set; }
 

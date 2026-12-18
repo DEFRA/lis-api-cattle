@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 /// </summary>
 /// <remarks>
 /// <list type="number">
-/// <item>The request is built from the event and stored in <c>cts.requests</c>, once per submission and kind.</item>
+/// <item>The request is built from the event and stored in <c>cts.request</c>, once per submission and kind.</item>
 /// <item>Under a lock on the request row, a request that has not been accepted is sent. The receipt, or CTS's
 /// rejection, is saved before the lock is released. When CTS cannot take it for now, nothing is saved and the
 /// message is tried again.</item>
@@ -73,7 +73,7 @@ public sealed partial class CtsSubmitter(
         where T : class =>
         value ?? throw new InvalidOperationException($"The CTS {message.Kind} message for submission {message.SubmissionId} carries no {message.Kind}.");
 
-    private async Task<Guid> StoreAsync(SubmitToCts message, CancellationToken cancellationToken)
+    private async Task<long> StoreAsync(SubmitToCts message, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
 
@@ -104,13 +104,13 @@ public sealed partial class CtsSubmitter(
         }
     }
 
-    private async Task<Guid?> FindAsync(SubmitToCts message, CancellationToken cancellationToken) =>
+    private async Task<long?> FindAsync(SubmitToCts message, CancellationToken cancellationToken) =>
         await dbContext.Requests
             .Where(r => r.SubmissionId == message.SubmissionId && r.Kind == message.Kind)
-            .Select(r => (Guid?)r.Id)
+            .Select(r => (long?)r.Id)
             .SingleOrDefaultAsync(cancellationToken);
 
-    private async Task<CtsRequest> SendAsync(Guid requestId, CancellationToken cancellationToken)
+    private async Task<CtsRequest> SendAsync(long requestId, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
 
@@ -118,7 +118,7 @@ public sealed partial class CtsSubmitter(
 
         // FOR UPDATE (without SKIP LOCKED) waits for another instance's send, then sees what it committed.
         var request = await dbContext.Requests
-            .FromSql($"SELECT * FROM cts.requests WHERE id = {requestId} FOR UPDATE")
+            .FromSql($"SELECT * FROM cts.request WHERE id = {requestId} FOR UPDATE")
             .SingleAsync(cancellationToken);
 
         if (request.Status != CtsRequestStatuses.Pending)
@@ -172,7 +172,7 @@ public sealed partial class CtsSubmitter(
             cancellationToken);
 
     [LoggerMessage(LogLevel.Information, "Stored the CTS {Kind} request {RequestId} for submission {SubmissionId}")]
-    private partial void LogRequestStored(string kind, Guid submissionId, Guid requestId);
+    private partial void LogRequestStored(string kind, Guid submissionId, long requestId);
 
     [LoggerMessage(LogLevel.Information, "The CTS {Kind} request for submission {SubmissionId} is already {Status}")]
     private partial void LogAlreadySent(string kind, Guid submissionId, string status);

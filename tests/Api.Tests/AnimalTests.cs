@@ -26,16 +26,18 @@ public class AnimalTests
             sireEarTag: "UK 12 3456 000010",
             sireName: "Example sire");
 
-        var animal = new Animal(submissionAnimal, "UK123456100001");
+        var breed = new Breed(1, "AA", "Aberdeen Angus");
+        var animal = new Animal(submissionAnimal, "UK123456100001", breed, Sex.FemaleId);
 
-        Assert.NotEqual(Guid.Empty, animal.Id);
+        Assert.Equal(0, animal.Id); // assigned by the database when the animal is saved
         Assert.Equal("UK123456100001", animal.EarTag);
         Assert.Equal(AnimalStatuses.Pending, animal.Status);
-        Assert.Equal(submission.Id, animal.SubmissionId);
-        Assert.Equal(submissionAnimal.Id, animal.SubmissionAnimalId);
+        Assert.Same(submission, animal.Submission);
+        Assert.Same(submissionAnimal, animal.SubmissionAnimal);
         Assert.Equal(new DateOnly(2026, 2, 1), animal.DateBirth);
-        Assert.Equal("female", animal.Sex);
-        Assert.Equal("AA", animal.Breed);
+        Assert.Equal(Sex.FemaleId, animal.SexId);
+        Assert.Same(breed, animal.Breed);
+        Assert.Equal(1, animal.BreedId);
         Assert.Equal("surrogate", animal.DamType);
         Assert.Equal("UK 12 3456 000002", animal.DamGeneticEarTag);
         Assert.Equal("UK 12 3456 000003", animal.DamSurrogateEarTag);

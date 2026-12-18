@@ -14,14 +14,14 @@ public class MovementConfiguration : IEntityTypeConfiguration<Movement>
     public void Configure(EntityTypeBuilder<Movement> builder)
     {
         // movement_history is written by the movement_side_history trigger, not by EF.
-        builder.ToTable("movements", "public");
+        builder.ToTable("movement", "movement");
 
         builder.HasKey(e => e.Id).HasName("movement_pk");
 
-        // The entity creates its own ID, so a movement is always inserted rather than mistaken for an existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(Movement.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.AnimalId)
             .HasColumnName(nameof(Movement.AnimalId).ToSnakeCase())
@@ -70,17 +70,18 @@ public class MovementConfiguration : IEntityTypeConfiguration<Movement>
         builder.HasIndex(e => e.OffCph).HasDatabaseName("movement_off_cph_index");
         builder.HasIndex(e => e.OnCph).HasDatabaseName("movement_on_cph_index");
 
-        builder.HasOne<Animal>()
+        // Navigations, so a new journey points at its animal and submission before either has an ID.
+        builder.HasOne(e => e.Animal)
             .WithMany()
             .HasForeignKey(e => e.AnimalId)
             .HasConstraintName("movement_animal_id_fk");
 
-        builder.HasOne<Submission>()
+        builder.HasOne(e => e.OffSubmission)
             .WithMany()
             .HasForeignKey(e => e.OffSubmissionId)
             .HasConstraintName("movement_off_submission_id_fk");
 
-        builder.HasOne<Submission>()
+        builder.HasOne(e => e.OnSubmission)
             .WithMany()
             .HasForeignKey(e => e.OnSubmissionId)
             .HasConstraintName("movement_on_submission_id_fk");

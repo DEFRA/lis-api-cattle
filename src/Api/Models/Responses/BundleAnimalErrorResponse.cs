@@ -15,13 +15,13 @@ public class BundleAnimalErrorResponse
     /// Gets or sets the unique identifier of the animal error.
     /// </summary>
     [Description("The unique identifier of the animal error.")]
-    public Guid Id { get; set; }
+    public long Id { get; set; }
 
     /// <summary>
     /// Gets or sets the unique identifier of the animal.
     /// </summary>
     [Description("The unique identifier of the animal.")]
-    public Guid AnimalId { get; set; }
+    public long AnimalId { get; set; }
 
     /// <summary>
     /// Gets or sets the error code.

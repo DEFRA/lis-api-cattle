@@ -21,9 +21,9 @@ public sealed class PostgresAnimalLocker : IAnimalLocker
         {
             // FOR UPDATE (without SKIP LOCKED) waits for another instance's lock, then sees what it committed.
             await dbContext.Database
-                .SqlQuery<Guid>($"""
+                .SqlQuery<long>($"""
                     SELECT id AS "Value"
-                    FROM public.animals
+                    FROM cattle.animal
                     WHERE ear_tag = ANY({tags})
                     ORDER BY ear_tag
                     FOR UPDATE

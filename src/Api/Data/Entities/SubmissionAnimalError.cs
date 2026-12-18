@@ -6,26 +6,27 @@ namespace Defra.Livestock.Api.Data.Entities;
 
 public class SubmissionAnimalError
 {
-    public SubmissionAnimalError(Guid animalId, string errorCode, string errorText)
+    public SubmissionAnimalError(SubmissionAnimal animal, string errorCode, string errorText)
     {
-        if (animalId == Guid.Empty)
-        {
-            throw new ArgumentException("Animal ID must be valid.", nameof(animalId));
-        }
-
+        ArgumentNullException.ThrowIfNull(animal);
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(errorText);
 
-        Id = Guid.NewGuid();
-        AnimalId = animalId;
+        Animal = animal;
+        AnimalId = animal.Id;
         ErrorCode = errorCode;
         ErrorText = errorText;
         CreatedAt = DateTime.UtcNow;
     }
 
-    public Guid Id { get; private set; }
+    // For EF Core materialisation.
+    private SubmissionAnimalError()
+    {
+    }
 
-    public Guid AnimalId { get; private set; }
+    public long Id { get; }
+
+    public long AnimalId { get; }
 
     public SubmissionAnimal Animal { get; private set; } = null!;
 

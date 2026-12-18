@@ -10,28 +10,23 @@ namespace Defra.Livestock.Api.Data.Entities;
 /// </summary>
 public class AnimalError
 {
-    public AnimalError(Guid animalId, string errorCode, string errorText, string source, DateTimeOffset createdAt)
+    public AnimalError(string errorCode, string errorText, string source, DateTimeOffset createdAt, string? invalidValue = null)
     {
-        if (animalId == Guid.Empty)
-        {
-            throw new ArgumentException("Animal ID must be valid.", nameof(animalId));
-        }
-
         ArgumentException.ThrowIfNullOrWhiteSpace(errorCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(errorText);
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
 
-        Id = Guid.NewGuid();
-        AnimalId = animalId;
         ErrorCode = errorCode;
         ErrorText = errorText;
         Source = source;
         CreatedAt = createdAt;
+        InvalidValue = string.IsNullOrWhiteSpace(invalidValue) ? null : invalidValue;
     }
 
-    public Guid Id { get; private set; }
+    public long Id { get; }
 
-    public Guid AnimalId { get; private set; }
+    /// <summary>Gets the animal's ID, set by EF Core from the animal the error was added to.</summary>
+    public long AnimalId { get; }
 
     public string ErrorCode { get; private set; }
 
@@ -41,4 +36,7 @@ public class AnimalError
     public string Source { get; private set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
+
+    /// <summary>Gets the value that broke the rule, when there is one (a breed code that matched no breed, say).</summary>
+    public string? InvalidValue { get; private set; }
 }

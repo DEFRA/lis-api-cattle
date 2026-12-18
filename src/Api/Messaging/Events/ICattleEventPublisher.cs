@@ -16,7 +16,7 @@ public interface ICattleEventPublisher
     /// <summary>
     /// Publishes the births a registration bundle recorded.
     /// </summary>
-    /// <param name="submissionId">The registration bundle.</param>
+    /// <param name="submissionId">The registration bundle's public reference (<c>intake.submission.reference</c>).</param>
     /// <param name="cancellationToken">A token to cancel the publish.</param>
     /// <returns>A task that completes once the event is published, or there was nothing to publish.</returns>
     /// <exception cref="Exception">The event could not be published. The bundle's message should be retried.</exception>
@@ -26,7 +26,7 @@ public interface ICattleEventPublisher
     /// Publishes the moves and deaths a bundle recorded: a move bundle's moves or deaths, or the deaths of animals a
     /// registration bundle registered after they died. Birth journeys are published by <see cref="PublishBirthsAsync"/>.
     /// </summary>
-    /// <param name="submissionId">The move or registration bundle.</param>
+    /// <param name="submissionId">The move or registration bundle's public reference (<c>intake.submission.reference</c>).</param>
     /// <param name="cancellationToken">A token to cancel the publish.</param>
     /// <returns>A task that completes once the event is published, or there was nothing to publish.</returns>
     /// <exception cref="Exception">The event could not be published. The bundle's message should be retried.</exception>

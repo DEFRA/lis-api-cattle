@@ -13,15 +13,14 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
 {
     public void Configure(EntityTypeBuilder<Animal> builder)
     {
-        builder.ToTable("animals", "public");
+        builder.ToTable("animal", "cattle");
 
         builder.HasKey(e => e.Id).HasName("animal_pk");
 
-        // The entity creates its own ID, so an animal record is always inserted rather than mistaken for an
-        // existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(Animal.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         // One record per animal: an ear tag is never issued to two animals.
         builder.Property(e => e.EarTag)
@@ -42,11 +41,27 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
         builder.Property(e => e.DateBirth)
             .HasColumnName(nameof(Animal.DateBirth).ToSnakeCase());
 
-        builder.Property(e => e.Sex)
-            .HasColumnName(nameof(Animal.Sex).ToSnakeCase());
+        // The sex and breed are references to the cattle.sex and cattle.breed lookups. A breed code that matched no
+        // breed leaves breed_id null, with the code recorded in an animal_error.
+        builder.Property(e => e.SexId)
+            .HasColumnName("sex_id")
+            .IsRequired();
 
-        builder.Property(e => e.Breed)
-            .HasColumnName(nameof(Animal.Breed).ToSnakeCase());
+        builder.HasOne(e => e.Sex)
+            .WithMany()
+            .HasForeignKey(e => e.SexId)
+            .HasConstraintName("animal_sex_id_fk");
+
+        builder.Property(e => e.BreedId)
+            .HasColumnName("breed_id");
+
+        builder.HasOne(e => e.Breed)
+            .WithMany()
+            .HasForeignKey(e => e.BreedId)
+            .HasConstraintName("animal_breed_id_fk");
+
+        builder.HasIndex(e => e.BreedId)
+            .HasDatabaseName("animal_breed_id_index");
 
         builder.Property(e => e.DamType)
             .HasColumnName(nameof(Animal.DamType).ToSnakeCase());
@@ -101,12 +116,13 @@ public class AnimalConfiguration : IEntityTypeConfiguration<Animal>
 
         builder.Ignore(e => e.IsDead);
 
-        builder.HasOne<Submission>()
+        // Navigations, so a new animal points at its new submission and submission animal before either has an ID.
+        builder.HasOne(e => e.Submission)
             .WithMany()
             .HasForeignKey(e => e.SubmissionId)
             .HasConstraintName("animal_submission_id_fk");
 
-        builder.HasOne<SubmissionAnimal>()
+        builder.HasOne(e => e.SubmissionAnimal)
             .WithOne()
             .HasForeignKey<Animal>(e => e.SubmissionAnimalId)
             .HasConstraintName("animal_submission_animal_id_fk");

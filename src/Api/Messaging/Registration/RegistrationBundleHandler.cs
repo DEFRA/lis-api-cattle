@@ -58,11 +58,31 @@ public partial class RegistrationBundleHandler(
         return await strategy.ExecuteAsync(ct => StoreAsync(message, ct), cancellationToken);
     }
 
+    // The animal is recorded whatever its breed and sex: a breed code that names no breed leaves the breed empty, with
+    // the code kept in a CTWS014 error, and a sex that is not recognised is unknown.
+    private static Animal NewAnimal(SubmissionAnimal submissionAnimal, string earTag, Dictionary<string, Breed> breeds, DateTimeOffset now)
+    {
+        var breedCode = submissionAnimal.Breed?.Trim();
+        var breed = breedCode is not null && breeds.TryGetValue(breedCode, out var found) ? found : null;
+        var animal = new Animal(submissionAnimal, earTag, breed, Sex.IdFor(submissionAnimal.Sex) ?? Sex.UnknownId);
+
+        if (breed is null && !string.IsNullOrWhiteSpace(submissionAnimal.Breed))
+        {
+            animal.AddError(
+                ValidationRuleCodes.Ctws014,
+                ValidationRuleCodes.GetDescription(ValidationRuleCodes.Ctws014),
+                now,
+                invalidValue: submissionAnimal.Breed);
+        }
+
+        return animal;
+    }
+
     private async Task<RegistrationBundleOutcome> StoreAsync(RegistrationBundleMessage message, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
 
-        if (await dbContext.Set<Submission>().AnyAsync(s => s.Id == message.SubmissionId, cancellationToken))
+        if (await dbContext.Set<Submission>().AnyAsync(s => s.Reference == message.SubmissionId, cancellationToken))
         {
             LogBundleAlreadyStored(message.SubmissionId);
             return RegistrationBundleOutcome.AlreadyStored;
@@ -87,8 +107,8 @@ public partial class RegistrationBundleHandler(
         try
         {
             await dbContext.SaveChangesAsync(cancellationToken);
-            LogBundleStored(submission.Id, submission.Animals.Count);
-            LogAnimalRecordsCreated(submission.Id, animals.Count, submission.Animals.Count - animals.Count);
+            LogBundleStored(submission.Reference, submission.Animals.Count);
+            LogAnimalRecordsCreated(submission.Reference, animals.Count, submission.Animals.Count - animals.Count);
             return RegistrationBundleOutcome.Stored;
         }
         catch (DbUpdateException)
@@ -117,7 +137,7 @@ public partial class RegistrationBundleHandler(
         {
             var born = animal.DateBirth ?? today;
             animal.RecordBirth(submission.CountyParishHolding, born, now);
-            return Movement.Birth(animal.Id, submission.CountyParishHolding, born, submission.Id, submission.SubmittedBy, now);
+            return Movement.Birth(animal, submission.CountyParishHolding, born, submission, submission.SubmittedBy, now);
         });
     }
 
@@ -147,7 +167,7 @@ public partial class RegistrationBundleHandler(
 
             var birthCph = animal.BirthCph ?? submission.CountyParishHolding;
             animal.RecordDeath(death.DateOfDeath, now, death.Cph, death.Reason);
-            journeys.Add(Movement.ReportedOff(animal.Id, MovementReasons.Death, birthCph, death.DateOfDeath, submission.Id, submission.SubmittedBy, now));
+            journeys.Add(Movement.ReportedOff(animal, MovementReasons.Death, birthCph, death.DateOfDeath, submission, submission.SubmittedBy, now));
         }
 
         return journeys;
@@ -198,6 +218,16 @@ public partial class RegistrationBundleHandler(
             .ToListAsync(cancellationToken))
             .ToHashSet(StringComparer.Ordinal);
 
+        var breedCodes = submission.Animals
+            .Select(a => a.Breed?.Trim())
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var breeds = await dbContext.Set<Breed>()
+            .Where(b => breedCodes.Contains(b.Code))
+            .ToDictionaryAsync(b => b.Code, StringComparer.Ordinal, cancellationToken);
+
+        var now = timeProvider.GetUtcNow();
         var animals = new List<Animal>();
         foreach (var submissionAnimal in submission.Animals)
         {
@@ -216,7 +246,7 @@ public partial class RegistrationBundleHandler(
                 continue;
             }
 
-            animals.Add(new Animal(submissionAnimal, earTag!));
+            animals.Add(NewAnimal(submissionAnimal, earTag!, breeds, now));
             allocated.Add(earTag!);
         }
 
@@ -226,6 +256,6 @@ public partial class RegistrationBundleHandler(
     private async Task<bool> StoredByAnotherInstanceAsync(Guid submissionId, CancellationToken cancellationToken)
     {
         dbContext.ChangeTracker.Clear();
-        return await dbContext.Set<Submission>().AnyAsync(s => s.Id == submissionId, cancellationToken);
+        return await dbContext.Set<Submission>().AnyAsync(s => s.Reference == submissionId, cancellationToken);
     }
 }

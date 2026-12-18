@@ -30,7 +30,6 @@ public class EarTag
             throw new ArgumentOutOfRangeException(nameof(status), status, "Unknown ear tag status.");
         }
 
-        Id = Guid.NewGuid();
         Tag = Normalise(tag);
         Cph = cph.Trim();
         Status = status;
@@ -43,7 +42,7 @@ public class EarTag
         Cph = string.Empty;
     }
 
-    public Guid Id { get; private set; }
+    public long Id { get; }
 
     public string Tag { get; private set; }
 
@@ -65,9 +64,9 @@ public class EarTag
 
     public int? Colour { get; }
 
-    public Guid? ManufacturerId { get; }
+    public long? ManufacturerId { get; }
 
-    public Guid? TagSpecificationId { get; }
+    public long? TagSpecificationId { get; }
 
     /// <summary>Gets why the current status was set, when a reason was given.</summary>
     public string? StatusReason { get; private set; }

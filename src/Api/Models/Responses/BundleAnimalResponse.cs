@@ -15,7 +15,7 @@ public class BundleAnimalResponse
     /// Gets or sets the unique identifier of the animal.
     /// </summary>
     [Description("The unique identifier of the animal.")]
-    public Guid Id { get; set; }
+    public long Id { get; set; }
 
     /// <summary>
     /// Gets or sets the unique identifier of the submission.

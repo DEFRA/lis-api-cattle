@@ -27,7 +27,7 @@ hub → /cattle → lis-apps-cattle-home → lis-be4fe-cattle-home → this API 
   OpenAPI document needs `x-api-key`.
 - Downstream calls:
   - KRDS (keeper, holding and user account data) over HTTP, with Basic credentials (`ClientId` and
-    `ClientSecret`). Animal data is read from the API's own `animals` and `movements` tables, never from CADS.
+    `ClientSecret`). Animal data is read from the API's own `cattle.animal` and `movement.movement` tables, never from CADS.
   - CADS, through the CADS integration: the births, deaths and moves LIS records are posted to it. See
     [Cattle events and CADS notifications](#cattle-events-and-cads-notifications).
   - CTS Web Services (`CtsWeb__Url`): the `TransferDataHex` SOAP operation, for Birth and Movement requests,
@@ -169,11 +169,37 @@ migrations itself.
   `.github/workflows/publish.yml`.
 - In the tests: the integration tests apply `changelog/schema` to a Postgres container.
 
+The database was rebuilt from scratch with one baseline (`changelog/schema/01/`): there is no migration from the
+earlier uuid schema. Every table has a `bigint` identity key, assigned by the database on insert, and the tables are
+split into one schema per domain:
+
+| Schema | Tables | What it holds |
+|---|---|---|
+| `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
+| `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
+| `cattle` | `animal`, `animal_error`, `breed`, `sex` | The LIS record of each animal: birth, where it is now, death; and its breed and sex lookups |
+| `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
+| `cts` | `request` | The temporary CTS integration's requests |
+
+`cattle.breed` is loaded from the CTS breed table (CT_BREEDS, keeping CTS's ids) and `cattle.sex` holds Unknown,
+Male and Female. An animal's `breed_id` and `sex_id` point at them. When a registration's breed code names no breed,
+the animal is still recorded, with no breed and a `CTWS014` error whose `invalid_value` is the code as sent; the
+births event then passes that code on to CTS, which gives its own answer. `intake.submission_animal` keeps the breed
+and sex exactly as received.
+
+Liquibase's own tables stay in `public`. Foreign keys cross between the core schemas; the `cts` schema takes none,
+so it can be dropped with the integration. SQL always names the schema rather than relying on `search_path`.
+
+A submission has an internal `id` (every other table joins on it) and a public `reference` (a uuid). The API
+creates the reference when it accepts a bundle, before anything is stored, and returns it as the bundle's ID. Every
+message and event carries it as the submission ID, and it is also the CTS `TxnId` and the CADS idempotency key, so it
+stays unique when the database is rebuilt and the internal IDs start again from 1.
+
 Each animal keeps its birth holding (`birth_cph`), where it is now (`current_cph`) and where it died (`death_cph`,
-with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movements` row with an off side
+with `date_of_death` and `death_reason`) in separate columns. Each journey is one `movement.movement` row with an off side
 and an on side.
 
-Errors found in an animal or a journey are stored against it, in `animal_errors` and `movement_errors` (one row per
+Errors found in an animal or a journey are stored against it, in `cattle.animal_error` and `movement.movement_error` (one row per
 error code, with a source of `api` or `cts`). An error never stops the animal or journey being recorded; it is there
 to block later actions.
 
@@ -284,7 +310,7 @@ every `ICattleEventSubscriber`, and the CTS subscriber puts a `SubmitToCts` mess
 
 1. `CtsSubmitter` builds the CTSWeb request from the event (`Register_Births_Asynchronous` for births,
    `Register_Movements_Asynchronous` for moves and deaths, a death being a `Mov` row with `MType` `death` at the
-   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.requests`, once per submission
+   holding where the animal died; `TxnId` = the submission ID) and stores it in `cts.request`, once per submission
    and kind. The request is stored without its `Authentication` element, so no credentials reach the database.
 2. Under a lock on the request row, a request that has not been sent yet is sent through `CtsWebClient`, and the
    receipt or CTS's rejection is saved. When CTS cannot be reached after `CtsWeb__MaxAttempts` attempts, nothing is

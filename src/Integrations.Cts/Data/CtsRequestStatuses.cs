@@ -4,7 +4,7 @@
 
 namespace Defra.Livestock.Integrations.Cts.Data;
 
-/// <summary>Where a CTS request is (<c>cts.requests.status</c>).</summary>
+/// <summary>Where a CTS request is (<c>cts.request.status</c>).</summary>
 public static class CtsRequestStatuses
 {
     /// <summary>Stored, not yet accepted by CTS.</summary>

@@ -13,15 +13,14 @@ public class MovementErrorConfiguration : IEntityTypeConfiguration<MovementError
 {
     public void Configure(EntityTypeBuilder<MovementError> builder)
     {
-        builder.ToTable("movement_errors", "public");
+        builder.ToTable("movement_error", "movement");
 
         builder.HasKey(e => e.Id).HasName("movement_error_pk");
 
-        // The entity creates its own ID, so an error added to a movement that is already stored is inserted rather
-        // than mistaken for an existing row.
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
             .HasColumnName(nameof(MovementError.Id).ToSnakeCase())
-            .ValueGeneratedNever();
+            .UseIdentityAlwaysColumn();
 
         builder.Property(e => e.MovementId)
             .HasColumnName(nameof(MovementError.MovementId).ToSnakeCase())

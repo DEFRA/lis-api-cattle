@@ -57,9 +57,10 @@ public sealed partial class CtsOutcomeRecorder(
 
         var rows = outcome.Rows.ToDictionary(r => r.EarTag, StringComparer.Ordinal);
         var earTags = rows.Keys.ToList();
+        var submissionId = await SubmissionIdAsync(outcome, cancellationToken);
         var animals = await dbContext.Set<Animal>()
             .Include(a => a.Errors)
-            .Where(a => a.SubmissionId == outcome.SubmissionId && earTags.Contains(a.EarTag))
+            .Where(a => a.SubmissionId == submissionId && earTags.Contains(a.EarTag))
             .ToListAsync(cancellationToken);
 
         var now = timeProvider.GetUtcNow();
@@ -75,7 +76,7 @@ public sealed partial class CtsOutcomeRecorder(
 
         var rows = outcome.Rows.ToDictionary(r => r.EarTag, StringComparer.Ordinal);
         var earTags = rows.Keys.ToList();
-        var submissionId = outcome.SubmissionId;
+        var submissionId = await SubmissionIdAsync(outcome, cancellationToken);
         var sides = await (
                 from movement in dbContext.Set<Movement>()
                 join animal in dbContext.Set<Animal>() on movement.AnimalId equals animal.Id
@@ -88,8 +89,17 @@ public sealed partial class CtsOutcomeRecorder(
         var changed = sides.Count(s => s.Movement.RecordCtsOutcome(submissionId, rows[s.EarTag].Status, ErrorText(rows[s.EarTag]), now));
         await dbContext.SaveChangesAsync(cancellationToken);
 
-        LogRecorded(outcome.Kind, submissionId, changed, outcome.Rows.Count - sides.Select(s => s.EarTag).Distinct().Count());
+        LogRecorded(outcome.Kind, outcome.SubmissionId, changed, outcome.Rows.Count - sides.Select(s => s.EarTag).Distinct().Count());
     }
+
+    // The outcome carries the submission's public reference; the LIS tables join on its internal ID. A submission
+    // that is not found matches no rows, so nothing is recorded.
+    private async Task<long> SubmissionIdAsync(CtsOutcome outcome, CancellationToken cancellationToken) =>
+        await dbContext.Set<Submission>()
+            .AsNoTracking()
+            .Where(s => s.Reference == outcome.SubmissionId)
+            .Select(s => s.Id)
+            .SingleOrDefaultAsync(cancellationToken);
 
     [LoggerMessage(LogLevel.Information, "Recorded CTS's answer on the {Kind} of submission {SubmissionId}: {Changed} records changed, {Unmatched} ear tags matched nothing in LIS")]
     private partial void LogRecorded(string kind, Guid submissionId, int changed, int unmatched);

@@ -13,11 +13,11 @@ public class Submission
     {
     }
 
-    public Submission(Guid id, string clientReference, string countyParishHolding, string submittedBy, string status = Statuses.Submitted, string type = SubmissionTypes.Registration)
+    public Submission(Guid reference, string clientReference, string countyParishHolding, string submittedBy, string status = Statuses.Submitted, string type = SubmissionTypes.Registration)
     {
-        if (id == Guid.Empty)
+        if (reference == Guid.Empty)
         {
-            throw new ArgumentException("Submission ID must be valid.", nameof(id));
+            throw new ArgumentException("Submission reference must be valid.", nameof(reference));
         }
 
         ArgumentException.ThrowIfNullOrWhiteSpace(clientReference);
@@ -26,7 +26,7 @@ public class Submission
         ArgumentException.ThrowIfNullOrWhiteSpace(status);
         ArgumentException.ThrowIfNullOrWhiteSpace(type);
 
-        Id = id;
+        Reference = reference;
         Type = type;
         ClientReference = clientReference;
         CountyParishHolding = countyParishHolding;
@@ -35,7 +35,14 @@ public class Submission
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
-    public Guid Id { get; private set; }
+    /// <summary>Gets the internal ID, assigned by the database when the submission is first saved.</summary>
+    public long Id { get; }
+
+    /// <summary>
+    /// Gets the public reference: created by the API when it accepts the bundle, returned to the caller and carried on
+    /// every message and event about the bundle (it is also the CTS transaction ID and the CADS idempotency key).
+    /// </summary>
+    public Guid Reference { get; private set; }
 
     public string ClientReference { get; private set; }
 
@@ -77,7 +84,7 @@ public class Submission
         string? sireName = null)
     {
         var animal = new SubmissionAnimal(
-            Id,
+            this,
             earTag,
             status,
             dateBirth,

@@ -15,12 +15,22 @@ public class SubmissionConfiguration : IEntityTypeConfiguration<Submission>
 
     public void Configure(EntityTypeBuilder<Submission> builder)
     {
-        builder.ToTable("submissions", "public");
+        builder.ToTable("submission", "intake");
 
         builder.HasKey(e => e.Id).HasName("submission_pk");
 
+        // A bigint identity column: the database assigns the ID when the row is inserted.
         builder.Property(e => e.Id)
-            .HasColumnName(nameof(Submission.Id).ToSnakeCase());
+            .HasColumnName(nameof(Submission.Id).ToSnakeCase())
+            .UseIdentityAlwaysColumn();
+
+        builder.Property(e => e.Reference)
+            .HasColumnName(nameof(Submission.Reference).ToSnakeCase())
+            .IsRequired();
+
+        builder.HasIndex(e => e.Reference)
+            .IsUnique()
+            .HasDatabaseName("submission_reference_unique");
 
         builder.Property(e => e.ClientReference)
             .HasColumnName(nameof(Submission.ClientReference).ToSnakeCase())
