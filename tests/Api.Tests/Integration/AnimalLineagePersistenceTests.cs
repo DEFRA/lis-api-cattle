@@ -10,6 +10,7 @@ using Defra.Livestock.Api.Data;
 using Defra.Livestock.Api.Data.Entities;
 using Defra.Livestock.Api.Messaging.Registration;
 using Defra.Livestock.Api.Models.Requests;
+using Defra.Livestock.Api.Services;
 using Defra.Livestock.Api.Tests.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -82,6 +83,23 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
         Assert.Equal([first, carried], (await animals.FindCalvesOfSireAsync(unknownSire, ct)).Select(c => c.EarTag));
         Assert.Empty(await animals.FindCalvesOfSireAsync(dam, ct));
         Assert.Empty(await animals.FindCalvesOfDamAsync(NewTag(), cancellationToken: ct));
+    }
+
+    [Fact]
+    public async Task TheCattleDetails_ListACowsCalves_WhetherSheIsTheirGeneticDamOrCarriedThem()
+    {
+        var cow = await RegisterAsync(NewTag(), born: new DateOnly(2020, 4, 1));
+        var carried = await RegisterAsync(NewTag(), damTag: NewTag(), surrogateTag: cow, born: new DateOnly(2026, 3, 20));
+        var own = await RegisterAsync(NewTag(), damTag: cow, born: new DateOnly(2025, 1, 15));
+        await RegisterAsync(NewTag(), damTag: NewTag(), sireTag: cow);
+
+        await using var db = postgres.CreateDbContext();
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero));
+        var details = await new CattleService(db, clock).GetCattleDetailsAsync(cow, TestContext.Current.CancellationToken);
+
+        Assert.Equal(
+            [(own, 23, "Female", "New", "genetic"), (carried, 8, "Female", "New", "surrogate")],
+            details.Calves.Select(c => (c.EarTag, c.AgeInMonths!.Value, c.Sex!, c.Status!, c.DamType)));
     }
 
     [Fact]
@@ -211,5 +229,10 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
             where a.ear_tag = {currentTag}
             """,
             TestContext.Current.CancellationToken);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 }

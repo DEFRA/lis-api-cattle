@@ -128,4 +128,11 @@ public class CattleDetailsResponse
     /// </summary>
     [Description("The name of the sire; currently always null because CADS does not carry it.")]
     public string? SireName { get; set; }
+
+    /// <summary>
+    /// Gets or sets the calves the animal is recorded as the genetic or surrogate dam of, oldest first. Empty when
+    /// there are none.
+    /// </summary>
+    [Description("The calves the animal is recorded as the genetic or surrogate dam of, oldest first. Empty when there are none.")]
+    public IReadOnlyList<CattleCalfResponse> Calves { get; set; } = [];
 }

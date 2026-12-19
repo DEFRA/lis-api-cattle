@@ -22,20 +22,23 @@ public class CattleService : ICattleService
     private const string SurrogateDamType = "surrogate";
 
     private readonly DbContext dbContext;
+    private readonly TimeProvider timeProvider;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CattleService"/> class. Every query here only reads, so it runs
     /// on the read-only context (the cluster's reader endpoint).
     /// </summary>
     /// <param name="dbContext">The read-only context.</param>
-    public CattleService(CattleReadDbContext dbContext)
-        : this((DbContext)dbContext)
+    /// <param name="timeProvider">The clock, for the calves' ages.</param>
+    public CattleService(CattleReadDbContext dbContext, TimeProvider timeProvider)
+        : this((DbContext)dbContext, timeProvider)
     {
     }
 
-    public CattleService(DbContext dbContext)
+    public CattleService(DbContext dbContext, TimeProvider? timeProvider = null)
     {
         this.dbContext = dbContext;
+        this.timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -95,6 +98,13 @@ public class CattleService : ICattleService
             .Select(m => m.OnCph)
             .FirstOrDefault();
 
+        // Her calves, whether she is their genetic dam or carried them as a surrogate.
+        var calves = await dbContext.Set<Animal>()
+            .AsNoTracking()
+            .Include(a => a.Relationships)
+            .FindCalvesOfDamAsync(animal, includeSurrogate: true, cancellationToken);
+        var today = DateOnly.FromDateTime(timeProvider.GetUtcNow().UtcDateTime);
+
         return new CattleDetailsResponse
         {
             EarTag = animal.EarTag,
@@ -115,6 +125,7 @@ public class CattleService : ICattleService
             SurrogateDamEarTag = animal.SurrogateDam?.RelatedEarTag,
             SireEarTag = animal.Sire?.RelatedEarTag,
             SireName = animal.Sire?.RelatedName,
+            Calves = calves.Select(calf => ToCalfResponse(calf, animal, today)).ToList(),
         };
     }
 
@@ -198,6 +209,47 @@ public class CattleService : ICattleService
         }
 
         return animal.GeneticDam is null ? null : GeneticDamType;
+    }
+
+    /// <summary>
+    /// A calf of the dam, as listed in her calving history. She is its genetic dam unless she is recorded only as its
+    /// surrogate.
+    /// </summary>
+    private static CattleCalfResponse ToCalfResponse(Animal calf, Animal dam, DateOnly today) => new()
+    {
+        EarTag = calf.EarTag,
+        DateBirth = calf.DateBirth,
+        AgeInMonths = calf.DateBirth is { } born ? WholeMonthsBetween(born, calf.DateOfDeath ?? today) : null,
+        State = calf.IsDead ? DeadState : AliveState,
+        DateDeath = calf.DateOfDeath,
+        Sex = Sex.DescriptionOf(calf.SexId),
+        Status = AnimalStatus.DescriptionOf(calf.StatusId),
+        DamType = IsGeneticDamOf(dam, calf) ? GeneticDamType : SurrogateDamType,
+    };
+
+    private static bool IsGeneticDamOf(Animal dam, Animal calf)
+    {
+        if (calf.GeneticDam is not { } genetic)
+        {
+            return false;
+        }
+
+        return genetic.RelatedAnimalId == dam.Id
+            || (genetic.RelatedAnimalId is null && dam.Identities.Any(i => i.EarTag == genetic.RelatedEarTag));
+    }
+
+    /// <summary>
+    /// Whole months from one date to another: a calf born on 15 March is one month old on 15 April. Never negative.
+    /// </summary>
+    private static int WholeMonthsBetween(DateOnly from, DateOnly to)
+    {
+        var months = ((to.Year - from.Year) * 12) + to.Month - from.Month;
+        if (to.Day < from.Day)
+        {
+            months--;
+        }
+
+        return Math.Max(months, 0);
     }
 
     /// <summary>
