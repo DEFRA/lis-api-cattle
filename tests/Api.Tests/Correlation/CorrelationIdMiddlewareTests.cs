@@ -173,9 +173,9 @@ public class CorrelationIdMiddlewareTests
             }),
             services =>
             {
-                // Mirrors Program: the REST client is registered with header propagation before the strategy factory.
+                // Mirrors Program: the REST client is registered with the correlation header before the strategy factory.
                 services.AddHttpClient<IRestHttpClient, RestHttpClient>()
-                    .AddHeaderPropagation()
+                    .AddCorrelationIdHeader()
                     .ConfigurePrimaryHttpMessageHandler(() => upstream);
                 services.AddKrdsClient();
                 services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new KrdsApiOptions

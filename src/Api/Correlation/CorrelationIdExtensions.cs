@@ -4,16 +4,14 @@
 
 namespace Defra.Livestock.Api.Correlation;
 
-using Defra.Livestock.Api.Configurations;
-
 /// <summary>
 /// Registers correlation ID enforcement and propagation (Correlation ID standard).
 /// </summary>
 public static class CorrelationIdExtensions
 {
     /// <summary>
-    /// Adds the correlation middleware and propagation of <c>x-cdp-request-id</c> to outbound HTTP clients that opt in
-    /// with <c>AddHeaderPropagation()</c>.
+    /// Adds the correlation middleware, and the handler that puts <c>x-cdp-request-id</c> on outbound HTTP calls from
+    /// clients that opt in with <see cref="AddCorrelationIdHeader"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <returns>The supplied service collection.</returns>
@@ -21,12 +19,21 @@ public static class CorrelationIdExtensions
     {
         services.AddProblemDetails();
         services.AddTransient<CorrelationIdMiddleware>();
-        services.AddHeaderPropagation(options => options.Headers.Add(TraceHeaders.CdpRequestId));
+        services.AddTransient<CorrelationIdHeaderHandler>();
         return services;
     }
 
     /// <summary>
-    /// Enforces the correlation header and then captures it for propagation. Must run after routing (implicit in a
+    /// Puts <c>x-cdp-request-id</c> on the client's outbound calls, from an HTTP request or a queue message alike (see
+    /// <see cref="CorrelationIdHeaderHandler"/>).
+    /// </summary>
+    /// <param name="builder">The HTTP client builder.</param>
+    /// <returns>The supplied HTTP client builder.</returns>
+    public static IHttpClientBuilder AddCorrelationIdHeader(this IHttpClientBuilder builder) =>
+        builder.AddHttpMessageHandler<CorrelationIdHeaderHandler>();
+
+    /// <summary>
+    /// Enforces the correlation header and captures it for outbound calls. Must run after routing (implicit in a
     /// minimal API host) so endpoint metadata is available, and before authentication so its logs carry the ID.
     /// </summary>
     /// <param name="app">The application builder.</param>
@@ -34,7 +41,6 @@ public static class CorrelationIdExtensions
     public static IApplicationBuilder UseCorrelationId(this IApplicationBuilder app)
     {
         app.UseMiddleware<CorrelationIdMiddleware>();
-        app.UseHeaderPropagation();
         return app;
     }
 

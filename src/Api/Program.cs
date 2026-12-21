@@ -104,12 +104,13 @@ public static class Program
         // Service-to-service authentication: an API key for now, AWS STS later (LREG-560).
         builder.Services.AddServiceToServiceAuthentication(builder.Configuration);
 
-        // Require x-cdp-request-id and propagate it to every outbound call (Correlation ID standard).
+        // Require x-cdp-request-id and put it on every outbound call, from a request or a queue message (Correlation ID
+        // standard).
         builder.Services.AddCorrelationId();
 
         // Upstream connections (KRDS holdings and user accounts, faked by lis-fake-service for now). The REST client
-        // must be registered before the strategy factories so it carries header propagation.
-        builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().AddHeaderPropagation();
+        // must be registered before the strategy factories so it carries the correlation header.
+        builder.Services.AddHttpClient<IRestHttpClient, RestHttpClient>().AddCorrelationIdHeader();
         builder.Services.AddKrdsIntegration(builder.Configuration);
         builder.Services.AddScoped<IKrdsService, KrdsService>();
 
