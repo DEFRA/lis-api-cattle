@@ -54,12 +54,12 @@ public class EarTag
     public string Cph { get; private set; }
 
     /// <summary>Gets the ID of the <c>eartag.country</c> lookup row, when recorded.</summary>
-    public short? CountryId { get; }
+    public short? CountryId { get; private set; }
 
-    public string? Herd { get; }
+    public string? Herd { get; private set; }
 
     /// <summary>Gets the ID of the <c>eartag.colour</c> lookup row, when recorded.</summary>
-    public short? ColourId { get; }
+    public short? ColourId { get; private set; }
 
     /// <summary>Gets why the current status was set, when a reason was given.</summary>
     public string? StatusReason { get; private set; }
@@ -72,6 +72,30 @@ public class EarTag
 
     /// <summary>Gets a value indicating whether the tag can be allocated to an animal: only a new tag can.</summary>
     public bool IsAvailable => Status == EarTagStatus.New;
+
+    /// <summary>
+    /// Creates a new (available) tag number issued to a holding, as the LUIS feed reports it. Its pieces are added
+    /// with <see cref="AddPiece"/>.
+    /// </summary>
+    /// <param name="tag">The tag number.</param>
+    /// <param name="cph">The holding it was issued to.</param>
+    /// <param name="herd">The herd mark, if given.</param>
+    /// <param name="countryId">The <c>eartag.country</c> lookup row, if known.</param>
+    /// <param name="colourId">The <c>eartag.colour</c> lookup row, if known.</param>
+    /// <param name="issuedBy">Who issued it, recorded as the author of its first status.</param>
+    /// <returns>The tag.</returns>
+    public static EarTag Issue(string tag, string cph, string? herd, short? countryId, short? colourId, string issuedBy)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(issuedBy);
+
+        return new EarTag(tag, cph)
+        {
+            Herd = string.IsNullOrWhiteSpace(herd) ? null : herd.Trim(),
+            CountryId = countryId,
+            ColourId = colourId,
+            StatusChangedBy = issuedBy.Trim(),
+        };
+    }
 
     /// <summary>
     /// Puts an ear tag into the form it is stored in: no whitespace, upper case.

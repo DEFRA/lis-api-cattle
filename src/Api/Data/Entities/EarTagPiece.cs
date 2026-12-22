@@ -30,7 +30,9 @@ public class EarTagPiece
         TagSpecificationId = tagSpecificationId;
         ManufacturerId = manufacturerId;
         OrderType = orderType;
-        OrderDate = orderDate;
+
+        // Postgres stores the instant; Npgsql writes only UTC values to timestamptz.
+        OrderDate = orderDate?.ToUniversalTime();
         DefraRef = string.IsNullOrWhiteSpace(defraRef) ? null : defraRef.Trim();
     }
 

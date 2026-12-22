@@ -4,6 +4,7 @@
     <!-- AV0029: the internal OpenAPI documents are deliberately plain AddOpenApi documents (see OpenApiConfiguration); the
          warning is also raised in the generated XML comment interceptor, which a #pragma cannot reach. -->
     <NoWarn>$(NoWarn);AV0029</NoWarn>
+    <UserSecretsId>bd1bf654-1ac2-434b-bbca-c958d4b5a0be</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Defra.Livestock.Sdk.Storage.Postgres" />
@@ -18,6 +19,7 @@
     <ProjectReference Include="..\Integrations.Cads\Integrations.Cads.csproj" />
     <ProjectReference Include="..\Integrations.Cts\Integrations.Cts.csproj" />
     <ProjectReference Include="..\Integrations.Krds\Integrations.Krds.csproj" />
+    <ProjectReference Include="..\Integrations.Luis\Integrations.Luis.csproj" />
     <ProjectReference Include="..\Messaging\Messaging.csproj" />
   </ItemGroup>
   <ItemGroup>

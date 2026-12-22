@@ -4,6 +4,7 @@
     <Project Path="src/Integrations.Cads/Integrations.Cads.csproj" />
     <Project Path="src/Integrations.Cts/Integrations.Cts.csproj" />
     <Project Path="src/Integrations.Krds/Integrations.Krds.csproj" />
+    <Project Path="src/Integrations.Luis/Integrations.Luis.csproj" />
     <Project Path="src/Messaging/Messaging.csproj" />
   </Folder>
   <Folder Name="/tests/">
