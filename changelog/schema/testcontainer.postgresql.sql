@@ -242,7 +242,8 @@ select setval(pg_get_serial_sequence('intake.submission_animal', 'id'), (select 
 --changeset cedric.brasey:testcontainer-002-eartags context:testcontainer
 --comment: every holding's tags: one for each animal born there (used) and 5 to 20 spare (new)
 --comment: inserted as NEW and then used, so the history trigger records the new -> used transition
-insert into eartag.eartag (tag, status, country, cph, herd, order_type, order_date, status_changed_by)
+--comment: each tag number gets two pieces (both ears) with the order details
+with seed (tag, status, country, cph, herd, order_type, order_date, status_changed_by) as (
 values ('UK220001600001', 1, null, '22/001/0001', '220001', 2, '2018-04-19 11:55:11+00', 'TC-ALLOCATION'),
        ('UK220001700002', 1, null, '22/001/0001', '220001', 2, '2021-07-29 10:23:22+00', 'TC-ALLOCATION'),
        ('UK220001100003', 1, null, '22/001/0001', '220001', 2, '2025-01-02 14:14:19+00', 'TC-ALLOCATION'),
@@ -421,7 +422,18 @@ values ('UK220001600001', 1, null, '22/001/0001', '220001', 2, '2018-04-19 11:55
        ('UK220007400025', 1, null, '22/007/0007', '220007', 2, '2026-10-12 09:00:00+00', 'TC-ALLOCATION'),
        ('UK220007500026', 1, null, '22/007/0007', '220007', 2, '2026-10-12 09:00:00+00', 'TC-ALLOCATION'),
        ('UK220007600027', 1, null, '22/007/0007', '220007', 2, '2026-10-12 09:00:00+00', 'TC-ALLOCATION'),
-       ('UK220007700028', 1, null, '22/007/0007', '220007', 2, '2026-10-12 09:00:00+00', 'TC-ALLOCATION');
+       ('UK220007700028', 1, null, '22/007/0007', '220007', 2, '2026-10-12 09:00:00+00', 'TC-ALLOCATION')
+),
+inserted as (
+  insert into eartag.eartag (tag, status, cph, herd, status_changed_by)
+  select tag, status, cph, herd, status_changed_by from seed
+  returning id, tag
+)
+insert into eartag.eartag_piece (eartag_id, for_tag, order_type, order_date)
+select i.id, ear.for_tag, s.order_type::smallint, s.order_date::timestamptz
+from inserted i
+       join seed s on s.tag = i.tag
+       cross join (values (1::smallint), (2::smallint)) as ear (for_tag);
 
 update eartag.eartag t
 set status = 3, status_reason = null, status_changed_by = s.submitted_by

@@ -297,6 +297,6 @@ public class EarTagServiceTests
     private sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.ApplyConfiguration(new EarTagConfiguration());
+            modelBuilder.ApplyConfiguration(new EarTagConfiguration()).ApplyConfiguration(new EarTagPieceConfiguration());
     }
 }

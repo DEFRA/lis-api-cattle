@@ -40,7 +40,7 @@ public class EarTagTests
         Assert.Equal(Tag, earTag.Tag);
         Assert.Equal(Cph, earTag.Cph);
         Assert.Equal(EarTagStatus.New, earTag.Status);
-        Assert.Equal(0, earTag.ReprintCount);
+        Assert.Empty(earTag.Pieces);
         Assert.True(earTag.IsAvailable);
     }
 
@@ -170,16 +170,77 @@ public class EarTagTests
     }
 
     [Fact]
-    public void RecordReplica_OnAUsedTag_CountsTheReprintWithoutChangingTheStatus()
+    public void AddPiece_AddsOnePiecePerEar()
     {
-        var earTag = new EarTag(Tag, Cph, EarTagStatus.Used);
+        var earTag = new EarTag(Tag, Cph);
 
-        earTag.RecordReplica();
-        earTag.RecordReplica();
+        earTag.AddPiece(new EarTagPiece(1, orderType: EarTagOrderType.Conventional));
+        earTag.AddPiece(new EarTagPiece(2, orderType: EarTagOrderType.Conventional));
 
-        Assert.Equal(2, earTag.ReprintCount);
+        Assert.Equal([(short)1, (short)2], earTag.Pieces.Select(p => p.ForTag).Order());
+        Assert.Equal((short)2, earTag.Piece(2)?.ForTag);
+        Assert.Null(earTag.Piece(3));
+    }
+
+    [Fact]
+    public void AddPiece_ForAnEarThatAlreadyHasOne_Throws()
+    {
+        var earTag = new EarTag(Tag, Cph);
+        earTag.AddPiece(new EarTagPiece(1));
+
+        Assert.Throws<InvalidOperationException>(() => earTag.AddPiece(new EarTagPiece(1)));
+        Assert.Single(earTag.Pieces);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void Piece_WithAnEarBelowOne_Throws(int forTag)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new EarTagPiece((short)forTag));
+    }
+
+    [Fact]
+    public void RecordReplica_OnAUsedTag_TakesTheFeedsCountForThatEarWithoutChangingTheStatus()
+    {
+        var earTag = UsedTagWithBothEars();
+
+        earTag.RecordReplica(2, 1);
+        earTag.RecordReplica(2, 2);
+
+        Assert.Equal(0, earTag.Piece(1)!.ReprintCount);
+        Assert.Equal(2, earTag.Piece(2)!.ReprintCount);
         Assert.Equal(EarTagStatus.Used, earTag.Status);
         Assert.Null(earTag.StatusChangedBy);
+    }
+
+    [Fact]
+    public void RecordReplica_ReplayedOrOlder_DoesNotLowerOrDoubleTheCount()
+    {
+        var earTag = UsedTagWithBothEars();
+
+        earTag.RecordReplica(1, 2);
+        earTag.RecordReplica(1, 2);
+        earTag.RecordReplica(1, 1);
+
+        Assert.Equal(2, earTag.Piece(1)!.ReprintCount);
+    }
+
+    [Fact]
+    public void RecordReplica_ForAnEarWithNoPiece_Throws()
+    {
+        var earTag = new EarTag(Tag, Cph, EarTagStatus.Used);
+        earTag.AddPiece(new EarTagPiece(1));
+
+        Assert.Throws<InvalidOperationException>(() => earTag.RecordReplica(2, 1));
+    }
+
+    [Fact]
+    public void RecordReplica_WithANegativeCount_Throws()
+    {
+        var earTag = UsedTagWithBothEars();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => earTag.RecordReplica(1, -1));
     }
 
     [Theory]
@@ -189,9 +250,10 @@ public class EarTagTests
     public void RecordReplica_OnATagThatIsNotUsed_Throws(EarTagStatus status)
     {
         var earTag = new EarTag(Tag, Cph, status);
+        earTag.AddPiece(new EarTagPiece(1));
 
-        Assert.Throws<EarTagTransitionException>(earTag.RecordReplica);
-        Assert.Equal(0, earTag.ReprintCount);
+        Assert.Throws<EarTagTransitionException>(() => earTag.RecordReplica(1, 1));
+        Assert.Equal(0, earTag.Piece(1)!.ReprintCount);
     }
 
     [Theory]
@@ -220,5 +282,13 @@ public class EarTagTests
             case "resurrect": earTag.Resurrect(reason, changedBy); break;
             default: throw new ArgumentOutOfRangeException(nameof(action), action, null);
         }
+    }
+
+    private static EarTag UsedTagWithBothEars()
+    {
+        var earTag = new EarTag(Tag, Cph, EarTagStatus.Used);
+        earTag.AddPiece(new EarTagPiece(1));
+        earTag.AddPiece(new EarTagPiece(2));
+        return earTag;
     }
 }

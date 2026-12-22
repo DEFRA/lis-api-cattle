@@ -41,25 +41,21 @@ public class EarTagConfiguration : IEntityTypeConfiguration<EarTag>
             .HasColumnName(nameof(EarTag.Cph).ToSnakeCase())
             .IsRequired();
 
-        builder.Property(e => e.Country).HasColumnName(nameof(EarTag.Country).ToSnakeCase());
+        // The lookup columns are named after the lookup (country, colour), like status.
+        builder.Property(e => e.CountryId).HasColumnName("country");
         builder.Property(e => e.Herd).HasColumnName(nameof(EarTag.Herd).ToSnakeCase());
-        builder.Property(e => e.ForTag).HasColumnName(nameof(EarTag.ForTag).ToSnakeCase());
-        builder.Property(e => e.OrderType)
-            .HasColumnName(nameof(EarTag.OrderType).ToSnakeCase())
-            .HasConversion<short?>();
-        builder.Property(e => e.OrderDate).HasColumnName(nameof(EarTag.OrderDate).ToSnakeCase());
-        builder.Property(e => e.DefraRef).HasColumnName(nameof(EarTag.DefraRef).ToSnakeCase());
-        builder.Property(e => e.Colour).HasColumnName(nameof(EarTag.Colour).ToSnakeCase());
-        builder.Property(e => e.ManufacturerId).HasColumnName(nameof(EarTag.ManufacturerId).ToSnakeCase());
-        builder.Property(e => e.TagSpecificationId).HasColumnName(nameof(EarTag.TagSpecificationId).ToSnakeCase());
+        builder.Property(e => e.ColourId).HasColumnName("colour");
         builder.Property(e => e.StatusReason).HasColumnName(nameof(EarTag.StatusReason).ToSnakeCase());
         builder.Property(e => e.StatusChangedBy).HasColumnName(nameof(EarTag.StatusChangedBy).ToSnakeCase());
 
-        builder.Property(e => e.ReprintCount)
-            .HasColumnName(nameof(EarTag.ReprintCount).ToSnakeCase())
-            .IsRequired();
-
         builder.Ignore(e => e.IsAvailable);
+
+        // The pieces (one per ear) are loaded only when a query includes them.
+        builder.HasMany(e => e.Pieces)
+            .WithOne()
+            .HasForeignKey(p => p.EarTagId)
+            .HasConstraintName("eartag_piece_eartag_id_fk")
+            .OnDelete(DeleteBehavior.Cascade);
 
         builder.Property<uint>(RowVersion).IsRowVersion();
 

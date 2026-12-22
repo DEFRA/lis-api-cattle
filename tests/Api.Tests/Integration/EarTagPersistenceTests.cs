@@ -68,20 +68,65 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
-    public async Task AReplica_IncrementsTheReprintCountWithoutWritingHistory()
+    public async Task APiecePerEar_IsStoredWithItsOrderDetailsAndReturnedInEarOrder()
     {
-        var tag = await StoreAsync(new EarTag(NewTag(), Cph, EarTagStatus.Used));
+        var earTag = new EarTag(NewTag(), Cph);
+        var ordered = new DateTimeOffset(2026, 8, 28, 14, 3, 2, TimeSpan.Zero);
+        earTag.AddPiece(new EarTagPiece(2, orderType: EarTagOrderType.Conventional, orderDate: ordered, defraRef: "5445068"));
+        earTag.AddPiece(new EarTagPiece(1, orderType: EarTagOrderType.Conventional, orderDate: ordered, defraRef: "5445067"));
+        var tag = await StoreAsync(earTag);
+
+        await using var db = postgres.CreateDbContext();
+        var response = await new EarTagService(db, db).GetAsync(tag, TestContext.Current.CancellationToken);
+
+        Assert.Equal([(short)1, (short)2], response.Pieces.Select(p => p.ForTag));
+        Assert.All(response.Pieces, p => Assert.Equal("CONVENTIONAL", p.OrderType));
+        Assert.All(response.Pieces, p => Assert.Equal(ordered, p.OrderDate));
+    }
+
+    [Fact]
+    public async Task TwoPiecesForTheSameEar_AreRefusedByTheDatabase()
+    {
+        var tag = await StoreAsync(new EarTag(NewTag(), Cph));
+
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            insert into eartag.eartag_piece (eartag_id, for_tag)
+            select id, 1 from eartag.eartag, generate_series(1, 2) where tag = @tag
+            """,
+            connection);
+        command.Parameters.AddWithValue("tag", tag);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(
+            () => command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        Assert.Equal("eartag_piece_eartag_id_for_tag_unique", error.ConstraintName);
+    }
+
+    [Fact]
+    public async Task AReplica_RaisesThatEarsReprintCountWithoutWritingHistory()
+    {
+        var earTag = new EarTag(NewTag(), Cph, EarTagStatus.Used);
+        earTag.AddPiece(new EarTagPiece(1));
+        earTag.AddPiece(new EarTagPiece(2));
+        var tag = await StoreAsync(earTag);
 
         await using (var db = postgres.CreateDbContext())
         {
-            var earTag = await db.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-            earTag.RecordReplica();
+            var stored = await db.Set<EarTag>()
+                .Include(t => t.Pieces)
+                .SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+            stored.RecordReplica(2, 1);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using var check = postgres.CreateDbContext();
-        var stored = await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(1, stored.ReprintCount);
+        var reloaded = await check.Set<EarTag>()
+            .Include(t => t.Pieces)
+            .SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+        Assert.Equal(0, reloaded.Piece(1)!.ReprintCount);
+        Assert.Equal(1, reloaded.Piece(2)!.ReprintCount);
         Assert.Single(await ReadHistoryAsync(tag));
     }
 

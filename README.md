@@ -179,7 +179,7 @@ split into one schema per domain:
 
 | Schema | Tables | What it holds |
 |---|---|---|
-| `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
+| `eartag` | `eartag`, `eartag_piece`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type`, `country`, `colour` | The ear tag numbers issued to keepers and their lifecycle; one piece per ear with its specification, order and reprint count |
 | `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
 | `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `animal_status`, `animal_status_history`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
 | `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
