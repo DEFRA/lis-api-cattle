@@ -39,8 +39,8 @@ public class EarTagServiceTests
 
         var result = await service.GetForHoldingAsync(Cph, null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["UK123456700001", "UK123456700002", "UK123456700003"], result.Select(t => t.Tag));
-        Assert.Equal(["NEW", "CANCELLED", "USED"], result.Select(t => t.Status));
+        result.Select(t => t.Tag).ShouldBe(["UK123456700001", "UK123456700002", "UK123456700003"]);
+        result.Select(t => t.Status).ShouldBe(["NEW", "CANCELLED", "USED"]);
     }
 
     [Theory]
@@ -57,8 +57,8 @@ public class EarTagServiceTests
 
         var result = await service.GetForHoldingAsync(Cph, status, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["UK123456700001", "UK123456700002"], result.Select(t => t.Tag));
-        Assert.All(result, t => Assert.Equal("NEW", t.Status));
+        result.Select(t => t.Tag).ShouldBe(["UK123456700001", "UK123456700002"]);
+        result.ShouldAllBe(t => t.Status == "NEW");
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class EarTagServiceTests
 
         var result = await service.GetForHoldingAsync(Cph, "used", TestContext.Current.CancellationToken);
 
-        Assert.Equal("UK123456700002", Assert.Single(result).Tag);
+        result.ShouldHaveSingleItem().Tag.ShouldBe("UK123456700002");
     }
 
     [Theory]
@@ -79,10 +79,10 @@ public class EarTagServiceTests
     [InlineData("3")]
     public async Task GetForHoldingAsync_WithAStatusOutsideTheAllowedValues_ThrowsArgumentException(string status)
     {
-        var ex = await Assert.ThrowsAsync<ArgumentException>(
+        var ex = await Should.ThrowAsync<ArgumentException>(
             () => service.GetForHoldingAsync(Cph, status, TestContext.Current.CancellationToken));
 
-        Assert.Contains("NEW, CANCELLED, USED, DEAD", ex.Message, StringComparison.Ordinal);
+        ex.Message.ShouldContain("NEW, CANCELLED, USED, DEAD", Case.Sensitive);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class EarTagServiceTests
     {
         var result = await service.GetForHoldingAsync(Cph, null, TestContext.Current.CancellationToken);
 
-        Assert.Empty(result);
+        result.ShouldBeEmpty();
     }
 
     [Fact]
@@ -100,14 +100,14 @@ public class EarTagServiceTests
 
         var result = await service.GetAsync("uk 123456 700001", TestContext.Current.CancellationToken);
 
-        Assert.Equal("UK123456700001", result.Tag);
-        Assert.Equal(Cph, result.Cph);
+        result.Tag.ShouldBe("UK123456700001");
+        result.Cph.ShouldBe(Cph);
     }
 
     [Fact]
     public async Task GetAsync_ForAnUnknownTag_ThrowsNotFound()
     {
-        await Assert.ThrowsAsync<NotFoundException>(
+        await Should.ThrowAsync<NotFoundException>(
             () => service.GetAsync("UK000000000000", TestContext.Current.CancellationToken));
     }
 
@@ -118,9 +118,9 @@ public class EarTagServiceTests
 
         var result = await service.MarkUsedAsync("UK123456700001", "keeper", TestContext.Current.CancellationToken);
 
-        Assert.Equal("USED", result.Status);
-        Assert.Equal("keeper", result.StatusChangedBy);
-        Assert.Equal(EarTagStatus.Used, (await ReloadAsync("UK123456700001")).Status);
+        result.Status.ShouldBe("USED");
+        result.StatusChangedBy.ShouldBe("keeper");
+        (await ReloadAsync("UK123456700001")).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -128,11 +128,11 @@ public class EarTagServiceTests
     {
         await SeedAsync(new EarTag("UK123456700001", Cph, EarTagStatus.Used));
 
-        var ex = await Assert.ThrowsAsync<ConflictException>(
+        var ex = await Should.ThrowAsync<ConflictException>(
             () => service.CancelAsync("UK123456700001", "Lost", "keeper", TestContext.Current.CancellationToken));
 
-        Assert.Contains("USED", ex.Message, StringComparison.Ordinal);
-        Assert.Equal(EarTagStatus.Used, (await ReloadAsync("UK123456700001")).Status);
+        ex.Message.ShouldContain("USED", Case.Sensitive);
+        (await ReloadAsync("UK123456700001")).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public class EarTagServiceTests
     {
         await SeedAsync(new EarTag("UK123456700001", Cph));
 
-        await Assert.ThrowsAnyAsync<ArgumentException>(
+        await Should.ThrowAsync<ArgumentException>(
             () => service.CancelAsync("UK123456700001", " ", "keeper", TestContext.Current.CancellationToken));
     }
 
@@ -152,11 +152,11 @@ public class EarTagServiceTests
         var cancelled = await service.CancelAsync("UK123456700001", "Damaged", "keeper", TestContext.Current.CancellationToken);
         var reinstated = await service.ReinstateAsync("UK123456700001", "Found", "officer", TestContext.Current.CancellationToken);
 
-        Assert.Equal("CANCELLED", cancelled.Status);
-        Assert.Equal("Damaged", cancelled.StatusReason);
-        Assert.Equal("NEW", reinstated.Status);
-        Assert.True(reinstated.IsAvailable);
-        Assert.Equal("officer", reinstated.StatusChangedBy);
+        cancelled.Status.ShouldBe("CANCELLED");
+        cancelled.StatusReason.ShouldBe("Damaged");
+        reinstated.Status.ShouldBe("NEW");
+        reinstated.IsAvailable.ShouldBeTrue();
+        reinstated.StatusChangedBy.ShouldBe("officer");
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class EarTagServiceTests
     {
         await SeedAsync(new EarTag("UK123456700001", Cph));
 
-        await Assert.ThrowsAsync<ConflictException>(
+        await Should.ThrowAsync<ConflictException>(
             () => service.ReinstateAsync("UK123456700001", null, "officer", TestContext.Current.CancellationToken));
     }
 
@@ -174,13 +174,13 @@ public class EarTagServiceTests
         await SeedAsync(new EarTag("UK123456700001", Cph, EarTagStatus.Used));
 
         var dead = await service.RecordDeathAsync("UK123456700001", null, "keeper", TestContext.Current.CancellationToken);
-        Assert.Equal("DEAD", dead.Status);
-        Assert.Equal(EarTagStatus.Dead, (await ReloadAsync("UK123456700001")).Status);
+        dead.Status.ShouldBe("DEAD");
+        (await ReloadAsync("UK123456700001")).Status.ShouldBe(EarTagStatus.Dead);
 
         var alive = await service.ResurrectAsync("UK123456700001", "Found alive", "officer", TestContext.Current.CancellationToken);
-        Assert.Equal("USED", alive.Status);
-        Assert.Equal("Found alive", alive.StatusReason);
-        Assert.Equal(EarTagStatus.Used, (await ReloadAsync("UK123456700001")).Status);
+        alive.Status.ShouldBe("USED");
+        alive.StatusReason.ShouldBe("Found alive");
+        (await ReloadAsync("UK123456700001")).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -188,7 +188,7 @@ public class EarTagServiceTests
     {
         await SeedAsync(new EarTag("UK123456700001", Cph));
 
-        await Assert.ThrowsAsync<ConflictException>(
+        await Should.ThrowAsync<ConflictException>(
             () => service.RecordDeathAsync("UK123456700001", null, "keeper", TestContext.Current.CancellationToken));
     }
 
@@ -197,14 +197,14 @@ public class EarTagServiceTests
     {
         await SeedAsync(new EarTag("UK123456700001", Cph, EarTagStatus.Cancelled));
 
-        await Assert.ThrowsAsync<ConflictException>(
+        await Should.ThrowAsync<ConflictException>(
             () => service.ResurrectAsync("UK123456700001", null, "officer", TestContext.Current.CancellationToken));
     }
 
     [Fact]
     public async Task MarkUsedAsync_ForAnUnknownTag_ThrowsNotFound()
     {
-        await Assert.ThrowsAsync<NotFoundException>(
+        await Should.ThrowAsync<NotFoundException>(
             () => service.MarkUsedAsync("UK000000000000", "keeper", TestContext.Current.CancellationToken));
     }
 
@@ -217,7 +217,7 @@ public class EarTagServiceTests
 
         var result = await splitService.GetAsync("UK123456700001", TestContext.Current.CancellationToken);
 
-        Assert.Equal("NEW", result.Status);
+        result.Status.ShouldBe("NEW");
         await write.DisposeAsync();
         await read.DisposeAsync();
     }
@@ -231,7 +231,7 @@ public class EarTagServiceTests
 
         var result = await splitService.GetForHoldingAsync(Cph, null, TestContext.Current.CancellationToken);
 
-        Assert.Equal("NEW", Assert.Single(result).Status);
+        result.ShouldHaveSingleItem().Status.ShouldBe("NEW");
         await write.DisposeAsync();
         await read.DisposeAsync();
     }
@@ -246,13 +246,13 @@ public class EarTagServiceTests
 
         var result = await splitService.MarkUsedAsync("UK123456700001", "keeper", TestContext.Current.CancellationToken);
 
-        Assert.Equal("USED", result.Status);
+        result.Status.ShouldBe("USED");
         write.ChangeTracker.Clear();
         var written = await write.Set<EarTag>().SingleAsync(t => t.Tag == "UK123456700001", TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Used, written.Status);
-        Assert.Equal("keeper", written.StatusChangedBy);
+        written.Status.ShouldBe(EarTagStatus.Used);
+        written.StatusChangedBy.ShouldBe("keeper");
         var unread = await read.Set<EarTag>().AsNoTracking().SingleAsync(t => t.Tag == "UK123456700001", TestContext.Current.CancellationToken);
-        Assert.Null(unread.StatusChangedBy);
+        unread.StatusChangedBy.ShouldBeNull();
         await write.DisposeAsync();
         await read.DisposeAsync();
     }
@@ -297,6 +297,6 @@ public class EarTagServiceTests
     private sealed class TestDbContext(DbContextOptions<TestDbContext> options) : DbContext(options)
     {
         protected override void OnModelCreating(ModelBuilder modelBuilder) =>
-            modelBuilder.ApplyConfiguration(new EarTagConfiguration());
+            modelBuilder.ApplyConfiguration(new EarTagConfiguration()).ApplyConfiguration(new EarTagPieceConfiguration());
     }
 }

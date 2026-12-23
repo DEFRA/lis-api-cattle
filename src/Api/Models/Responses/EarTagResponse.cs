@@ -26,20 +26,14 @@ public sealed class EarTagResponse
     /// <summary>Gets the herd mark, when recorded.</summary>
     public string? Herd { get; init; }
 
-    /// <summary>Gets how the tag was ordered (CONVENTIONAL, EID, REINSTATEMENT, REPLICA or SLAUGHTER), when recorded.</summary>
-    public string? OrderType { get; init; }
-
-    /// <summary>Gets when the tag was ordered, when recorded.</summary>
-    public DateTimeOffset? OrderDate { get; init; }
-
     /// <summary>Gets why the current status was set, when a reason was given.</summary>
     public string? StatusReason { get; init; }
 
     /// <summary>Gets who set the current status, when it was set through this API.</summary>
     public string? StatusChangedBy { get; init; }
 
-    /// <summary>Gets how many times the tag has been reprinted (replicas reported by the feed).</summary>
-    public int ReprintCount { get; init; }
+    /// <summary>Gets the physical tags printed with this number, one per ear, in ear order.</summary>
+    public IReadOnlyList<EarTagPieceResponse> Pieces { get; init; } = [];
 
     /// <summary>Maps an ear tag to its response.</summary>
     /// <param name="earTag">The ear tag.</param>
@@ -55,11 +49,9 @@ public sealed class EarTagResponse
             Status = earTag.Status.ToCode(),
             IsAvailable = earTag.IsAvailable,
             Herd = earTag.Herd,
-            OrderType = earTag.OrderType?.ToString().ToUpperInvariant(),
-            OrderDate = earTag.OrderDate,
             StatusReason = earTag.StatusReason,
             StatusChangedBy = earTag.StatusChangedBy,
-            ReprintCount = earTag.ReprintCount,
+            Pieces = earTag.Pieces.OrderBy(p => p.ForTag).Select(EarTagPieceResponse.From).ToList(),
         };
     }
 }

@@ -32,8 +32,8 @@ public class CtsQueueTests
     [Fact]
     public void IsConfigured_OnlyWithAQueueUrl()
     {
-        Assert.False(new CtsQueue(publisher.Object, Options.Create(new CtsQueueOptions())).IsConfigured);
-        Assert.True(new CtsQueue(publisher.Object, Options.Create(new CtsQueueOptions { QueueUrl = "q" })).IsConfigured);
+        new CtsQueue(publisher.Object, Options.Create(new CtsQueueOptions())).IsConfigured.ShouldBeFalse();
+        new CtsQueue(publisher.Object, Options.Create(new CtsQueueOptions { QueueUrl = "q" })).IsConfigured.ShouldBeTrue();
     }
 
     [Fact]
@@ -54,11 +54,11 @@ public class CtsQueueTests
         await subscriber.OnMovesRecordedAsync(moves, TestContext.Current.CancellationToken);
         await subscriber.OnDeathsRecordedAsync(deaths, TestContext.Current.CancellationToken);
 
-        Assert.Equal([CtsRequestKinds.Births, CtsRequestKinds.Moves, CtsRequestKinds.Deaths], sent.Select(m => m.Kind));
-        Assert.Equal([births.SubmissionId, moves.SubmissionId, deaths.SubmissionId], sent.Select(m => m.SubmissionId));
-        Assert.Same(births, sent[0].Births);
-        Assert.Same(moves, sent[1].Moves);
-        Assert.Same(deaths, sent[2].Deaths);
+        sent.Select(m => m.Kind).ShouldBe([CtsRequestKinds.Births, CtsRequestKinds.Moves, CtsRequestKinds.Deaths]);
+        sent.Select(m => m.SubmissionId).ShouldBe([births.SubmissionId, moves.SubmissionId, deaths.SubmissionId]);
+        sent[0].Births.ShouldBeSameAs(births);
+        sent[1].Moves.ShouldBeSameAs(moves);
+        sent[2].Deaths.ShouldBeSameAs(deaths);
     }
 
     [Fact]

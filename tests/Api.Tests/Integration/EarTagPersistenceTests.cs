@@ -37,7 +37,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         var history = await ReadHistoryAsync(tag);
 
         // Status ids: 1 NEW, 2 CANCELLED, 3 USED, 4 DEAD.
-        Assert.Equal(
+        history.ShouldBe(
             [
                 ((short?)null, (short)1, (string?)null, (string?)null),
                 (1, 2, "Lost", "keeper"),
@@ -45,8 +45,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
                 (1, 3, null, "keeper"),
                 (3, 4, null, "keeper"),
                 (4, 3, "Found alive", "officer"),
-            ],
-            history);
+            ]);
     }
 
     [Fact]
@@ -64,25 +63,70 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
             }
         }
 
-        Assert.Equal(Enum.GetValues<EarTagStatus>().Select(s => ((short)s, s.ToCode())), rows);
+        rows.ShouldBe(Enum.GetValues<EarTagStatus>().Select(s => ((short)s, s.ToCode())));
     }
 
     [Fact]
-    public async Task AReplica_IncrementsTheReprintCountWithoutWritingHistory()
+    public async Task APiecePerEar_IsStoredWithItsOrderDetailsAndReturnedInEarOrder()
     {
-        var tag = await StoreAsync(new EarTag(NewTag(), Cph, EarTagStatus.Used));
+        var earTag = new EarTag(NewTag(), Cph);
+        var ordered = new DateTimeOffset(2026, 8, 28, 14, 3, 2, TimeSpan.Zero);
+        earTag.AddPiece(new EarTagPiece(2, orderType: EarTagOrderType.Conventional, orderDate: ordered, defraRef: "5445068"));
+        earTag.AddPiece(new EarTagPiece(1, orderType: EarTagOrderType.Conventional, orderDate: ordered, defraRef: "5445067"));
+        var tag = await StoreAsync(earTag);
+
+        await using var db = postgres.CreateDbContext();
+        var response = await new EarTagService(db, db).GetAsync(tag, TestContext.Current.CancellationToken);
+
+        response.Pieces.Select(p => p.ForTag).ShouldBe([(short)1, (short)2]);
+        response.Pieces.ShouldAllBe(p => p.OrderType == "CONVENTIONAL");
+        response.Pieces.ShouldAllBe(p => p.OrderDate == ordered);
+    }
+
+    [Fact]
+    public async Task TwoPiecesForTheSameEar_AreRefusedByTheDatabase()
+    {
+        var tag = await StoreAsync(new EarTag(NewTag(), Cph));
+
+        await using var connection = new NpgsqlConnection(postgres.ConnectionString);
+        await connection.OpenAsync(TestContext.Current.CancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            insert into eartag.eartag_piece (eartag_id, for_tag)
+            select id, 1 from eartag.eartag, generate_series(1, 2) where tag = @tag
+            """,
+            connection);
+        command.Parameters.AddWithValue("tag", tag);
+
+        var error = await Should.ThrowAsync<PostgresException>(
+            () => command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
+        error.ConstraintName.ShouldBe("eartag_piece_eartag_id_for_tag_unique");
+    }
+
+    [Fact]
+    public async Task AReplica_RaisesThatEarsReprintCountWithoutWritingHistory()
+    {
+        var earTag = new EarTag(NewTag(), Cph, EarTagStatus.Used);
+        earTag.AddPiece(new EarTagPiece(1));
+        earTag.AddPiece(new EarTagPiece(2));
+        var tag = await StoreAsync(earTag);
 
         await using (var db = postgres.CreateDbContext())
         {
-            var earTag = await db.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-            earTag.RecordReplica();
+            var stored = await db.Set<EarTag>()
+                .Include(t => t.Pieces)
+                .SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+            stored.RecordReplica(2, 1);
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using var check = postgres.CreateDbContext();
-        var stored = await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(1, stored.ReprintCount);
-        Assert.Single(await ReadHistoryAsync(tag));
+        var reloaded = await check.Set<EarTag>()
+            .Include(t => t.Pieces)
+            .SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+        reloaded.Piece(1)!.ReprintCount.ShouldBe(0);
+        reloaded.Piece(2)!.ReprintCount.ShouldBe(1);
+        (await ReadHistoryAsync(tag)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -97,7 +141,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await using var db = postgres.CreateDbContext();
         var result = await new EarTagService(db, db).GetForHoldingAsync(cph, "NEW", TestContext.Current.CancellationToken);
 
-        Assert.Equal(available, Assert.Single(result).Tag);
+        result.ShouldHaveSingleItem().Tag.ShouldBe(available);
     }
 
     [Fact]
@@ -114,12 +158,35 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await first.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         secondCopy.Cancel("Lost", "keeper two");
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(
             () => second.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         await using var check = postgres.CreateDbContext();
         var stored = await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Used, stored.Status);
+        stored.Status.ShouldBe(EarTagStatus.Used);
+    }
+
+    [Fact]
+    public async Task TheService_WhenAnotherRequestChangedTheTagFirst_AnswersWithAConflict()
+    {
+        var tag = await StoreAsync(new EarTag(NewTag(), Cph));
+        await using var db = postgres.CreateDbContext();
+
+        // The service's context already tracks the tag as it was, as if read before the other request saved.
+        await db.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+        await using (var other = postgres.CreateDbContext())
+        {
+            var otherCopy = await other.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+            otherCopy.MarkUsed("keeper one");
+            await other.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var error = await Should.ThrowAsync<ConflictException>(
+            () => new EarTagService(db, db).CancelAsync(tag, "Lost", "keeper two", TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("changed by another request", Case.Sensitive);
+        await using var check = postgres.CreateDbContext();
+        (await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken)).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -129,11 +196,11 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
 
         await using (var db = postgres.CreateDbContext())
         {
-            await Assert.ThrowsAsync<ConflictException>(
+            await Should.ThrowAsync<ConflictException>(
                 () => new EarTagService(db, db).CancelAsync(tag, "Lost", "keeper", TestContext.Current.CancellationToken));
         }
 
-        Assert.Single(await ReadHistoryAsync(tag));
+        (await ReadHistoryAsync(tag)).ShouldHaveSingleItem();
     }
 
     private static string NewTag() => $"UK{Random.Shared.NextInt64(100_000_000_000, 999_999_999_999)}";

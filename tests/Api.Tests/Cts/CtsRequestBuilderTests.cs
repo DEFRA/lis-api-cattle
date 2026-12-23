@@ -42,7 +42,7 @@ public class CtsRequestBuilderTests
 
         // Assert
         AssertValid(CtsWebClient.AddAuthentication(payload, Options), "register_births_request-V1-0.xsd");
-        Assert.Equal(4, XElement.Parse(payload).Descendants(Births + "Birth").Count());
+        XElement.Parse(payload).Descendants(Births + "Birth").Count().ShouldBe(4);
     }
 
     [Fact]
@@ -52,16 +52,16 @@ public class CtsRequestBuilderTests
         var birth = XElement.Parse(CtsBirthRequestBuilder.Build(BirthsOf(1), DateTimeOffset.UtcNow)).Descendants(Births + "Birth").Single();
 
         // Assert
-        Assert.Equal("1", birth.Attribute("RowNum")?.Value);
-        Assert.Equal("UK123456100001", birth.Attribute("Etg")?.Value);
-        Assert.Equal("2026-02-01", birth.Attribute("Dob")?.Value);
-        Assert.Equal("AA", birth.Attribute("Brd")?.Value);
-        Assert.Equal("f", birth.Attribute("Sex")?.Value);
-        Assert.Equal("UK123456000002", birth.Attribute("GdEtg")?.Value);
-        Assert.Equal("UK123456000003", birth.Attribute("SuEtg")?.Value);
-        Assert.Equal("UK123456000010", birth.Attribute("SiEtg")?.Value);
-        Assert.Equal("10/081/1234", birth.Attribute("BLoc")?.Value);
-        Assert.Equal("10/081/1234", birth.Attribute("PLoc")?.Value);
+        (birth.Attribute("RowNum")?.Value).ShouldBe("1");
+        (birth.Attribute("Etg")?.Value).ShouldBe("UK123456100001");
+        (birth.Attribute("Dob")?.Value).ShouldBe("2026-02-01");
+        (birth.Attribute("Brd")?.Value).ShouldBe("AA");
+        (birth.Attribute("Sex")?.Value).ShouldBe("f");
+        (birth.Attribute("GdEtg")?.Value).ShouldBe("UK123456000002");
+        (birth.Attribute("SuEtg")?.Value).ShouldBe("UK123456000003");
+        (birth.Attribute("SiEtg")?.Value).ShouldBe("UK123456000010");
+        (birth.Attribute("BLoc")?.Value).ShouldBe("10/081/1234");
+        (birth.Attribute("PLoc")?.Value).ShouldBe("10/081/1234");
     }
 
     [Fact]
@@ -79,9 +79,9 @@ public class CtsRequestBuilderTests
         // Assert
         var birth = XElement.Parse(payload).Descendants(Births + "Birth").Single();
         AssertValid(CtsWebClient.AddAuthentication(payload, Options), "register_births_request-V1-0.xsd");
-        Assert.Equal("UKAA2233 00009", birth.Attribute("GdEtg")?.Value);
-        Assert.Equal("UK A1213 00003", birth.Attribute("SuEtg")?.Value);
-        Assert.Equal("UK A1213 00003", birth.Attribute("SiEtg")?.Value);
+        (birth.Attribute("GdEtg")?.Value).ShouldBe("UKAA2233 00009");
+        (birth.Attribute("SuEtg")?.Value).ShouldBe("UK A1213 00003");
+        (birth.Attribute("SiEtg")?.Value).ShouldBe("UK A1213 00003");
     }
 
     [Fact]
@@ -94,9 +94,9 @@ public class CtsRequestBuilderTests
         var payload = CtsBirthRequestBuilder.Build(births, DateTimeOffset.UtcNow);
 
         // Assert
-        Assert.Equal(births.SubmissionId.ToString(), XElement.Parse(payload).Element(Births + "Births")?.Attribute("TxnId")?.Value);
-        Assert.Null(XElement.Parse(payload).Element(Births + "Authentication"));
-        Assert.DoesNotContain(CtsOnlineSecretValue, payload, StringComparison.Ordinal);
+        (XElement.Parse(payload).Element(Births + "Births")?.Attribute("TxnId")?.Value).ShouldBe(births.SubmissionId.ToString());
+        XElement.Parse(payload).Element(Births + "Authentication").ShouldBeNull();
+        payload.ShouldNotContain(CtsOnlineSecretValue, Case.Sensitive);
     }
 
     [Fact]
@@ -111,8 +111,8 @@ public class CtsRequestBuilderTests
             .Select(b => b.Attribute("Etg")!.Value);
 
         // Assert
-        Assert.Equal(["UK123456100001", "UK123456100002", "UK123456100003"], rows);
-        Assert.Equal(rows, CtsBirthRequestBuilder.OrderedRows(births).Select(r => r.EarTag));
+        rows.ShouldBe(["UK123456100001", "UK123456100002", "UK123456100003"]);
+        CtsBirthRequestBuilder.OrderedRows(births).Select(r => r.EarTag).ShouldBe(rows);
     }
 
     [Fact]
@@ -122,8 +122,8 @@ public class CtsRequestBuilderTests
         var noDam = BirthsOf(1) with { Births = [new RecordedBirth("UK123456100001", new DateOnly(2026, 2, 1), "f", "AA", null, null, null)] };
 
         // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => CtsBirthRequestBuilder.Build(noDam, DateTimeOffset.UtcNow));
-        Assert.Throws<ArgumentException>(() => CtsBirthRequestBuilder.Build(BirthsOf(0), DateTimeOffset.UtcNow));
+        Should.Throw<InvalidOperationException>(() => CtsBirthRequestBuilder.Build(noDam, DateTimeOffset.UtcNow));
+        Should.Throw<ArgumentException>(() => CtsBirthRequestBuilder.Build(BirthsOf(0), DateTimeOffset.UtcNow));
     }
 
     [Theory]
@@ -136,7 +136,10 @@ public class CtsRequestBuilderTests
 
         // Assert
         AssertValid(CtsWebClient.AddAuthentication(payload, Options), "register_movements_request-V1-0.xsd");
-        Assert.All(XElement.Parse(payload).Descendants(Movements + "Mov"), m => Assert.Equal(direction, m.Attribute("MType")?.Value));
+        foreach (var m in XElement.Parse(payload).Descendants(Movements + "Mov"))
+        {
+            (m.Attribute("MType")?.Value).ShouldBe(direction);
+        }
     }
 
     [Fact]
@@ -150,12 +153,16 @@ public class CtsRequestBuilderTests
         var payload = XElement.Parse(CtsMovementRequestBuilder.Build(moves, DateTimeOffset.UtcNow));
 
         // Assert
-        Assert.Equal(moves.SubmissionId.ToString(), payload.Element(Movements + "Moves")?.Attribute("TxnId")?.Value);
+        (payload.Element(Movements + "Moves")?.Attribute("TxnId")?.Value).ShouldBe(moves.SubmissionId.ToString());
         var rows = payload.Descendants(Movements + "Mov").ToList();
-        Assert.Equal(["1", "2"], rows.Select(r => r.Attribute("RowNum")!.Value));
-        Assert.Equal(["UK123456100001", "UK123456100002"], rows.Select(r => r.Attribute("Etg")!.Value));
-        Assert.All(rows, r => Assert.Equal("10/081/1234", r.Attribute("Loc")?.Value));
-        Assert.Equal("2026-11-01", rows[0].Attribute("MDate")?.Value);
+        rows.Select(r => r.Attribute("RowNum")!.Value).ShouldBe(["1", "2"]);
+        rows.Select(r => r.Attribute("Etg")!.Value).ShouldBe(["UK123456100001", "UK123456100002"]);
+        foreach (var r in rows)
+        {
+            (r.Attribute("Loc")?.Value).ShouldBe("10/081/1234");
+        }
+
+        (rows[0].Attribute("MDate")?.Value).ShouldBe("2026-11-01");
     }
 
     [Fact]
@@ -176,15 +183,15 @@ public class CtsRequestBuilderTests
         // Assert
         AssertValid(CtsWebClient.AddAuthentication(payload, Options), "register_movements_request-V1-0.xsd");
         var row = XElement.Parse(payload).Descendants(Movements + "Mov").Single();
-        Assert.Equal("death", row.Attribute("MType")?.Value);
-        Assert.Equal("20/202/2020", row.Attribute("Loc")?.Value);
-        Assert.Equal("UK123456100001", row.Attribute("Etg")?.Value);
-        Assert.Equal("2026-11-20", row.Attribute("MDate")?.Value);
+        (row.Attribute("MType")?.Value).ShouldBe("death");
+        (row.Attribute("Loc")?.Value).ShouldBe("20/202/2020");
+        (row.Attribute("Etg")?.Value).ShouldBe("UK123456100001");
+        (row.Attribute("MDate")?.Value).ShouldBe("2026-11-20");
     }
 
     [Fact]
     public void Moves_WithNoAnimals_Throw() =>
-        Assert.Throws<ArgumentException>(() => CtsMovementRequestBuilder.Build(MovesOf(MovesRecorded.On, 0), DateTimeOffset.UtcNow));
+        Should.Throw<ArgumentException>(() => CtsMovementRequestBuilder.Build(MovesOf(MovesRecorded.On, 0), DateTimeOffset.UtcNow));
 
     internal static BirthsRecorded BirthsOf(int animals) => new()
     {
@@ -220,6 +227,6 @@ public class CtsRequestBuilderTests
         var errors = new List<string>();
         XDocument.Parse(xml).Validate(schemas, (_, e) => errors.Add(e.Message));
 
-        Assert.Empty(errors);
+        errors.ShouldBeEmpty();
     }
 }

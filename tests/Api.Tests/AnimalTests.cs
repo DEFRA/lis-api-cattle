@@ -29,22 +29,26 @@ public class AnimalTests
         var breed = new Breed(1, "AA", "Aberdeen Angus");
         var animal = new Animal(submissionAnimal, "UK123456100001", breed, Sex.FemaleId);
 
-        Assert.Equal(0, animal.Id); // assigned by the database when the animal is saved
-        Assert.Equal("UK123456100001", animal.EarTag);
-        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
-        Assert.Same(submission, animal.Submission);
-        Assert.Same(submissionAnimal, animal.SubmissionAnimal);
-        Assert.Equal(new DateOnly(2026, 2, 1), animal.DateBirth);
-        Assert.Equal(Sex.FemaleId, animal.SexId);
-        Assert.Same(breed, animal.Breed);
-        Assert.Equal(1, animal.BreedId);
-        Assert.Equal(3, animal.Relationships.Count);
-        Assert.Equal(("UK123456000002", (string?)null), (animal.GeneticDam?.RelatedEarTag, animal.GeneticDam?.RelatedName));
-        Assert.Equal("UK123456000003", animal.SurrogateDam?.RelatedEarTag);
-        Assert.Equal(("UK123456000010", "Example sire"), (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName));
-        Assert.All(animal.Relationships, r => Assert.False(r.IsLinked));
-        Assert.Null(animal.UpdatedAt);
-        Assert.Empty(animal.Errors);
+        animal.Id.ShouldBe(0); // assigned by the database when the animal is saved
+        animal.EarTag.ShouldBe("UK123456100001");
+        animal.StatusId.ShouldBe(AnimalStatus.NewId);
+        animal.Submission.ShouldBeSameAs(submission);
+        animal.SubmissionAnimal.ShouldBeSameAs(submissionAnimal);
+        animal.DateBirth.ShouldBe(new DateOnly(2026, 2, 1));
+        animal.SexId.ShouldBe(Sex.FemaleId);
+        animal.Breed.ShouldBeSameAs(breed);
+        animal.BreedId.ShouldBe(1);
+        animal.Relationships.Count.ShouldBe(3);
+        (animal.GeneticDam?.RelatedEarTag, animal.GeneticDam?.RelatedName).ShouldBe(("UK123456000002", (string?)null));
+        (animal.SurrogateDam?.RelatedEarTag).ShouldBe("UK123456000003");
+        (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName).ShouldBe(("UK123456000010", "Example sire"));
+        foreach (var r in animal.Relationships)
+        {
+            r.IsLinked.ShouldBeFalse();
+        }
+
+        animal.UpdatedAt.ShouldBeNull();
+        animal.Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -56,13 +60,13 @@ public class AnimalTests
 
         var animal = new Animal(submissionAnimal, "UK123456100001", issuedTag: issued);
 
-        var identity = Assert.Single(animal.Identities);
-        Assert.Same(identity, animal.CurrentIdentity);
-        Assert.Equal(animal.EarTag, identity.EarTag);
-        Assert.Same(issued, identity.IssuedTag);
-        Assert.Equal(IdentityType.UkId, identity.IdentityTypeId);
-        Assert.Equal(new DateOnly(2026, 2, 1), identity.ValidFrom);
-        Assert.Null(identity.ValidTo);
+        var identity = animal.Identities.ShouldHaveSingleItem();
+        animal.CurrentIdentity.ShouldBeSameAs(identity);
+        identity.EarTag.ShouldBe(animal.EarTag);
+        identity.IssuedTag.ShouldBeSameAs(issued);
+        identity.IdentityTypeId.ShouldBe(IdentityType.UkId);
+        identity.ValidFrom.ShouldBe(new DateOnly(2026, 2, 1));
+        identity.ValidTo.ShouldBeNull();
     }
 
     [Theory]
@@ -76,11 +80,11 @@ public class AnimalTests
 
         var animal = new Animal(submissionAnimal, earTag);
 
-        var identity = Assert.Single(animal.Identities);
-        Assert.Null(identity.IssuedTag);
-        Assert.Null(identity.EarTagId);
-        Assert.Equal(identityTypeId, identity.IdentityTypeId);
-        Assert.Equal(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime), identity.ValidFrom); // no date of birth
+        var identity = animal.Identities.ShouldHaveSingleItem();
+        identity.IssuedTag.ShouldBeNull();
+        identity.EarTagId.ShouldBeNull();
+        identity.IdentityTypeId.ShouldBe(identityTypeId);
+        identity.ValidFrom.ShouldBe(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime)); // no date of birth
     }
 
     [Fact]
@@ -94,50 +98,50 @@ public class AnimalTests
 
         var animal = new Animal(submissionAnimal, "UK123456100001");
 
-        Assert.Equal(2, animal.Relationships.Count);
-        Assert.NotNull(animal.GeneticDam);
-        Assert.Null(animal.SurrogateDam);
-        Assert.Equal(((string?)null, "AI bull"), (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName));
+        animal.Relationships.Count.ShouldBe(2);
+        animal.GeneticDam.ShouldNotBeNull();
+        animal.SurrogateDam.ShouldBeNull();
+        (animal.Sire?.RelatedEarTag, animal.Sire?.RelatedName).ShouldBe(((string?)null, "AI bull"));
     }
 
     [Fact]
     public void Status_GoesNewProcessingActive_ThenBetweenActiveAndSuspendedAsOftenAsNeeded()
     {
         var animal = StoredEntities.Animal(1);
-        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
+        animal.StatusId.ShouldBe(AnimalStatus.NewId);
 
         animal.StartProcessing("lis", At);
-        Assert.Equal(AnimalStatus.ProcessingId, animal.StatusId);
+        animal.StatusId.ShouldBe(AnimalStatus.ProcessingId);
         animal.Activate("lis", At);
-        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+        animal.StatusId.ShouldBe(AnimalStatus.ActiveId);
 
         for (var i = 0; i < 2; i++)
         {
             animal.Suspend("TB test overdue", "officer", At);
-            Assert.Equal(AnimalStatus.SuspendedId, animal.StatusId);
+            animal.StatusId.ShouldBe(AnimalStatus.SuspendedId);
             animal.Unsuspend("officer", At);
-            Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+            animal.StatusId.ShouldBe(AnimalStatus.ActiveId);
         }
 
-        Assert.Equal(At, animal.UpdatedAt);
+        animal.UpdatedAt.ShouldBe(At);
     }
 
     [Fact]
     public void Status_RecordsWhoGaveTheCurrentStatusAndWhy()
     {
         var animal = StoredEntities.Animal(1);
-        Assert.Equal("registrar", animal.StatusChangedBy); // the submitter, for the status it was created in
-        Assert.Null(animal.StatusReason);
+        animal.StatusChangedBy.ShouldBe("registrar"); // the submitter, for the status it was created in
+        animal.StatusReason.ShouldBeNull();
 
         animal.StartProcessing("lis", At);
         animal.Activate("lis", At, reason: "passport issued");
-        Assert.Equal(("lis", "passport issued"), (animal.StatusChangedBy, animal.StatusReason));
+        (animal.StatusChangedBy, animal.StatusReason).ShouldBe(("lis", "passport issued"));
 
         animal.Suspend("  TB test overdue ", " officer ", At);
-        Assert.Equal(("officer", "TB test overdue"), (animal.StatusChangedBy, animal.StatusReason));
+        (animal.StatusChangedBy, animal.StatusReason).ShouldBe(("officer", "TB test overdue"));
 
         animal.Unsuspend("officer", At);
-        Assert.Equal(("officer", (string?)null), (animal.StatusChangedBy, animal.StatusReason));
+        (animal.StatusChangedBy, animal.StatusReason).ShouldBe(("officer", (string?)null));
     }
 
     [Theory]
@@ -147,8 +151,8 @@ public class AnimalTests
     {
         var animal = AnimalIn(AnimalStatus.ActiveId);
 
-        Assert.ThrowsAny<ArgumentException>(() => animal.Suspend(reason!, "officer", At));
-        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+        Should.Throw<ArgumentException>(() => animal.Suspend(reason!, "officer", At));
+        animal.StatusId.ShouldBe(AnimalStatus.ActiveId);
     }
 
     [Theory]
@@ -168,22 +172,22 @@ public class AnimalTests
     {
         var animal = AnimalIn(from);
 
-        var refused = Assert.Throws<AnimalStatusTransitionException>(() => Change(animal, change));
+        var refused = Should.Throw<AnimalStatusTransitionException>(() => Change(animal, change));
 
-        Assert.Equal(from, refused.StatusId);
-        Assert.Equal(from, animal.StatusId);
+        refused.StatusId.ShouldBe(from);
+        animal.StatusId.ShouldBe(from);
     }
 
     [Fact]
     public void RecordDeath_LeavesTheStatus_AndTheAnimalIsDeadFromItsDateOfDeath()
     {
         var animal = AnimalIn(AnimalStatus.ActiveId);
-        Assert.False(animal.IsDead);
+        animal.IsDead.ShouldBeFalse();
 
         animal.RecordDeath(new DateOnly(2026, 11, 20), At);
 
-        Assert.True(animal.IsDead);
-        Assert.Equal(AnimalStatus.ActiveId, animal.StatusId);
+        animal.IsDead.ShouldBeTrue();
+        animal.StatusId.ShouldBe(AnimalStatus.ActiveId);
     }
 
     [Theory]
@@ -194,13 +198,13 @@ public class AnimalTests
     {
         var submissionAnimal = new Submission("REF-1003", "10/081/1234", "test user").AddAnimal(string.Empty);
 
-        Assert.ThrowsAny<ArgumentException>(() => new Animal(submissionAnimal, earTag!));
+        Should.Throw<ArgumentException>(() => new Animal(submissionAnimal, earTag!));
     }
 
     [Fact]
     public void Constructor_StartsWithACtsStatusOfPending()
     {
-        Assert.Equal(CtsStatuses.Pending, NewAnimal().CtsStatus);
+        NewAnimal().CtsStatus.ShouldBe(CtsStatuses.Pending);
     }
 
     [Fact]
@@ -208,13 +212,13 @@ public class AnimalTests
     {
         var animal = NewAnimal();
 
-        Assert.True(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At));
-        Assert.Equal(CtsStatuses.Accepted, animal.CtsStatus);
-        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
-        Assert.Equal(At, animal.UpdatedAt);
+        animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At).ShouldBeTrue();
+        animal.CtsStatus.ShouldBe(CtsStatuses.Accepted);
+        animal.StatusId.ShouldBe(AnimalStatus.NewId);
+        animal.UpdatedAt.ShouldBe(At);
 
-        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At.AddMinutes(1)));
-        Assert.Equal(At, animal.UpdatedAt);
+        animal.RecordCtsOutcome(CtsStatuses.Accepted, [], At.AddMinutes(1)).ShouldBeFalse();
+        animal.UpdatedAt.ShouldBe(At);
     }
 
     [Fact]
@@ -222,21 +226,21 @@ public class AnimalTests
     {
         var animal = NewAnimal();
 
-        Assert.True(animal.RecordCtsOutcome(
+        animal.RecordCtsOutcome(
             CtsStatuses.Rejected,
             [("CTWS014", "Invalid Breed Code"), ("CTWS003", "Missing Ear Tag"), ("CTWS014", "Invalid Breed Code")],
-            At));
+            At).ShouldBeTrue();
 
-        Assert.Equal(CtsStatuses.Rejected, animal.CtsStatus);
-        Assert.Equal(AnimalStatus.NewId, animal.StatusId);
-        Assert.Equal(At, animal.UpdatedAt);
-        Assert.Equal(["CTWS003", "CTWS014"], animal.Errors.Select(e => e.ErrorCode).Order(StringComparer.Ordinal));
-        Assert.All(animal.Errors, e =>
+        animal.CtsStatus.ShouldBe(CtsStatuses.Rejected);
+        animal.StatusId.ShouldBe(AnimalStatus.NewId);
+        animal.UpdatedAt.ShouldBe(At);
+        animal.Errors.Select(e => e.ErrorCode).Order(StringComparer.Ordinal).ShouldBe(["CTWS003", "CTWS014"]);
+        foreach (var e in animal.Errors)
         {
-            Assert.Equal(animal.Id, e.AnimalId);
-            Assert.Equal(Animal.CtsErrorSource, e.Source);
-            Assert.Equal(At, e.CreatedAt);
-        });
+            e.AnimalId.ShouldBe(animal.Id);
+            e.Source.ShouldBe(Animal.CtsErrorSource);
+            e.CreatedAt.ShouldBe(At);
+        }
     }
 
     [Fact]
@@ -245,10 +249,10 @@ public class AnimalTests
         var animal = NewAnimal();
         animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS014", "Invalid Breed Code")], At);
 
-        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS014", "Invalid Breed Code")], At.AddMinutes(1)));
+        animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS014", "Invalid Breed Code")], At.AddMinutes(1)).ShouldBeFalse();
 
-        Assert.Single(animal.Errors);
-        Assert.Equal(At, animal.UpdatedAt);
+        animal.Errors.ShouldHaveSingleItem();
+        animal.UpdatedAt.ShouldBe(At);
     }
 
     [Fact]
@@ -258,9 +262,9 @@ public class AnimalTests
 
         animal.RecordCtsOutcome(CtsStatuses.Failed, [(string.Empty, "No code"), ("CTWS204", " ")], At);
 
-        var error = Assert.Single(animal.Errors);
-        Assert.Equal("CTWS204", error.ErrorCode);
-        Assert.Equal("CTWS204", error.ErrorText);
+        var error = animal.Errors.ShouldHaveSingleItem();
+        error.ErrorCode.ShouldBe("CTWS204");
+        error.ErrorText.ShouldBe("CTWS204");
     }
 
     [Theory]
@@ -272,9 +276,9 @@ public class AnimalTests
         var animal = NewAnimal();
         animal.RecordCtsOutcome(final, [], At);
 
-        Assert.False(animal.RecordCtsOutcome(CtsStatuses.Sent, [], At.AddMinutes(1)));
+        animal.RecordCtsOutcome(CtsStatuses.Sent, [], At.AddMinutes(1)).ShouldBeFalse();
 
-        Assert.Equal(final, animal.CtsStatus);
+        animal.CtsStatus.ShouldBe(final);
     }
 
     private static Animal NewAnimal()

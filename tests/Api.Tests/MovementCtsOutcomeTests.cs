@@ -20,13 +20,13 @@ public class MovementCtsOutcomeTests
         var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, seller, "seller", At);
         journey.ConfirmOn("20/202/2020", Moved, buyer, "buyer", At);
 
-        Assert.True(journey.RecordCtsOutcome(buyer.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
+        journey.RecordCtsOutcome(buyer.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)).ShouldBeTrue();
 
-        Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
-        Assert.Null(journey.OffCtsError);
-        Assert.Equal(CtsStatuses.Rejected, journey.OnCtsStatus);
-        Assert.Equal("CTWS014: Invalid Breed", journey.OnCtsError);
-        Assert.Equal(At.AddMinutes(1), journey.UpdatedAt);
+        journey.OffCtsStatus.ShouldBe(CtsStatuses.Pending);
+        journey.OffCtsError.ShouldBeNull();
+        journey.OnCtsStatus.ShouldBe(CtsStatuses.Rejected);
+        journey.OnCtsError.ShouldBe("CTWS014: Invalid Breed");
+        journey.UpdatedAt.ShouldBe(At.AddMinutes(1));
     }
 
     [Fact]
@@ -37,8 +37,8 @@ public class MovementCtsOutcomeTests
 
         journey.RecordCtsOutcome(submission.Id, CtsStatuses.Accepted, "ignored", At);
 
-        Assert.Equal(CtsStatuses.Accepted, journey.OffCtsStatus);
-        Assert.Null(journey.OffCtsError);
+        journey.OffCtsStatus.ShouldBe(CtsStatuses.Accepted);
+        journey.OffCtsError.ShouldBeNull();
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public class MovementCtsOutcomeTests
         var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
         journey.RecordCtsOutcome(submission.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At);
 
-        Assert.False(journey.RecordCtsOutcome(submission.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)));
-        Assert.Equal(At, journey.UpdatedAt);
+        journey.RecordCtsOutcome(submission.Id, CtsStatuses.Rejected, "CTWS014: Invalid Breed", At.AddMinutes(1)).ShouldBeFalse();
+        journey.UpdatedAt.ShouldBe(At);
     }
 
     [Theory]
@@ -62,8 +62,8 @@ public class MovementCtsOutcomeTests
         var journey = Movement.ReportedOff(StoredEntities.Animal(1), MovementReasons.Move, "10/081/1234", Moved, submission, "seller", At);
         journey.RecordCtsOutcome(submission.Id, final, "CTWS014: Invalid Breed", At);
 
-        Assert.False(journey.RecordCtsOutcome(submission.Id, CtsStatuses.Sent, null, At.AddMinutes(1)));
-        Assert.Equal(final, journey.OffCtsStatus);
+        journey.RecordCtsOutcome(submission.Id, CtsStatuses.Sent, null, At.AddMinutes(1)).ShouldBeFalse();
+        journey.OffCtsStatus.ShouldBe(final);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class MovementCtsOutcomeTests
         var registration = StoredEntities.Submission(1, type: SubmissionTypes.Registration);
         var birth = Movement.Birth(StoredEntities.Animal(1), "10/081/1234", new DateOnly(2026, 2, 1), registration, "registrar", At);
 
-        Assert.False(birth.RecordCtsOutcome(registration.Id, CtsStatuses.Accepted, null, At));
-        Assert.Null(birth.OnCtsStatus);
+        birth.RecordCtsOutcome(registration.Id, CtsStatuses.Accepted, null, At).ShouldBeFalse();
+        birth.OnCtsStatus.ShouldBeNull();
     }
 }

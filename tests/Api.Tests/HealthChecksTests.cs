@@ -20,20 +20,20 @@ public class HealthChecksTests
         var defaultResult = new ComponentHealthResult("Unhealthy");
 
         // Assert
-        Assert.Equal("Healthy", resultWithTimeSpan.Status);
-        Assert.Equal("All good", resultWithTimeSpan.Description);
-        Assert.Equal(1.5, resultWithTimeSpan.DurationSeconds);
-        Assert.Equal(data, resultWithTimeSpan.Data);
+        resultWithTimeSpan.Status.ShouldBe("Healthy");
+        resultWithTimeSpan.Description.ShouldBe("All good");
+        resultWithTimeSpan.DurationSeconds.ShouldBe(1.5);
+        resultWithTimeSpan.Data.ShouldBe(data);
 
-        Assert.Equal("Degraded", resultWithDouble.Status);
-        Assert.Equal("Slow", resultWithDouble.Description);
-        Assert.Equal(2.5, resultWithDouble.DurationSeconds);
-        Assert.Equal(data, resultWithDouble.Data);
+        resultWithDouble.Status.ShouldBe("Degraded");
+        resultWithDouble.Description.ShouldBe("Slow");
+        resultWithDouble.DurationSeconds.ShouldBe(2.5);
+        resultWithDouble.Data.ShouldBe(data);
 
-        Assert.Equal("Unhealthy", defaultResult.Status);
-        Assert.Null(defaultResult.Description);
-        Assert.Equal(0, defaultResult.DurationSeconds);
-        Assert.Null(defaultResult.Data);
+        defaultResult.Status.ShouldBe("Unhealthy");
+        defaultResult.Description.ShouldBeNull();
+        defaultResult.DurationSeconds.ShouldBe(0);
+        defaultResult.Data.ShouldBeNull();
     }
 
     [Fact]
@@ -51,12 +51,12 @@ public class HealthChecksTests
         var responseWithDouble = new HealthCheckResponse("Unhealthy", 1.25, entries);
 
         // Assert
-        Assert.Equal("Healthy", responseWithTimeSpan.Status);
-        Assert.Equal(0.07, responseWithTimeSpan.TotalDurationSeconds);
-        Assert.Equal(2, responseWithTimeSpan.Entries.Count);
+        responseWithTimeSpan.Status.ShouldBe("Healthy");
+        responseWithTimeSpan.TotalDurationSeconds.ShouldBe(0.07);
+        responseWithTimeSpan.Entries.Count.ShouldBe(2);
 
-        Assert.Equal("Unhealthy", responseWithDouble.Status);
-        Assert.Equal(1.25, responseWithDouble.TotalDurationSeconds);
-        Assert.Equal(entries, responseWithDouble.Entries);
+        responseWithDouble.Status.ShouldBe("Unhealthy");
+        responseWithDouble.TotalDurationSeconds.ShouldBe(1.25);
+        responseWithDouble.Entries.ShouldBe(entries);
     }
 }

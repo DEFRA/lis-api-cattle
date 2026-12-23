@@ -68,17 +68,15 @@ public sealed class CtsMessageBusIntegrationTests(PostgresFixture postgres, Loca
         await host.StopAsync(TestContext.Current.CancellationToken);
 
         var request = (await LoadRequestAsync(registration.SubmissionId))!;
-        Assert.Equal(2, cts.ResultPolls[request.ReceiptNumber!.Value]);
-        Assert.Equal(1, cts.Sends[request.TxnId]);
+        cts.ResultPolls[request.ReceiptNumber!.Value].ShouldBe(2);
+        cts.Sends[request.TxnId].ShouldBe(1);
 
         await using var check = postgres.CreateDbContext();
         var animals = await check.Set<Animal>().Where(a => a.Submission!.Reference == registration.SubmissionId)
             .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(
-            [CtsStatuses.Accepted, CtsStatuses.Rejected],
-            registration.Bundle.Animals.Select(b => animals.Single(a => a.EarTag == CtsFormat.EarTag(b.EarTag)).CtsStatus));
-        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
-        Assert.Equal(0, await localStack.CountMessagesAsync(deadLetterQueueUrl));
+        registration.Bundle.Animals.Select(b => animals.Single(a => a.EarTag == CtsFormat.EarTag(b.EarTag)).CtsStatus).ShouldBe([CtsStatuses.Accepted, CtsStatuses.Rejected]);
+        (await localStack.CountMessagesAsync(queueUrl)).ShouldBe(0);
+        (await localStack.CountMessagesAsync(deadLetterQueueUrl)).ShouldBe(0);
     }
 
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
@@ -88,7 +86,7 @@ public sealed class CtsMessageBusIntegrationTests(PostgresFixture postgres, Loca
         {
             if (DateTime.UtcNow > until)
             {
-                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+                throw new ShouldAssertException($"The condition was not met within {Deadline.TotalSeconds} seconds.");
             }
 
             await Task.Delay(250, TestContext.Current.CancellationToken);
@@ -108,7 +106,7 @@ public sealed class CtsMessageBusIntegrationTests(PostgresFixture postgres, Loca
 
     private async Task<IHost> StartHostAsync(string queueUrl, CtsWebFake cts)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

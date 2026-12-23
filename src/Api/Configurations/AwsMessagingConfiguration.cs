@@ -13,7 +13,6 @@ using Defra.Livestock.Api.Messaging;
 using Defra.Livestock.Api.Messaging.Events;
 using Defra.Livestock.Api.Messaging.Move;
 using Defra.Livestock.Api.Messaging.Registration;
-using Defra.Livestock.Api.Validation;
 using Defra.Livestock.Messaging;
 using Defra.Livestock.Messaging.Contracts;
 using Microsoft.Extensions.Configuration;
@@ -27,7 +26,6 @@ public static class AwsMessagingConfiguration
     public static IServiceCollection AddAwsMessagingServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AwsMessagingOptions>(configuration.GetSection(AwsMessagingOptions.SectionName));
-        services.Configure<SubmissionValidationOptions>(configuration.GetSection(SubmissionValidationOptions.SectionName));
 
         var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>() ?? new AwsMessagingOptions();
 

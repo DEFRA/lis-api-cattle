@@ -50,11 +50,11 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
         }
 
         await WaitUntilAsync(() => handler.Handled.Count > 0 ? Task.FromResult(true) : Task.FromResult(false));
-        var (handled, correlationId) = Assert.Single(handler.Handled);
-        Assert.Equal(message.SubmissionId, handled.SubmissionId);
-        Assert.Equal("MOV-1061", handled.Bundle.ClientReference);
-        Assert.Equal(new DateOnly(2026, 11, 1), Assert.Single(handled.Bundle.Animals).DateOfMove);
-        Assert.Equal("corr-spike", correlationId);
+        var (handled, correlationId) = handler.Handled.ShouldHaveSingleItem();
+        handled.SubmissionId.ShouldBe(message.SubmissionId);
+        handled.Bundle.ClientReference.ShouldBe("MOV-1061");
+        handled.Bundle.Animals.ShouldHaveSingleItem().DateOfMove.ShouldBe(new DateOnly(2026, 11, 1));
+        correlationId.ShouldBe("corr-spike");
         await WaitUntilAsync(async () => await localStack.CountMessagesAsync(queueUrl) == 0);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
@@ -74,8 +74,8 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
         }
 
         await WaitUntilAsync(async () => await localStack.CountMessagesAsync(deadLetterQueueUrl) == 1);
-        Assert.True(handler.Attempts >= 2, $"Expected at least 2 attempts before the dead-letter queue, saw {handler.Attempts}.");
-        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
+        (handler.Attempts >= 2).ShouldBeTrue($"Expected at least 2 attempts before the dead-letter queue, saw {handler.Attempts}.");
+        (await localStack.CountMessagesAsync(queueUrl)).ShouldBe(0);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -93,7 +93,7 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
         }
 
         await WaitUntilAsync(async () => await localStack.CountMessagesAsync(deadLetterQueueUrl) == 1);
-        Assert.Equal(0, handler.Attempts);
+        handler.Attempts.ShouldBe(0);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -105,7 +105,7 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
         {
             if (DateTime.UtcNow > until)
             {
-                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+                throw new ShouldAssertException($"The condition was not met within {Deadline.TotalSeconds} seconds.");
             }
 
             await Task.Delay(250, TestContext.Current.CancellationToken);
@@ -114,7 +114,7 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
 
     private async Task<IHost> StartHostAsync(string queueUrl, RecordingMoveBundleHandler handler, int visibilityTimeoutSeconds)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

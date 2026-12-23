@@ -5,7 +5,8 @@
 namespace Defra.Livestock.Api.Data.Entities;
 
 /// <summary>
-/// An ear tag issued to a holding (CPH). The order details come from the raw tag data and are read-only here.
+/// An ear tag number issued to a holding (CPH). The number is printed on two physical tags, one per ear, held in
+/// <see cref="Pieces"/> with their order details. The status belongs to the number.
 /// The status changes only through the methods below, which enforce the allowed transitions:
 /// <list type="bullet">
 /// <item>new → used (<see cref="MarkUsed"/>)</item>
@@ -16,10 +17,12 @@ namespace Defra.Livestock.Api.Data.Entities;
 /// </list>
 /// Each transition is recorded in <c>eartag.eartag_history</c> by a database trigger, with
 /// <see cref="StatusReason"/> and <see cref="StatusChangedBy"/>. A replica (<see cref="RecordReplica"/>) is not a
-/// transition: it only counts a reprint of a used tag.
+/// transition: it only counts a reprint of one piece of a used tag.
 /// </summary>
 public class EarTag
 {
+    private readonly List<EarTagPiece> pieces = [];
+
     public EarTag(string tag, string cph, EarTagStatus status = EarTagStatus.New)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
@@ -50,23 +53,13 @@ public class EarTag
 
     public string Cph { get; private set; }
 
-    public int? Country { get; }
+    /// <summary>Gets the ID of the <c>eartag.country</c> lookup row, when recorded.</summary>
+    public short? CountryId { get; private set; }
 
-    public string? Herd { get; }
+    public string? Herd { get; private set; }
 
-    public int? ForTag { get; }
-
-    public EarTagOrderType? OrderType { get; }
-
-    public DateTimeOffset? OrderDate { get; }
-
-    public string? DefraRef { get; }
-
-    public int? Colour { get; }
-
-    public long? ManufacturerId { get; }
-
-    public long? TagSpecificationId { get; }
+    /// <summary>Gets the ID of the <c>eartag.colour</c> lookup row, when recorded.</summary>
+    public short? ColourId { get; private set; }
 
     /// <summary>Gets why the current status was set, when a reason was given.</summary>
     public string? StatusReason { get; private set; }
@@ -74,11 +67,35 @@ public class EarTag
     /// <summary>Gets who set the current status, when it was set through the API.</summary>
     public string? StatusChangedBy { get; private set; }
 
-    /// <summary>Gets how many times the tag has been reprinted (replicas reported by the feed).</summary>
-    public int ReprintCount { get; private set; }
+    /// <summary>Gets the physical tags printed with this number, one per ear.</summary>
+    public IReadOnlyCollection<EarTagPiece> Pieces => pieces;
 
     /// <summary>Gets a value indicating whether the tag can be allocated to an animal: only a new tag can.</summary>
     public bool IsAvailable => Status == EarTagStatus.New;
+
+    /// <summary>
+    /// Creates a new (available) tag number issued to a holding, as the LUIS feed reports it. Its pieces are added
+    /// with <see cref="AddPiece"/>.
+    /// </summary>
+    /// <param name="tag">The tag number.</param>
+    /// <param name="cph">The holding it was issued to.</param>
+    /// <param name="herd">The herd mark, if given.</param>
+    /// <param name="countryId">The <c>eartag.country</c> lookup row, if known.</param>
+    /// <param name="colourId">The <c>eartag.colour</c> lookup row, if known.</param>
+    /// <param name="issuedBy">Who issued it, recorded as the author of its first status.</param>
+    /// <returns>The tag.</returns>
+    public static EarTag Issue(string tag, string cph, string? herd, short? countryId, short? colourId, string issuedBy)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(issuedBy);
+
+        return new EarTag(tag, cph)
+        {
+            Herd = string.IsNullOrWhiteSpace(herd) ? null : herd.Trim(),
+            CountryId = countryId,
+            ColourId = colourId,
+            StatusChangedBy = issuedBy.Trim(),
+        };
+    }
 
     /// <summary>
     /// Puts an ear tag into the form it is stored in: no whitespace, upper case.
@@ -89,6 +106,25 @@ public class EarTag
     {
         ArgumentNullException.ThrowIfNull(tag);
         return string.Concat(tag.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+    }
+
+    /// <summary>Finds the piece for one ear.</summary>
+    /// <param name="forTag">Which ear: 1 or 2.</param>
+    /// <returns>The piece, or <see langword="null"/> when the number has no piece for that ear.</returns>
+    public EarTagPiece? Piece(short forTag) => pieces.SingleOrDefault(p => p.ForTag == forTag);
+
+    /// <summary>Adds the physical tag for one ear.</summary>
+    /// <param name="piece">The piece; its ear must not have one already.</param>
+    public void AddPiece(EarTagPiece piece)
+    {
+        ArgumentNullException.ThrowIfNull(piece);
+
+        if (Piece(piece.ForTag) is not null)
+        {
+            throw new InvalidOperationException($"Ear tag '{Tag}' already has a piece for ear {piece.ForTag}.");
+        }
+
+        pieces.Add(piece);
     }
 
     /// <summary>Allocates a new tag to an animal.</summary>
@@ -124,17 +160,23 @@ public class EarTag
         Transition(EarTagStatus.Dead, EarTagStatus.Used, "resurrected", reason, changedBy);
 
     /// <summary>
-    /// Counts a replica: the feed reports that a living animal's tag was reprinted with the same number. The status
-    /// does not change, so nothing is added to the history.
+    /// Records a replica: the feed reports that one piece of a living animal's tag was reprinted with the same number,
+    /// and how many times that piece has been reprinted in all. The status does not change, so nothing is added to
+    /// the history.
     /// </summary>
-    public void RecordReplica()
+    /// <param name="forTag">The ear whose piece was reprinted.</param>
+    /// <param name="replicaCount">The total number of reprints of that piece, as the feed reports it.</param>
+    public void RecordReplica(short forTag, int replicaCount)
     {
         if (Status != EarTagStatus.Used)
         {
             throw new EarTagTransitionException(Tag, Status, "replicated");
         }
 
-        ReprintCount++;
+        var piece = Piece(forTag)
+            ?? throw new InvalidOperationException($"Ear tag '{Tag}' has no piece for ear {forTag} to replicate.");
+
+        piece.RecordReplicaCount(replicaCount);
     }
 
     private void Transition(EarTagStatus from, EarTagStatus to, string action, string? reason, string changedBy)

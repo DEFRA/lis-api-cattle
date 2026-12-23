@@ -30,11 +30,11 @@ public sealed class AnimalAndMovementErrorPersistenceTests(PostgresFixture postg
 
         await using var check = postgres.CreateDbContext();
         var dead = await check.Set<Animal>().SingleAsync(a => a.Id == animal.Id, TestContext.Current.CancellationToken);
-        Assert.Equal("10/081/1234", dead.BirthCph);
-        Assert.Null(dead.CurrentCph);
-        Assert.Equal("20/123/4567", dead.DeathCph);
-        Assert.Equal(new DateOnly(2026, 12, 1), dead.DateOfDeath);
-        Assert.Equal("fallen stock", dead.DeathReason);
+        dead.BirthCph.ShouldBe("10/081/1234");
+        dead.CurrentCph.ShouldBeNull();
+        dead.DeathCph.ShouldBe("20/123/4567");
+        dead.DateOfDeath.ShouldBe(new DateOnly(2026, 12, 1));
+        dead.DeathReason.ShouldBe("fallen stock");
     }
 
     [Fact]
@@ -46,17 +46,17 @@ public sealed class AnimalAndMovementErrorPersistenceTests(PostgresFixture postg
         {
             var storedAnimal = await db.Set<Animal>().Include(a => a.Errors).SingleAsync(a => a.Id == animal.Id, TestContext.Current.CancellationToken);
             var storedJourney = await db.Set<Movement>().Include(m => m.Errors).SingleAsync(m => m.Id == birth.Id, TestContext.Current.CancellationToken);
-            Assert.True(storedAnimal.AddError("CTWS203", "Application is late", Now));
-            Assert.True(storedJourney.AddError("LISMOV003", "Animal is not on the holding", Now));
-            Assert.False(storedJourney.AddError("LISMOV003", "Animal is not on the holding", Now));
+            storedAnimal.AddError("CTWS203", "Application is late", Now).ShouldBeTrue();
+            storedJourney.AddError("LISMOV003", "Animal is not on the holding", Now).ShouldBeTrue();
+            storedJourney.AddError("LISMOV003", "Animal is not on the holding", Now).ShouldBeFalse();
             await db.SaveChangesAsync(TestContext.Current.CancellationToken);
         }
 
         await using var check = postgres.CreateDbContext();
-        var animalError = Assert.Single((await check.Set<Animal>().Include(a => a.Errors).SingleAsync(a => a.Id == animal.Id, TestContext.Current.CancellationToken)).Errors);
-        Assert.Equal(("CTWS203", ErrorSources.Api), (animalError.ErrorCode, animalError.Source));
-        var movementError = Assert.Single((await check.Set<Movement>().Include(m => m.Errors).SingleAsync(m => m.Id == birth.Id, TestContext.Current.CancellationToken)).Errors);
-        Assert.Equal(("LISMOV003", "Animal is not on the holding", ErrorSources.Api), (movementError.ErrorCode, movementError.ErrorText, movementError.Source));
+        var animalError = (await check.Set<Animal>().Include(a => a.Errors).SingleAsync(a => a.Id == animal.Id, TestContext.Current.CancellationToken)).Errors.ShouldHaveSingleItem();
+        (animalError.ErrorCode, animalError.Source).ShouldBe(("CTWS203", ErrorSources.Api));
+        var movementError = (await check.Set<Movement>().Include(m => m.Errors).SingleAsync(m => m.Id == birth.Id, TestContext.Current.CancellationToken)).Errors.ShouldHaveSingleItem();
+        (movementError.ErrorCode, movementError.ErrorText, movementError.Source).ShouldBe(("LISMOV003", "Animal is not on the holding", ErrorSources.Api));
     }
 
     private async Task<(Animal Animal, Movement Birth)> StoreAnimalWithBirthAsync(string earTag)

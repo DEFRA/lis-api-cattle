@@ -36,15 +36,15 @@ public class RegistrationBundleHandlerTests
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
         var stored = await LoadAsync(message.SubmissionId);
-        Assert.Equal(Statuses.Submitted, stored.Status);
-        Assert.Equal("corr-925", stored.CorrelationId);
-        Assert.Equal("REG-925", stored.ClientReference);
-        Assert.Equal("10/081/1234", stored.CountyParishHolding);
-        Assert.Equal(2, stored.Animals.Count);
-        Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
-        Assert.Null(stored.ErrorCode);
+        stored.Status.ShouldBe(Statuses.Submitted);
+        stored.CorrelationId.ShouldBe("corr-925");
+        stored.ClientReference.ShouldBe("REG-925");
+        stored.CountyParishHolding.ShouldBe("10/081/1234");
+        stored.Animals.Count.ShouldBe(2);
+        stored.Animals.ShouldAllBe(a => a.Status == Statuses.Submitted);
+        stored.ErrorCode.ShouldBeNull();
     }
 
     [Fact]
@@ -55,8 +55,8 @@ public class RegistrationBundleHandlerTests
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.AlreadyStored, outcome);
-        Assert.Equal(1, await context.Set<Submission>().CountAsync(TestContext.Current.CancellationToken));
+        outcome.ShouldBe(RegistrationBundleOutcome.AlreadyStored);
+        (await context.Set<Submission>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     [Fact]
@@ -69,10 +69,10 @@ public class RegistrationBundleHandlerTests
 
         var outcome = await CreateHandler().HandleAsync(second, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
         var stored = await LoadAsync(second.SubmissionId);
-        Assert.Equal(Statuses.Error, stored.Status);
-        Assert.Equal("CTWS192", Assert.Single(Assert.Single(stored.Animals).Errors).ErrorCode);
+        stored.Status.ShouldBe(Statuses.Error);
+        stored.Animals.ShouldHaveSingleItem().Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe("CTWS192");
     }
 
     [Fact]
@@ -86,10 +86,10 @@ public class RegistrationBundleHandlerTests
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
         var stored = await LoadAsync(message.SubmissionId);
-        Assert.Equal(RegistrationBundleMapper.DefaultSubmittedBy, stored.SubmittedBy);
-        var animal = Assert.Single(stored.Animals);
-        Assert.Null(animal.DamSurrogateEarTag);
-        Assert.Null(animal.SireEarTag);
+        stored.SubmittedBy.ShouldBe(RegistrationBundleMapper.DefaultSubmittedBy);
+        var animal = stored.Animals.ShouldHaveSingleItem();
+        animal.DamSurrogateEarTag.ShouldBeNull();
+        animal.SireEarTag.ShouldBeNull();
     }
 
     [Fact]
@@ -101,26 +101,30 @@ public class RegistrationBundleHandlerTests
 
         var stored = await LoadAsync(message.SubmissionId);
         var records = await context.Set<Animal>().Include(a => a.Relationships).ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, records.Count);
+        records.Count.ShouldBe(2);
         foreach (var submissionAnimal in stored.Animals)
         {
-            var record = Assert.Single(records, r => r.SubmissionAnimalId == submissionAnimal.Id);
-            Assert.Equal(AnimalStatus.NewId, record.StatusId);
-            Assert.Equal(stored.Id, record.SubmissionId);
-            Assert.Equal(CtsFormat.EarTag(submissionAnimal.EarTag), record.EarTag);
-            Assert.Equal(submissionAnimal.DateBirth, record.DateBirth);
-            Assert.Equal(Sex.FemaleId, record.SexId);
-            Assert.Equal(1, record.BreedId);
-            Assert.Equal(CtsFormat.EarTag(submissionAnimal.DamGeneticEarTag), record.GeneticDam?.RelatedEarTag);
-            Assert.Equal(CtsFormat.EarTag(submissionAnimal.DamSurrogateEarTag), record.SurrogateDam?.RelatedEarTag);
-            Assert.Equal(CtsFormat.EarTag(submissionAnimal.SireEarTag), record.Sire?.RelatedEarTag);
-            Assert.Equal("Example sire", record.Sire?.RelatedName);
-            Assert.All(record.Relationships, r => Assert.False(r.IsLinked)); // no parent is registered
-            Assert.Equal(CtsStatuses.Pending, record.CtsStatus);
-            Assert.Empty(record.Errors);
+            var record = records.Where(r => r.SubmissionAnimalId == submissionAnimal.Id).ShouldHaveSingleItem();
+            record.StatusId.ShouldBe(AnimalStatus.NewId);
+            record.SubmissionId.ShouldBe(stored.Id);
+            record.EarTag.ShouldBe(CtsFormat.EarTag(submissionAnimal.EarTag));
+            record.DateBirth.ShouldBe(submissionAnimal.DateBirth);
+            record.SexId.ShouldBe(Sex.FemaleId);
+            record.BreedId.ShouldBe(1);
+            (record.GeneticDam?.RelatedEarTag).ShouldBe(CtsFormat.EarTag(submissionAnimal.DamGeneticEarTag));
+            (record.SurrogateDam?.RelatedEarTag).ShouldBe(CtsFormat.EarTag(submissionAnimal.DamSurrogateEarTag));
+            (record.Sire?.RelatedEarTag).ShouldBe(CtsFormat.EarTag(submissionAnimal.SireEarTag));
+            (record.Sire?.RelatedName).ShouldBe("Example sire");
+            foreach (var r in record.Relationships)
+            {
+                r.IsLinked.ShouldBeFalse();
+            } // no parent is registered
+
+            record.CtsStatus.ShouldBe(CtsStatuses.Pending);
+            record.Errors.ShouldBeEmpty();
         }
 
-        Assert.All(stored.Animals, a => Assert.Equal(Statuses.Submitted, a.Status));
+        stored.Animals.ShouldAllBe(a => a.Status == Statuses.Submitted);
     }
 
     [Fact]
@@ -131,20 +135,20 @@ public class RegistrationBundleHandlerTests
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
         context.ChangeTracker.Clear();
         var records = await context.Set<Animal>().Include(a => a.Errors).ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, records.Count);
+        records.Count.ShouldBe(2);
 
-        var known = Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[0].EarTag));
-        Assert.Equal(1, known.BreedId);
-        Assert.Empty(known.Errors);
+        var known = records.Where(r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[0].EarTag)).ShouldHaveSingleItem();
+        known.BreedId.ShouldBe(1);
+        known.Errors.ShouldBeEmpty();
 
-        var unknown = Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[1].EarTag));
-        Assert.Null(unknown.BreedId);
-        Assert.Equal(Sex.FemaleId, unknown.SexId);
-        var error = Assert.Single(unknown.Errors);
-        Assert.Equal((ValidationRuleCodes.Ctws014, "ZZZ", ErrorSources.Api), (error.ErrorCode, error.InvalidValue, error.Source));
+        var unknown = records.Where(r => r.EarTag == CtsFormat.EarTag(message.Bundle.Animals[1].EarTag)).ShouldHaveSingleItem();
+        unknown.BreedId.ShouldBeNull();
+        unknown.SexId.ShouldBe(Sex.FemaleId);
+        var error = unknown.Errors.ShouldHaveSingleItem();
+        (error.ErrorCode, error.InvalidValue, error.Source).ShouldBe((ValidationRuleCodes.Ctws014, "ZZZ", ErrorSources.Api));
     }
 
     [Fact]
@@ -157,23 +161,23 @@ public class RegistrationBundleHandlerTests
         context.ChangeTracker.Clear();
         var records = await context.Set<Animal>().Include(a => a.Relationships).ToListAsync(TestContext.Current.CancellationToken);
         var births = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, births.Count);
+        births.Count.ShouldBe(2);
         foreach (var record in records)
         {
-            Assert.Equal("10/081/1234", record.CurrentCph);
-            Assert.Equal(record.DateBirth, record.CurrentCphSince);
+            record.CurrentCph.ShouldBe("10/081/1234");
+            record.CurrentCphSince.ShouldBe(record.DateBirth);
 
-            var birth = Assert.Single(births, m => m.AnimalId == record.Id);
-            Assert.Equal(MovementReasons.Birth, birth.Reason);
-            Assert.Null(birth.OffCph);
-            Assert.Null(birth.OffStatus);
-            Assert.Equal("10/081/1234", birth.OnCph);
-            Assert.Equal(record.DateBirth, birth.OnDate);
-            Assert.Equal(MovementSideStatuses.Confirmed, birth.OnStatus);
-            Assert.Equal("test user", birth.OnConfirmedBy);
-            Assert.Equal(clock.GetUtcNow(), birth.OnConfirmedAt);
-            Assert.Equal(await SubmissionIdAsync(message.SubmissionId), birth.OnSubmissionId);
-            Assert.Null(birth.OnCtsStatus);
+            var birth = births.Where(m => m.AnimalId == record.Id).ShouldHaveSingleItem();
+            birth.Reason.ShouldBe(MovementReasons.Birth);
+            birth.OffCph.ShouldBeNull();
+            birth.OffStatus.ShouldBeNull();
+            birth.OnCph.ShouldBe("10/081/1234");
+            birth.OnDate.ShouldBe(record.DateBirth);
+            birth.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+            birth.OnConfirmedBy.ShouldBe("test user");
+            birth.OnConfirmedAt.ShouldBe(clock.GetUtcNow());
+            birth.OnSubmissionId.ShouldBe(await SubmissionIdAsync(message.SubmissionId));
+            birth.OnCtsStatus.ShouldBeNull();
         }
     }
 
@@ -186,7 +190,7 @@ public class RegistrationBundleHandlerTests
 
         context.ChangeTracker.Clear();
         var records = await context.Set<Animal>().Include(a => a.Relationships).ToListAsync(TestContext.Current.CancellationToken);
-        Assert.All(records, r => Assert.Equal("10/081/1234", r.BirthCph));
+        records.ShouldAllBe(r => r.BirthCph == "10/081/1234");
     }
 
     [Fact]
@@ -204,27 +208,27 @@ public class RegistrationBundleHandlerTests
         var records = await context.Set<Animal>().Include(a => a.Relationships).ToListAsync(TestContext.Current.CancellationToken);
         var movements = await context.Set<Movement>().ToListAsync(TestContext.Current.CancellationToken);
 
-        var deadRecord = Assert.Single(records, r => r.IsDead);
-        Assert.True(deadRecord.IsDead);
-        Assert.Equal("10/081/1234", deadRecord.BirthCph);
-        Assert.Null(deadRecord.CurrentCph);
-        Assert.Equal("20/123/4567", deadRecord.DeathCph);
-        Assert.Equal(new DateOnly(2026, 2, 5), deadRecord.DateOfDeath);
-        Assert.Equal("stillborn", deadRecord.DeathReason);
+        var deadRecord = records.Where(r => r.IsDead).ShouldHaveSingleItem();
+        deadRecord.IsDead.ShouldBeTrue();
+        deadRecord.BirthCph.ShouldBe("10/081/1234");
+        deadRecord.CurrentCph.ShouldBeNull();
+        deadRecord.DeathCph.ShouldBe("20/123/4567");
+        deadRecord.DateOfDeath.ShouldBe(new DateOnly(2026, 2, 5));
+        deadRecord.DeathReason.ShouldBe("stillborn");
 
-        Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Birth);
-        var death = Assert.Single(movements, m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Death);
-        Assert.Equal("10/081/1234", death.OffCph);
-        Assert.Equal(new DateOnly(2026, 2, 5), death.OffDate);
-        Assert.Equal(MovementSideStatuses.Confirmed, death.OffStatus);
-        Assert.Equal(await SubmissionIdAsync(message.SubmissionId), death.OffSubmissionId);
+        movements.Where(m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Birth).ShouldHaveSingleItem();
+        var death = movements.Where(m => m.AnimalId == deadRecord.Id && m.Reason == MovementReasons.Death).ShouldHaveSingleItem();
+        death.OffCph.ShouldBe("10/081/1234");
+        death.OffDate.ShouldBe(new DateOnly(2026, 2, 5));
+        death.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        death.OffSubmissionId.ShouldBe(await SubmissionIdAsync(message.SubmissionId));
 
-        var live = Assert.Single(records, r => !r.IsDead);
-        Assert.Equal("10/081/1234", live.CurrentCph);
-        Assert.DoesNotContain(movements, m => m.AnimalId == live.Id && m.Reason == MovementReasons.Death);
+        var live = records.Where(r => !r.IsDead).ShouldHaveSingleItem();
+        live.CurrentCph.ShouldBe("10/081/1234");
+        movements.ShouldNotContain(m => m.AnimalId == live.Id && m.Reason == MovementReasons.Death);
 
-        Assert.Equal(EarTagStatus.Dead, (await LoadEarTagAsync(tags[0])).Status);
-        Assert.Equal(EarTagStatus.Used, (await LoadEarTagAsync(tags[1])).Status);
+        (await LoadEarTagAsync(tags[0])).Status.ShouldBe(EarTagStatus.Dead);
+        (await LoadEarTagAsync(tags[1])).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -235,7 +239,7 @@ public class RegistrationBundleHandlerTests
 
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, await context.Set<Movement>().CountAsync(TestContext.Current.CancellationToken));
+        (await context.Set<Movement>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     [Fact]
@@ -252,18 +256,18 @@ public class RegistrationBundleHandlerTests
         var stored = await LoadAsync(second.SubmissionId);
         var reused = stored.Animals.Single(a => a.EarTag == second.Bundle.Animals[0].EarTag);
         var fresh = stored.Animals.Single(a => a.EarTag == second.Bundle.Animals[1].EarTag);
-        Assert.Equal(Statuses.Error, reused.Status);
-        var error = Assert.Single(reused.Errors);
-        Assert.Equal("CTWS192", error.ErrorCode);
-        Assert.Equal("Ear Tag has already been used", error.ErrorText);
-        Assert.Equal(Statuses.Submitted, fresh.Status);
+        reused.Status.ShouldBe(Statuses.Error);
+        var error = reused.Errors.ShouldHaveSingleItem();
+        error.ErrorCode.ShouldBe("CTWS192");
+        error.ErrorText.ShouldBe("Ear Tag has already been used");
+        fresh.Status.ShouldBe(Statuses.Submitted);
 
         var records = await context.Set<Animal>().Include(a => a.Relationships).ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(2, records.Count);
+        records.Count.ShouldBe(2);
         var firstId = await SubmissionIdAsync(first.SubmissionId);
-        Assert.Single(records, r => r.EarTag == CtsFormat.EarTag(first.Bundle.Animals[0].EarTag) && r.SubmissionId == firstId);
-        Assert.Single(records, r => r.SubmissionAnimalId == fresh.Id);
-        Assert.Equal(Statuses.Submitted, stored.Status);
+        records.Where(r => r.EarTag == CtsFormat.EarTag(first.Bundle.Animals[0].EarTag) && r.SubmissionId == firstId).ShouldHaveSingleItem();
+        records.Where(r => r.SubmissionAnimalId == fresh.Id).ShouldHaveSingleItem();
+        stored.Status.ShouldBe(Statuses.Submitted);
     }
 
     [Fact]
@@ -276,11 +280,11 @@ public class RegistrationBundleHandlerTests
 
         var stored = await LoadAsync(message.SubmissionId);
         var record = await context.Set<Animal>().SingleAsync(TestContext.Current.CancellationToken);
-        var created = Assert.Single(stored.Animals, a => a.Id == record.SubmissionAnimalId);
-        Assert.Equal(Statuses.Submitted, created.Status);
-        var repeat = Assert.Single(stored.Animals, a => a.Id != record.SubmissionAnimalId);
-        Assert.Equal(Statuses.Error, repeat.Status);
-        Assert.Equal("CTWS204", Assert.Single(repeat.Errors).ErrorCode);
+        var created = stored.Animals.Where(a => a.Id == record.SubmissionAnimalId).ShouldHaveSingleItem();
+        created.Status.ShouldBe(Statuses.Submitted);
+        var repeat = stored.Animals.Where(a => a.Id != record.SubmissionAnimalId).ShouldHaveSingleItem();
+        repeat.Status.ShouldBe(Statuses.Error);
+        repeat.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe("CTWS204");
     }
 
     [Fact]
@@ -291,8 +295,11 @@ public class RegistrationBundleHandlerTests
 
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
-        Assert.All((await LoadAsync(message.SubmissionId)).Animals, a => Assert.Empty(a.Errors));
+        (await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(2);
+        foreach (var a in (await LoadAsync(message.SubmissionId)).Animals)
+        {
+            a.Errors.ShouldBeEmpty();
+        }
     }
 
     [Fact]
@@ -304,11 +311,11 @@ public class RegistrationBundleHandlerTests
             failSaves: true);
         var handler = new RegistrationBundleHandler(failing, clock, NullLogger<RegistrationBundleHandler>.Instance);
 
-        await Assert.ThrowsAsync<DbUpdateException>(() => handler.HandleAsync(message, TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<DbUpdateException>(() => handler.HandleAsync(message, TestContext.Current.CancellationToken));
 
         failing.ChangeTracker.Clear();
-        Assert.Equal(0, await failing.Set<Submission>().CountAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(0, await failing.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
+        (await failing.Set<Submission>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+        (await failing.Set<Animal>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
     }
 
     [Fact]
@@ -324,11 +331,11 @@ public class RegistrationBundleHandlerTests
         foreach (var tag in tags)
         {
             var stored = await LoadEarTagAsync(tag);
-            Assert.Equal(EarTagStatus.Used, stored.Status);
-            Assert.Equal("test user", stored.StatusChangedBy);
+            stored.Status.ShouldBe(EarTagStatus.Used);
+            stored.StatusChangedBy.ShouldBe("test user");
         }
 
-        Assert.Equal(EarTagStatus.New, (await LoadEarTagAsync(unrelated)).Status);
+        (await LoadEarTagAsync(unrelated)).Status.ShouldBe(EarTagStatus.New);
     }
 
     [Fact]
@@ -340,8 +347,8 @@ public class RegistrationBundleHandlerTests
 
         await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(EarTagStatus.Used, (await LoadEarTagAsync("UKA121300003")).Status);
-        Assert.Equal("UK A1213 00003", (await context.Set<Animal>().SingleAsync(TestContext.Current.CancellationToken)).EarTag);
+        (await LoadEarTagAsync("UKA121300003")).Status.ShouldBe(EarTagStatus.Used);
+        (await context.Set<Animal>().SingleAsync(TestContext.Current.CancellationToken)).EarTag.ShouldBe("UK A1213 00003");
     }
 
     [Theory]
@@ -356,11 +363,11 @@ public class RegistrationBundleHandlerTests
 
         var outcome = await CreateHandler().HandleAsync(message, TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
         var stored = await LoadEarTagAsync(tag);
-        Assert.Equal(status, stored.Status);
-        Assert.Null(stored.StatusChangedBy);
-        Assert.Equal(1, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
+        stored.Status.ShouldBe(status);
+        stored.StatusChangedBy.ShouldBeNull();
+        (await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     [Fact]
@@ -368,9 +375,9 @@ public class RegistrationBundleHandlerTests
     {
         var outcome = await CreateHandler().HandleAsync(Message(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
-        Assert.Equal(0, await context.Set<EarTag>().CountAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(1, await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken));
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
+        (await context.Set<EarTag>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(0);
+        (await context.Set<Animal>().CountAsync(TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     /// <summary>

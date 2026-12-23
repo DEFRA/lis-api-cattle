@@ -27,12 +27,12 @@ public class EndpointListingTests
 
         var endpoints = EndpointListing.Describe(((IEndpointRouteBuilder)app).DataSources);
 
-        var move = Assert.Single(endpoints, e => e.Route == "/v1/moves");
-        Assert.Equal("POST", move.Methods);
-        Assert.Equal(OpenApiMetadata.CreateMoveBundleRoute.Name, move.Name);
-        Assert.Equal(AuthPolicies.ServiceToService, move.Access);
-        Assert.Equal(EndpointListing.PublicApi, move.OpenApi);
-        Assert.DoesNotContain(endpoints, e => e.Route.Contains("{version", StringComparison.Ordinal));
+        var move = endpoints.Where(e => e.Route == "/v1/moves").ShouldHaveSingleItem();
+        move.Methods.ShouldBe("POST");
+        move.Name.ShouldBe(OpenApiMetadata.CreateMoveBundleRoute.Name);
+        move.Access.ShouldBe(AuthPolicies.ServiceToService);
+        move.OpenApi.ShouldBe(EndpointListing.PublicApi);
+        endpoints.ShouldNotContain(e => e.Route.Contains("{version", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -44,22 +44,15 @@ public class EndpointListingTests
 
         var endpoints = EndpointListing.Describe(((IEndpointRouteBuilder)app).DataSources);
 
-        Assert.Collection(
-            endpoints,
-            alpha =>
-            {
-                Assert.Equal("/alpha", alpha.Route);
-                Assert.Equal("GET,HEAD", alpha.Methods);
-                Assert.Equal("Alpha", alpha.Name);
-                Assert.Equal(EndpointListing.Anonymous, alpha.Access);
-                Assert.Equal(EndpointListing.InternalApi, alpha.OpenApi);
-            },
-            zeta =>
-            {
-                Assert.Equal("/zeta", zeta.Route);
-                Assert.Null(zeta.Name);
-                Assert.Equal(EndpointListing.NotInOpenApi, zeta.OpenApi);
-            });
+        endpoints.Count.ShouldBe(2);
+        endpoints[0].Route.ShouldBe("/alpha");
+        endpoints[0].Methods.ShouldBe("GET,HEAD");
+        endpoints[0].Name.ShouldBe("Alpha");
+        endpoints[0].Access.ShouldBe(EndpointListing.Anonymous);
+        endpoints[0].OpenApi.ShouldBe(EndpointListing.InternalApi);
+        endpoints[1].Route.ShouldBe("/zeta");
+        endpoints[1].Name.ShouldBeNull();
+        endpoints[1].OpenApi.ShouldBe(EndpointListing.NotInOpenApi);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public class RegistrationBundlePublisherTests
         await CreatePublisher(QueueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Same(message, published);
+        published.ShouldBeSameAs(message);
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class RegistrationBundlePublisherTests
             .ThrowsAsync(new AmazonSQSException("Service unavailable"));
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             CreatePublisher(QueueUrl).PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
     }
 
@@ -59,7 +59,7 @@ public class RegistrationBundlePublisherTests
             .ThrowsAsync(new HttpRequestException("Connection refused"));
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             CreatePublisher(QueueUrl).PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
     }
 
@@ -70,7 +70,7 @@ public class RegistrationBundlePublisherTests
         var publisher = CreatePublisher(string.Empty);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             publisher.PublishAsync(RegistrationBundleHandlerTests.Message(), TestContext.Current.CancellationToken));
         bus.Verify(b => b.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }

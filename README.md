@@ -179,7 +179,7 @@ split into one schema per domain:
 
 | Schema | Tables | What it holds |
 |---|---|---|
-| `eartag` | `eartag`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type` | The ear tags issued to keepers and their lifecycle |
+| `eartag` | `eartag`, `eartag_piece`, `eartag_history`, `manufacturer`, `tag_specification`, `status`, `order_type`, `country`, `colour` | The ear tag numbers issued to keepers and their lifecycle; one piece per ear with its specification, order and reprint count |
 | `intake` | `submission`, `submission_animal`, `submission_animal_error` | The bundles exactly as they were received, and what was wrong with their shape |
 | `cattle` | `animal`, `animal_identity`, `animal_relationship`, `animal_error`, `animal_status`, `animal_status_history`, `breed`, `sex`, `identity_type`, `relationship_type` | The LIS record of each animal: the ear tags it is known by, its parents, birth, where it is now, death; and its lookups |
 | `movement` | `movement`, `movement_history`, `movement_error` | The journeys between holdings |
@@ -525,10 +525,6 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CadsNotifications__DeadLetterQueueUrl` | That queue's dead-letter queue. Only read by `GET /health/detailed`, which reports `queue:cads-notifications` as `Degraded` while it holds messages | none (set in CDP) |
 | `CadsNotifications__EnableConsumer` | Read that queue and post to CADS | `true` |
 | `CadsNotifications__VisibilityTimeoutSeconds` | How long a received notification is hidden from other instances; at least 6 | `60` |
-| `SubmissionValidation__MinDamAgeInMonths` | Birth rules: minimum dam age (the birth rules are not yet run) | `15` |
-| `SubmissionValidation__MaxDamAgeInYears` | Birth rules: maximum dam age | `20` |
-| `SubmissionValidation__MinCalvingIntervalDays` | Birth rules: minimum days between calvings | `240` |
-| `SubmissionValidation__MaxApplicationLateDays` | Birth rules: latest days after birth to apply | `27` |
 | `CtsQueue__QueueUrl` | The CTS queue: what to send to CTS, and the delayed results fetches. Unset, nothing is sent to CTS | — |
 | `CtsQueue__DeadLetterQueueUrl` | The CTS queue's dead-letter queue, reported by `GET /health/detailed` | — |
 | `CtsQueue__EnableConsumer` | Read the CTS queue | `true` |

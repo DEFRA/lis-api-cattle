@@ -47,15 +47,15 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().GetAsync($"/v1/users/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<UserDetailsResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(Subject, result.Subject);
-        var cph = Assert.Single(result.Cphs);
-        Assert.Equal("22/001/0001", cph.Cph);
-        Assert.Equal("holding-0001", cph.HoldingId);
-        Assert.Equal("Oakfield Farm", cph.HoldingName);
-        Assert.Equal("Keeper", cph.Role);
+        result.ShouldNotBeNull();
+        result.Subject.ShouldBe(Subject);
+        var cph = result.Cphs.ShouldHaveSingleItem();
+        cph.Cph.ShouldBe("22/001/0001");
+        cph.HoldingId.ShouldBe("holding-0001");
+        cph.HoldingName.ShouldBe("Oakfield Farm");
+        cph.Role.ShouldBe("Keeper");
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().GetAsync("/v1/users/idp%7Cuser%201", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         krdsService.Verify(s => s.GetUserAccountAsync("idp|user 1", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -86,11 +86,11 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().GetAsync($"/v1/users/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         var detail = problem.RootElement.GetProperty("detail").GetString();
-        Assert.Equal("The user was not found.", detail);
-        Assert.DoesNotContain(Subject, detail!, StringComparison.Ordinal);
+        detail.ShouldBe("The user was not found.");
+        detail!.ShouldNotContain(Subject, Case.Sensitive);
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().GetAsync("/v1/users/not-a-subject", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -120,12 +120,12 @@ public class UsersEndpointsTests
             .Single(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == OpenApiMetadata.GetUserDetailsRoute.Name);
 
         // Assert
-        Assert.Equal("/v{version:apiVersion}/users/{subject}", endpoint.RoutePattern.RawText);
-        Assert.Equal(OpenApiMetadata.GetUserDetailsRoute.Summary, endpoint.Metadata.GetMetadata<IEndpointSummaryMetadata>()?.Summary);
-        Assert.Equal(OpenApiMetadata.GetUserDetailsRoute.Description, endpoint.Metadata.GetMetadata<IEndpointDescriptionMetadata>()?.Description);
-        Assert.Contains(OpenApiMetadata.Tag, endpoint.Metadata.GetMetadata<ITagsMetadata>()!.Tags);
+        endpoint.RoutePattern.RawText.ShouldBe("/v{version:apiVersion}/users/{subject}");
+        (endpoint.Metadata.GetMetadata<IEndpointSummaryMetadata>()?.Summary).ShouldBe(OpenApiMetadata.GetUserDetailsRoute.Summary);
+        (endpoint.Metadata.GetMetadata<IEndpointDescriptionMetadata>()?.Description).ShouldBe(OpenApiMetadata.GetUserDetailsRoute.Description);
+        endpoint.Metadata.GetMetadata<ITagsMetadata>()!.Tags.ShouldContain(OpenApiMetadata.Tag);
         var statusCodes = endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Select(m => m.StatusCode).ToList();
-        Assert.Equal([StatusCodes.Status401Unauthorized, StatusCodes.Status200OK, StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status500InternalServerError], statusCodes);
+        statusCodes.ShouldBe([StatusCodes.Status401Unauthorized, StatusCodes.Status200OK, StatusCodes.Status400BadRequest, StatusCodes.Status404NotFound, StatusCodes.Status500InternalServerError]);
     }
 
     [Fact]
@@ -149,16 +149,16 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().PostAsync("/v1/users", OakfieldClaimsBody(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<UserDetailsResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(Subject, result.Subject);
-        Assert.Equal("22/001/0001", Assert.Single(result.Cphs).Cph);
-        Assert.NotNull(received);
-        Assert.Equal(Subject, received.Sub);
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", received.Email);
-        Assert.Equal("Oakfield", received.GivenName);
-        Assert.Equal("Farmer", received.FamilyName);
+        result.ShouldNotBeNull();
+        result.Subject.ShouldBe(Subject);
+        result.Cphs.ShouldHaveSingleItem().Cph.ShouldBe("22/001/0001");
+        received.ShouldNotBeNull();
+        received.Sub.ShouldBe(Subject);
+        received.Email.ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
+        received.GivenName.ShouldBe("Oakfield");
+        received.FamilyName.ShouldBe("Farmer");
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().PostAsync("/v1/users", OakfieldClaimsBody(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class UsersEndpointsTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         krdsService.Verify(s => s.EnsureUserAccountAsync(It.IsAny<CreateUserRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -205,7 +205,7 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().PostAsync("/v1/users", OakfieldClaimsBody(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
     [Fact]
@@ -220,9 +220,9 @@ public class UsersEndpointsTests
         var response = await app.GetAuthenticatedTestClient().PostAsync("/v1/users", OakfieldClaimsBody(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("Service Unavailable", body);
+        body.ShouldContain("Service Unavailable", Case.Sensitive);
     }
 
     [Fact]
@@ -237,13 +237,11 @@ public class UsersEndpointsTests
             .Single(e => e.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == OpenApiMetadata.CreateUserRoute.Name);
 
         // Assert
-        Assert.Equal("/v{version:apiVersion}/users/", endpoint.RoutePattern.RawText);
-        Assert.Equal(["POST"], endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods);
-        Assert.Equal(OpenApiMetadata.CreateUserRoute.Summary, endpoint.Metadata.GetMetadata<IEndpointSummaryMetadata>()?.Summary);
+        endpoint.RoutePattern.RawText.ShouldBe("/v{version:apiVersion}/users/");
+        endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods.ShouldBe(["POST"]);
+        (endpoint.Metadata.GetMetadata<IEndpointSummaryMetadata>()?.Summary).ShouldBe(OpenApiMetadata.CreateUserRoute.Summary);
         var statusCodes = endpoint.Metadata.GetOrderedMetadata<IProducesResponseTypeMetadata>().Select(m => m.StatusCode).ToList();
-        Assert.Equal(
-            [StatusCodes.Status401Unauthorized, StatusCodes.Status200OK, StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict, StatusCodes.Status500InternalServerError, StatusCodes.Status503ServiceUnavailable],
-            statusCodes);
+        statusCodes.ShouldBe([StatusCodes.Status401Unauthorized, StatusCodes.Status200OK, StatusCodes.Status400BadRequest, StatusCodes.Status409Conflict, StatusCodes.Status500InternalServerError, StatusCodes.Status503ServiceUnavailable]);
     }
 
     private static StringContent OakfieldClaimsBody() => new(

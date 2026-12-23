@@ -10,7 +10,7 @@ public class SubmissionTests
 {
     [Fact]
     public void Constructor_RejectsAnEmptyId() =>
-        Assert.Throws<ArgumentException>(() => new Submission(Guid.Empty, "REF", "10/081/1234", "user"));
+        Should.Throw<ArgumentException>(() => new Submission(Guid.Empty, "REF", "10/081/1234", "user"));
 
     [Theory]
     [InlineData(null, null)]
@@ -22,6 +22,6 @@ public class SubmissionTests
 
         submission.RecordCorrelationId(value);
 
-        Assert.Equal(expected, submission.CorrelationId);
+        submission.CorrelationId.ShouldBe(expected);
     }
 }

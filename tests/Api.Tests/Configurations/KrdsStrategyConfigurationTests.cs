@@ -32,7 +32,7 @@ public class KrdsStrategyConfigurationTests
         var returned = services.AddKrdsClient();
 
         // Assert
-        Assert.Same(services, returned);
+        returned.ShouldBeSameAs(services);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public class KrdsStrategyConfigurationTests
         using var provider = services.BuildServiceProvider();
 
         // Assert
-        Assert.NotNull(provider.GetService<IRestStrategyFactory<KrdsClient>>());
-        Assert.NotNull(provider.GetService<ICircuitBreakerStrategyFactory<KrdsClient>>());
+        provider.GetService<IRestStrategyFactory<KrdsClient>>().ShouldNotBeNull();
+        provider.GetService<ICircuitBreakerStrategyFactory<KrdsClient>>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -89,17 +89,17 @@ public class KrdsStrategyConfigurationTests
             .Execute<object>();
 
         // Assert
-        Assert.NotNull(result);
+        result.ShouldNotBeNull();
 
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal("http://krds-api.test/api/v2/test", request.RequestUri!.ToString());
+        request.RequestUri!.ToString().ShouldBe("http://krds-api.test/api/v2/test");
 
         var expectedAuth = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{KrdsTestClient}:{KrdsTestPassphrase}"));
 
-        Assert.Equal(new AuthenticationHeaderValue("Basic", expectedAuth), request.Headers.Authorization);
-        Assert.True(request.Headers.TryGetValues("x-api-key", out var apiKeyValues));
-        Assert.Equal([KrdsTestGatewayKey], apiKeyValues);
+        request.Headers.Authorization.ShouldBe(new AuthenticationHeaderValue("Basic", expectedAuth));
+        request.Headers.TryGetValues("x-api-key", out var apiKeyValues).ShouldBeTrue();
+        apiKeyValues.ShouldBe([KrdsTestGatewayKey]);
     }
 
     [Fact]
@@ -134,9 +134,9 @@ public class KrdsStrategyConfigurationTests
             .Execute<object>();
 
         // Assert
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.False(request.Headers.Contains("x-api-key"));
+        request.Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Fact]
@@ -167,7 +167,7 @@ public class KrdsStrategyConfigurationTests
         var krdsCbStrategy = krdsCbFactory.BuildCircuitBreakerStrategy();
 
         // Assert
-        Assert.NotNull(krdsCbStrategy);
+        krdsCbStrategy.ShouldNotBeNull();
     }
 
     [Fact]
@@ -197,7 +197,7 @@ public class KrdsStrategyConfigurationTests
         var krdsCbStrategy = krdsCbFactory.BuildCircuitBreakerStrategy();
 
         // Assert
-        Assert.NotNull(krdsCbStrategy);
+        krdsCbStrategy.ShouldNotBeNull();
     }
 
     [Fact]
@@ -281,14 +281,14 @@ public class KrdsStrategyConfigurationTests
 
         for (var i = 0; i < failuresBeforeOpen; i++)
         {
-            await Assert.ThrowsAsync<RestResponseException>(() => strategy
+            await Should.ThrowAsync<RestResponseException>(() => strategy
                 .WithCircuitKey(circuitKey)
                 .WithCancellationToken(CancellationToken.None)
                 .WithAction(Fail)
                 .Execute<object>());
         }
 
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() => strategy
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() => strategy
             .WithCircuitKey(circuitKey)
             .WithCancellationToken(CancellationToken.None)
             .WithAction(Fail)

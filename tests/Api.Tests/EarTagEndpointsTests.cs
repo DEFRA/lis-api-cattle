@@ -38,12 +38,12 @@ public class EarTagEndpointsTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync("/v1/holdings/12/345/6789/ear-tags?status=NEW", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        var item = Assert.Single(json.RootElement.EnumerateArray());
-        Assert.Equal(["status", "tag"], item.EnumerateObject().Select(p => p.Name).Order());
-        Assert.Equal(Tag, item.GetProperty("tag").GetString());
-        Assert.Equal("NEW", item.GetProperty("status").GetString());
+        var item = json.RootElement.EnumerateArray().ShouldHaveSingleItem();
+        item.EnumerateObject().Select(p => p.Name).Order().ShouldBe(["status", "tag"]);
+        item.GetProperty("tag").GetString().ShouldBe(Tag);
+        item.GetProperty("status").GetString().ShouldBe("NEW");
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class EarTagEndpointsTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync("/v1/holdings/12/345/6789/ear-tags", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         earTagService.Verify(s => s.GetForHoldingAsync("12/345/6789", null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -70,7 +70,7 @@ public class EarTagEndpointsTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync("/v1/holdings/12/345/6789/ear-tags?status=lost", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -83,7 +83,7 @@ public class EarTagEndpointsTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync("/v1/ear-tags/UK%20123456%20700001", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class EarTagEndpointsTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync($"/v1/ear-tags/{Tag}", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -111,9 +111,9 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "keeper" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<EarTagResponse>(TestContext.Current.CancellationToken);
-        Assert.Equal("USED", result!.Status);
+        result!.Status.ShouldBe("USED");
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "keeper", Reason = "Lost" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         earTagService.Verify(s => s.CancelAsync(Tag, "Lost", "keeper", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -144,7 +144,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "keeper", Reason = "Lost" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "officer" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -174,9 +174,9 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "keeper", Reason = "Found dead" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<EarTagResponse>(TestContext.Current.CancellationToken);
-        Assert.Equal("DEAD", result!.Status);
+        result!.Status.ShouldBe("DEAD");
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "officer" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Conflict);
     }
 
     [Theory]
@@ -209,7 +209,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { Reason = "Lost" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         earTagService.VerifyNoOtherCalls();
     }
 
@@ -223,7 +223,7 @@ public class EarTagEndpointsTests
             new EarTagStatusChangeRequest { ChangedBy = "keeper" },
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     private static EarTagResponse Response(string status) => new()

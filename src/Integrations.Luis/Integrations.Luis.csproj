@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Description>The LUIS integration for the LIS cattle services: downloads the ear tag export from the LUIS identification API, queues each page, and imports the tags through a port the host implements.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Defra.Livestock.Sdk.Core" />
+    <PackageReference Include="Defra.Livestock.Sdk.Storage.Postgres" />
+    <PackageReference Include="Microsoft.Extensions.Http" VersionOverride="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Messaging\Messaging.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Defra.Livestock.Api.Tests" />
+  </ItemGroup>
+</Project>

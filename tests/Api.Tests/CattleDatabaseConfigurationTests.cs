@@ -31,10 +31,10 @@ public class CattleDatabaseConfigurationTests
         var section = configuration.GetSection(PostgresSection);
 
         // Assert
-        Assert.True(section.GetValue<bool>("UseIamAuthentication"));
-        Assert.Equal("set in cdp settings", section["ReadWriteConnectionString"]);
-        Assert.Equal("set in cdp settings", section["ReadOnlyConnectionString"]);
-        Assert.Equal("eu-west-2", section["AwsRegion"]);
+        section.GetValue<bool>("UseIamAuthentication").ShouldBeTrue();
+        section["ReadWriteConnectionString"].ShouldBe("set in cdp settings");
+        section["ReadOnlyConnectionString"].ShouldBe("set in cdp settings");
+        section["AwsRegion"].ShouldBe("eu-west-2");
     }
 
     [Fact]
@@ -50,8 +50,8 @@ public class CattleDatabaseConfigurationTests
         var section = configuration.GetSection(PostgresSection);
 
         // Assert
-        Assert.False(section.GetValue<bool>("UseIamAuthentication"));
-        Assert.False(string.IsNullOrWhiteSpace(section["ReadWriteConnectionString"]));
+        section.GetValue<bool>("UseIamAuthentication").ShouldBeFalse();
+        string.IsNullOrWhiteSpace(section["ReadWriteConnectionString"]).ShouldBeFalse();
     }
 
     [Fact]
@@ -68,28 +68,28 @@ public class CattleDatabaseConfigurationTests
         var errorType = model.FindEntityType(typeof(SubmissionAnimalError));
 
         // Assert
-        Assert.NotNull(submissionType);
-        Assert.Equal("submission", submissionType.GetTableName());
-        Assert.Equal("intake", submissionType.GetSchema());
-        Assert.Equal("reference", submissionType.FindProperty(nameof(Submission.Reference))?.GetColumnName());
+        submissionType.ShouldNotBeNull();
+        submissionType.GetTableName().ShouldBe("submission");
+        submissionType.GetSchema().ShouldBe("intake");
+        (submissionType.FindProperty(nameof(Submission.Reference))?.GetColumnName()).ShouldBe("reference");
 
-        Assert.NotNull(animalType);
-        Assert.Equal("submission_animal", animalType.GetTableName());
-        Assert.Equal("intake", animalType.GetSchema());
+        animalType.ShouldNotBeNull();
+        animalType.GetTableName().ShouldBe("submission_animal");
+        animalType.GetSchema().ShouldBe("intake");
 
-        Assert.NotNull(errorType);
-        Assert.Equal("submission_animal_error", errorType.GetTableName());
-        Assert.Equal("intake", errorType.GetSchema());
-        Assert.Equal("id", errorType.FindProperty(nameof(SubmissionAnimalError.Id))?.GetColumnName());
-        Assert.Equal("submission_animal_id", errorType.FindProperty(nameof(SubmissionAnimalError.AnimalId))?.GetColumnName());
-        Assert.Equal("error_code", errorType.FindProperty(nameof(SubmissionAnimalError.ErrorCode))?.GetColumnName());
-        Assert.Equal("error_text", errorType.FindProperty(nameof(SubmissionAnimalError.ErrorText))?.GetColumnName());
-        Assert.Equal("created_at", errorType.FindProperty(nameof(SubmissionAnimalError.CreatedAt))?.GetColumnName());
-        Assert.Null(errorType.FindProperty("CreatedById"));
-        Assert.Null(errorType.FindProperty("DeletedAt"));
+        errorType.ShouldNotBeNull();
+        errorType.GetTableName().ShouldBe("submission_animal_error");
+        errorType.GetSchema().ShouldBe("intake");
+        (errorType.FindProperty(nameof(SubmissionAnimalError.Id))?.GetColumnName()).ShouldBe("id");
+        (errorType.FindProperty(nameof(SubmissionAnimalError.AnimalId))?.GetColumnName()).ShouldBe("submission_animal_id");
+        (errorType.FindProperty(nameof(SubmissionAnimalError.ErrorCode))?.GetColumnName()).ShouldBe("error_code");
+        (errorType.FindProperty(nameof(SubmissionAnimalError.ErrorText))?.GetColumnName()).ShouldBe("error_text");
+        (errorType.FindProperty(nameof(SubmissionAnimalError.CreatedAt))?.GetColumnName()).ShouldBe("created_at");
+        errorType.FindProperty("CreatedById").ShouldBeNull();
+        errorType.FindProperty("DeletedAt").ShouldBeNull();
 
         // Verifies Set<Submission> does not throw InvalidOperationException
-        Assert.NotNull(context.Set<Submission>());
+        context.Set<Submission>().ShouldNotBeNull();
     }
 
     [Theory]
@@ -108,12 +108,12 @@ public class CattleDatabaseConfigurationTests
 
         var entityType = context.Model.FindEntityType(entity);
 
-        Assert.NotNull(entityType);
-        Assert.Equal(schema, entityType.GetSchema());
-        Assert.Equal(table, entityType.GetTableName());
+        entityType.ShouldNotBeNull();
+        entityType.GetSchema().ShouldBe(schema);
+        entityType.GetTableName().ShouldBe(table);
         var id = entityType.FindPrimaryKey()!.Properties.Single();
-        Assert.Equal(typeof(long), id.ClrType);
-        Assert.Equal(ValueGenerated.OnAdd, id.ValueGenerated);
+        id.ClrType.ShouldBe(typeof(long));
+        id.ValueGenerated.ShouldBe(ValueGenerated.OnAdd);
     }
 
     [Fact]
@@ -130,8 +130,8 @@ public class CattleDatabaseConfigurationTests
         var writeEntities = writeContext.Model.GetEntityTypes().Select(e => e.ClrType).OrderBy(t => t.FullName);
 
         // Assert
-        Assert.NotEmpty(readEntities);
-        Assert.Equal(writeEntities, readEntities);
+        readEntities.ShouldNotBeEmpty();
+        readEntities.ShouldBe(writeEntities);
     }
 
     [Fact]
@@ -146,8 +146,8 @@ public class CattleDatabaseConfigurationTests
         var readContext = scope.ServiceProvider.GetRequiredService<CattleReadDbContext>();
 
         // Assert
-        Assert.NotNull(writeContext.Model.FindEntityType(typeof(Submission)));
-        Assert.NotNull(readContext.Model.FindEntityType(typeof(Submission)));
+        writeContext.Model.FindEntityType(typeof(Submission)).ShouldNotBeNull();
+        readContext.Model.FindEntityType(typeof(Submission)).ShouldNotBeNull();
     }
 
     [Fact]
@@ -162,8 +162,8 @@ public class CattleDatabaseConfigurationTests
         var readContext = scope.ServiceProvider.GetRequiredService<CattleReadDbContext>();
 
         // Assert
-        Assert.Equal(QueryTrackingBehavior.TrackAll, writeContext.ChangeTracker.QueryTrackingBehavior);
-        Assert.Equal(QueryTrackingBehavior.NoTracking, readContext.ChangeTracker.QueryTrackingBehavior);
+        writeContext.ChangeTracker.QueryTrackingBehavior.ShouldBe(QueryTrackingBehavior.TrackAll);
+        readContext.ChangeTracker.QueryTrackingBehavior.ShouldBe(QueryTrackingBehavior.NoTracking);
     }
 
     [Fact]
@@ -180,10 +180,10 @@ public class CattleDatabaseConfigurationTests
             .GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>();
 
         // Assert
-        Assert.NotNull(writeOptions);
-        Assert.False(writeOptions.IsSensitiveDataLoggingEnabled);
-        Assert.NotNull(readOptions);
-        Assert.False(readOptions.IsSensitiveDataLoggingEnabled);
+        writeOptions.ShouldNotBeNull();
+        writeOptions.IsSensitiveDataLoggingEnabled.ShouldBeFalse();
+        readOptions.ShouldNotBeNull();
+        readOptions.IsSensitiveDataLoggingEnabled.ShouldBeFalse();
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public class CattleDatabaseConfigurationTests
         using var serviceProvider = BuildCattleDatabaseServices();
 
         // Act & Assert
-        Assert.IsType<PostgresAnimalLocker>(serviceProvider.GetRequiredService<IAnimalLocker>());
+        serviceProvider.GetRequiredService<IAnimalLocker>().ShouldBeOfType<PostgresAnimalLocker>();
     }
 
     private static ServiceProvider BuildCattleDatabaseServices()

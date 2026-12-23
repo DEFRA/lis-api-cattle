@@ -13,14 +13,14 @@ public class SubmissionAggregateTests
     {
         var submission = new Submission("CLIENT-123", "12/345/6789", "tester");
 
-        Assert.NotEqual(Guid.Empty, submission.Reference);
-        Assert.Equal(0, submission.Id); // assigned by the database when the submission is saved
-        Assert.Equal("CLIENT-123", submission.ClientReference);
-        Assert.Equal("12/345/6789", submission.CountyParishHolding);
-        Assert.Equal("tester", submission.SubmittedBy);
-        Assert.Equal(Statuses.Submitted, submission.Status);
-        Assert.True(submission.CreatedAt <= DateTimeOffset.UtcNow);
-        Assert.Empty(submission.Animals);
+        submission.Reference.ShouldNotBe(Guid.Empty);
+        submission.Id.ShouldBe(0); // assigned by the database when the submission is saved
+        submission.ClientReference.ShouldBe("CLIENT-123");
+        submission.CountyParishHolding.ShouldBe("12/345/6789");
+        submission.SubmittedBy.ShouldBe("tester");
+        submission.Status.ShouldBe(Statuses.Submitted);
+        (submission.CreatedAt <= DateTimeOffset.UtcNow).ShouldBeTrue();
+        submission.Animals.ShouldBeEmpty();
     }
 
     [Theory]
@@ -30,7 +30,7 @@ public class SubmissionAggregateTests
     [InlineData("CLIENT-123", "12/345/6789", "tester", "")]
     public void Constructor_WithInvalidArguments_ThrowsArgumentException(string clientRef, string cph, string submittedBy, string status)
     {
-        Assert.Throws<ArgumentException>(() => new Submission(clientRef, cph, submittedBy, status));
+        Should.Throw<ArgumentException>(() => new Submission(clientRef, cph, submittedBy, status));
     }
 
     [Fact]
@@ -44,13 +44,13 @@ public class SubmissionAggregateTests
             sex: "M",
             breed: "Angus");
 
-        Assert.Single(submission.Animals);
-        Assert.Same(submission, animal.Submission);
-        Assert.Equal("UK123456700001", animal.EarTag);
-        Assert.Equal(Statuses.Submitted, animal.Status);
-        Assert.Equal(new DateOnly(2025, 1, 1), animal.DateBirth);
-        Assert.Equal("M", animal.Sex);
-        Assert.Equal("Angus", animal.Breed);
+        submission.Animals.ShouldHaveSingleItem();
+        animal.Submission.ShouldBeSameAs(submission);
+        animal.EarTag.ShouldBe("UK123456700001");
+        animal.Status.ShouldBe(Statuses.Submitted);
+        animal.DateBirth.ShouldBe(new DateOnly(2025, 1, 1));
+        animal.Sex.ShouldBe("M");
+        animal.Breed.ShouldBe("Angus");
     }
 
     [Fact]
@@ -60,10 +60,10 @@ public class SubmissionAggregateTests
         var animal = submission.AddAnimal("UK123456700001");
         var error = animal.AddError("ERR001", "Invalid ear tag check digit");
 
-        Assert.Single(animal.Errors);
-        Assert.Equal(animal.Id, error.AnimalId);
-        Assert.Equal("ERR001", error.ErrorCode);
-        Assert.Equal("Invalid ear tag check digit", error.ErrorText);
+        animal.Errors.ShouldHaveSingleItem();
+        error.AnimalId.ShouldBe(animal.Id);
+        error.ErrorCode.ShouldBe("ERR001");
+        error.ErrorText.ShouldBe("Invalid ear tag check digit");
     }
 
     [Fact]
@@ -71,11 +71,11 @@ public class SubmissionAggregateTests
     {
         var submission = new Submission("CLIENT-123", "12/345/6789", "tester");
         submission.UpdateStatus(Statuses.Processing);
-        Assert.Equal(Statuses.Processing, submission.Status);
+        submission.Status.ShouldBe(Statuses.Processing);
 
         var animal = submission.AddAnimal("UK123456700001");
         animal.UpdateStatus(Statuses.Complete);
-        Assert.Equal(Statuses.Complete, animal.Status);
+        animal.Status.ShouldBe(Statuses.Complete);
     }
 
     [Fact]
@@ -83,25 +83,25 @@ public class SubmissionAggregateTests
     {
         var submission = new Submission("CLIENT-123", "12/345/6789", "tester");
         submission.MarkAsProcessing();
-        Assert.Equal(Statuses.Processing, submission.Status);
+        submission.Status.ShouldBe(Statuses.Processing);
 
         submission.MarkAsError();
-        Assert.Equal(Statuses.Error, submission.Status);
+        submission.Status.ShouldBe(Statuses.Error);
 
         submission.MarkAsComplete();
-        Assert.Equal(Statuses.Complete, submission.Status);
+        submission.Status.ShouldBe(Statuses.Complete);
 
         var animal = submission.AddAnimal("UK123456700001");
         animal.MarkAsProcessing();
-        Assert.Equal(Statuses.Processing, animal.Status);
+        animal.Status.ShouldBe(Statuses.Processing);
 
         animal.MarkAsError("ERR01", "Some error");
-        Assert.Equal(Statuses.Error, animal.Status);
-        Assert.Single(animal.Errors);
+        animal.Status.ShouldBe(Statuses.Error);
+        animal.Errors.ShouldHaveSingleItem();
 
         animal.MarkAsComplete();
-        Assert.Equal(Statuses.Complete, animal.Status);
-        Assert.Empty(animal.Errors);
+        animal.Status.ShouldBe(Statuses.Complete);
+        animal.Errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -112,14 +112,14 @@ public class SubmissionAggregateTests
         var animal2 = submission.AddAnimal("UK002", status: Statuses.Complete);
 
         submission.RefreshStatusFromAnimals();
-        Assert.Equal(Statuses.Complete, submission.Status);
+        submission.Status.ShouldBe(Statuses.Complete);
 
         animal2.MarkAsProcessing();
         submission.RefreshStatusFromAnimals();
-        Assert.Equal(Statuses.Processing, submission.Status);
+        submission.Status.ShouldBe(Statuses.Processing);
 
         animal1.MarkAsError("ERR", Statuses.Error);
         submission.RefreshStatusFromAnimals();
-        Assert.Equal(Statuses.Error, submission.Status);
+        submission.Status.ShouldBe(Statuses.Error);
     }
 }

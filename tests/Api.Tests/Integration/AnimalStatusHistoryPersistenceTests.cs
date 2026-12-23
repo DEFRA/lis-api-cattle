@@ -27,7 +27,7 @@ public sealed class AnimalStatusHistoryPersistenceTests(PostgresFixture postgres
         await ChangeAsync(earTag, a => a.Unsuspend("officer", DateTimeOffset.UtcNow, reason: "test completed"));
         await ChangeAsync(earTag, a => a.Suspend("movement under investigation", "officer", DateTimeOffset.UtcNow));
 
-        Assert.Equal(
+        (await HistoryAsync(earTag)).Select(h => (h.PreviousStatusId, h.StatusId, h.Reason, h.ChangedBy)).ShouldBe(
             [
                 ((short?)null, AnimalStatus.NewId, (string?)null, "test user"),
                 (AnimalStatus.NewId, AnimalStatus.ProcessingId, null, "lis"),
@@ -35,8 +35,7 @@ public sealed class AnimalStatusHistoryPersistenceTests(PostgresFixture postgres
                 (AnimalStatus.ActiveId, AnimalStatus.SuspendedId, "TB test overdue", "officer"),
                 (AnimalStatus.SuspendedId, AnimalStatus.ActiveId, "test completed", "officer"),
                 (AnimalStatus.ActiveId, AnimalStatus.SuspendedId, "movement under investigation", "officer"),
-            ],
-            (await HistoryAsync(earTag)).Select(h => (h.PreviousStatusId, h.StatusId, h.Reason, h.ChangedBy)));
+            ]);
     }
 
     [Fact]
@@ -46,7 +45,7 @@ public sealed class AnimalStatusHistoryPersistenceTests(PostgresFixture postgres
 
         await ChangeAsync(earTag, a => a.PlaceOnHolding("10/081/9999", new DateOnly(2026, 3, 1), DateTimeOffset.UtcNow));
 
-        Assert.Single(await HistoryAsync(earTag));
+        (await HistoryAsync(earTag)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -55,14 +54,14 @@ public sealed class AnimalStatusHistoryPersistenceTests(PostgresFixture postgres
         var earTag = await RegisterAsync();
 
         await using var db = postgres.CreateDbContext();
-        var refused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+        var refused = await Should.ThrowAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
             $"""
             insert into cattle.animal_status_history (animal_id, status_id)
             select id, 4 from cattle.animal where ear_tag = {earTag}
             """,
             TestContext.Current.CancellationToken));
 
-        Assert.Contains("maintained automatically", refused.MessageText, StringComparison.Ordinal);
+        refused.MessageText.ShouldContain("maintained automatically", Case.Sensitive);
     }
 
     private async Task<string> RegisterAsync()

@@ -17,7 +17,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest();
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Theory]
@@ -30,7 +30,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Page: page);
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Theory]
@@ -42,8 +42,8 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Page: page);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.Page) && e.ErrorMessage.Contains("greater than or equal to 1"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.Page) && e.ErrorMessage.Contains("greater than or equal to 1"));
     }
 
     [Theory]
@@ -55,7 +55,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(PageSize: pageSize);
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Theory]
@@ -68,8 +68,8 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(PageSize: pageSize);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.PageSize) && e.ErrorMessage.Contains("between 1 and 100"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.PageSize) && e.ErrorMessage.Contains("between 1 and 100"));
     }
 
     [Theory]
@@ -83,7 +83,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Search: search);
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Fact]
@@ -93,8 +93,8 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Search: longSearch);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.Search) && e.ErrorMessage.Contains("cannot exceed 200 characters"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.Search) && e.ErrorMessage.Contains("cannot exceed 200 characters"));
     }
 
     [Theory]
@@ -108,8 +108,8 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Search: search);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.Search) && e.ErrorMessage.Contains("invalid characters"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.Search) && e.ErrorMessage.Contains("invalid characters"));
     }
 
     [Theory]
@@ -123,7 +123,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Sort: sort);
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Theory]
@@ -136,8 +136,8 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Sort: sort);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.Sort) && e.ErrorMessage.Contains("either 'asc' or 'desc'"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.Sort) && e.ErrorMessage.Contains("either 'asc' or 'desc'"));
     }
 
     [Theory]
@@ -158,7 +158,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Order: order);
         var result = validator.Validate(request);
 
-        Assert.True(result.IsValid);
+        result.IsValid.ShouldBeTrue();
     }
 
     [Theory]
@@ -171,7 +171,7 @@ public class HoldingSearchRequestValidatorTests
         var request = new HoldingSearchRequest(Order: order);
         var result = validator.Validate(request);
 
-        Assert.False(result.IsValid);
-        Assert.Contains(result.Errors, e => e.PropertyName == nameof(HoldingSearchRequest.Order) && e.ErrorMessage.Contains("Order must be one of"));
+        result.IsValid.ShouldBeFalse();
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(HoldingSearchRequest.Order) && e.ErrorMessage.Contains("Order must be one of"));
     }
 }

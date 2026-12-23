@@ -21,8 +21,8 @@ public class CtsServiceCollectionExtensionsTests
         services.AddCtsIntegration(new ConfigurationBuilder().Build());
 
         using var provider = services.BuildServiceProvider();
-        Assert.IsType<CtsWebClient>(provider.GetRequiredService<ICtsWebClient>());
-        Assert.Same(TimeProvider.System, provider.GetRequiredService<TimeProvider>());
+        provider.GetRequiredService<ICtsWebClient>().ShouldBeOfType<CtsWebClient>();
+        provider.GetRequiredService<TimeProvider>().ShouldBeSameAs(TimeProvider.System);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public class CtsServiceCollectionExtensionsTests
         services.AddCtsIntegration(new ConfigurationBuilder().Build());
 
         using var provider = services.BuildServiceProvider();
-        Assert.Same(clock, provider.GetRequiredService<TimeProvider>());
+        provider.GetRequiredService<TimeProvider>().ShouldBeSameAs(clock);
     }
 
     [Fact]
@@ -49,11 +49,9 @@ public class CtsServiceCollectionExtensionsTests
             ["CtsQueue:DeadLetterQueueUrl"] = "http://localhost:4566/000000000000/lis_cattle_cts_dlq",
         }).Build());
 
-        Assert.Contains(services, d => d.ServiceType == typeof(ICattleEventSubscriber) && d.ImplementationType == typeof(CtsCattleEventSubscriber));
-        var queue = Assert.Single(services, d => d.ServiceType == typeof(MonitoredQueue)).ImplementationInstance;
-        Assert.Equal(
-            new MonitoredQueue("cts", "http://localhost:4566/000000000000/lis_cattle_cts", "http://localhost:4566/000000000000/lis_cattle_cts_dlq"),
-            queue);
+        services.ShouldContain(d => d.ServiceType == typeof(ICattleEventSubscriber) && d.ImplementationType == typeof(CtsCattleEventSubscriber));
+        var queue = services.Where(d => d.ServiceType == typeof(MonitoredQueue)).ShouldHaveSingleItem().ImplementationInstance;
+        queue.ShouldBe(new MonitoredQueue("cts", "http://localhost:4566/000000000000/lis_cattle_cts", "http://localhost:4566/000000000000/lis_cattle_cts_dlq"));
     }
 
     [Fact]
@@ -63,7 +61,7 @@ public class CtsServiceCollectionExtensionsTests
 
         services.AddCtsIntegration(new ConfigurationBuilder().Build());
 
-        Assert.DoesNotContain(services, d => d.ServiceType == typeof(MonitoredQueue));
+        services.ShouldNotContain(d => d.ServiceType == typeof(MonitoredQueue));
     }
 
     private sealed class FixedClock : TimeProvider;

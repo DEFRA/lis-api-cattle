@@ -62,7 +62,7 @@ public class EarTagService : IEarTagService
     }
 
     public async Task<EarTagResponse> GetAsync(string tag, CancellationToken cancellationToken) =>
-        EarTagResponse.From(await FindAsync(readDbContext.Set<EarTag>().AsNoTracking(), tag, cancellationToken));
+        EarTagResponse.From(await FindAsync(readDbContext.Set<EarTag>().AsNoTracking().Include(t => t.Pieces), tag, cancellationToken));
 
     public Task<EarTagResponse> MarkUsedAsync(string tag, string changedBy, CancellationToken cancellationToken) =>
         ChangeStatusAsync(tag, earTag => earTag.MarkUsed(changedBy), cancellationToken);
@@ -94,7 +94,7 @@ public class EarTagService : IEarTagService
         Action<EarTag> change,
         CancellationToken cancellationToken)
     {
-        var earTag = await FindAsync(dbContext.Set<EarTag>(), tag, cancellationToken);
+        var earTag = await FindAsync(dbContext.Set<EarTag>().Include(t => t.Pieces), tag, cancellationToken);
 
         try
         {

@@ -22,9 +22,7 @@ public sealed class AnimalIdentityPersistenceTests(PostgresFixture postgres) : I
     {
         await using var db = postgres.CreateDbContext();
 
-        Assert.Equal(
-            [(IdentityType.UkId, "UK"), (IdentityType.ForeignId, "FOREIGN")],
-            (await db.Set<IdentityType>().OrderBy(t => t.Id).ToListAsync(TestContext.Current.CancellationToken)).Select(t => (t.Id, t.Code)));
+        (await db.Set<IdentityType>().OrderBy(t => t.Id).ToListAsync(TestContext.Current.CancellationToken)).Select(t => (t.Id, t.Code)).ShouldBe([(IdentityType.UkId, "UK"), (IdentityType.ForeignId, "FOREIGN")]);
     }
 
     [Fact]
@@ -48,18 +46,18 @@ public sealed class AnimalIdentityPersistenceTests(PostgresFixture postgres) : I
             .AsSplitQuery()
             .ToListAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, animals.Count);
+        animals.Count.ShouldBe(2);
         foreach (var (animal, requested) in animals.Zip(message.Bundle.Animals))
         {
-            var identity = Assert.Single(animal.Identities);
-            Assert.True(identity.IsCurrent);
-            Assert.Equal(animal.EarTag, identity.EarTag);
-            Assert.Equal(IdentityType.UkId, identity.IdentityTypeId);
-            Assert.Equal(requested.DateOfBirth, identity.ValidFrom);
+            var identity = animal.Identities.ShouldHaveSingleItem();
+            identity.IsCurrent.ShouldBeTrue();
+            identity.EarTag.ShouldBe(animal.EarTag);
+            identity.IdentityTypeId.ShouldBe(IdentityType.UkId);
+            identity.ValidFrom.ShouldBe(requested.DateOfBirth);
         }
 
-        Assert.Equal(issued.Id, animals[0].Identities.Single().EarTagId);
-        Assert.Null(animals[1].Identities.Single().EarTagId); // not on the issued list, so recorded unlinked
+        animals[0].Identities.Single().EarTagId.ShouldBe(issued.Id);
+        animals[1].Identities.Single().EarTagId.ShouldBeNull(); // not on the issued list, so recorded unlinked
     }
 
     [Fact]
@@ -76,22 +74,22 @@ public sealed class AnimalIdentityPersistenceTests(PostgresFixture postgres) : I
         var byCurrentTag = await db.Set<Animal>().AsNoTracking().FindByEarTagAsync(message.Bundle.Animals[0].EarTag, TestContext.Current.CancellationToken);
         var both = await db.Set<Animal>().AsNoTracking().FindByEarTagsAsync([foreign, current, "UK999999999999"], TestContext.Current.CancellationToken);
 
-        Assert.NotNull(byOldTag);
-        Assert.Equal(current, byOldTag.EarTag);
-        Assert.Equal(byOldTag.Id, byCurrentTag?.Id);
-        Assert.Equal([foreign, current], both.Keys.Order(StringComparer.Ordinal));
-        Assert.All(both.Values, a => Assert.Equal(byOldTag.Id, a.Id));
-        Assert.Equal(IdentityType.ForeignId, byOldTag.Identities.Single(i => i.EarTag == foreign).IdentityTypeId);
+        byOldTag.ShouldNotBeNull();
+        byOldTag.EarTag.ShouldBe(current);
+        (byCurrentTag?.Id).ShouldBe(byOldTag.Id);
+        both.Keys.Order(StringComparer.Ordinal).ShouldBe([foreign, current]);
+        both.Values.ShouldAllBe(a => a.Id == byOldTag.Id);
+        byOldTag.Identities.Single(i => i.EarTag == foreign).IdentityTypeId.ShouldBe(IdentityType.ForeignId);
 
         // Locked by its old tag: another connection cannot take the animal row while the lock is held.
         await db.Database.CreateExecutionStrategy().ExecuteAsync(async () =>
         {
             await using var animalLock = await new PostgresAnimalLocker().LockAsync(db, [foreign], TestContext.Current.CancellationToken);
             await using var other = postgres.CreateDbContext();
-            var blocked = await Assert.ThrowsAnyAsync<Exception>(() => other.Database
+            var blocked = await Should.ThrowAsync<Exception>(() => other.Database
                 .SqlQuery<long>($"select id as \"Value\" from cattle.animal where id = {byOldTag.Id} for update nowait")
                 .ToListAsync(TestContext.Current.CancellationToken));
-            Assert.Equal(PostgresErrorCodes.LockNotAvailable, Assert.IsType<PostgresException>(blocked.GetBaseException()).SqlState);
+            blocked.GetBaseException().ShouldBeOfType<PostgresException>().SqlState.ShouldBe(PostgresErrorCodes.LockNotAvailable);
             await animalLock.CommitAsync(TestContext.Current.CancellationToken);
         });
     }
@@ -107,21 +105,21 @@ public sealed class AnimalIdentityPersistenceTests(PostgresFixture postgres) : I
         var secondTag = CtsFormat.EarTag(second.Bundle.Animals[0].EarTag)!;
 
         await using var db = postgres.CreateDbContext();
-        var secondCurrent = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+        var secondCurrent = await Should.ThrowAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
             $"""
             insert into cattle.animal_identity (animal_id, identity_type_id, ear_tag, valid_from)
             select id, 2, 'FR1234567890', current_date from cattle.animal where ear_tag = {firstTag}
             """,
             TestContext.Current.CancellationToken));
-        Assert.Equal("animal_identity_current_unique", secondCurrent.ConstraintName);
+        secondCurrent.ConstraintName.ShouldBe("animal_identity_current_unique");
 
-        var reused = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
+        var reused = await Should.ThrowAsync<PostgresException>(() => db.Database.ExecuteSqlAsync(
             $"""
             insert into cattle.animal_identity (animal_id, identity_type_id, ear_tag, valid_from, valid_to)
             select id, 1, {firstTag}, current_date - 1, current_date from cattle.animal where ear_tag = {secondTag}
             """,
             TestContext.Current.CancellationToken));
-        Assert.Equal("animal_identity_ear_tag_unique", reused.ConstraintName);
+        reused.ConstraintName.ShouldBe("animal_identity_ear_tag_unique");
     }
 
     private async Task RegisterAsync(RegistrationBundleMessage message)

@@ -150,14 +150,12 @@ public class KrdsServiceTests
         await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal("http://fake-service.test/krds/api/v2/holdings/22/001/0001", request.RequestUri!.ToString());
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
-        Assert.Equal(
-            Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")),
-            request.Headers.Authorization.Parameter);
+        request.Method.ShouldBe(HttpMethod.Get);
+        request.RequestUri!.ToString().ShouldBe("http://fake-service.test/krds/api/v2/holdings/22/001/0001");
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
+        request.Headers.Authorization.Parameter.ShouldBe(Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")));
     }
 
     [Fact]
@@ -172,9 +170,9 @@ public class KrdsServiceTests
         await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(TestGatewayKey, Assert.Single(request.Headers.GetValues("x-api-key")));
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
+        var request = handler.Requests.ShouldHaveSingleItem();
+        request.Headers.GetValues("x-api-key").ShouldHaveSingleItem().ShouldBe(TestGatewayKey);
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
     }
 
     [Fact]
@@ -189,7 +187,7 @@ public class KrdsServiceTests
         await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(handler.Requests).Headers.Contains("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Theory]
@@ -206,7 +204,7 @@ public class KrdsServiceTests
         await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(handler.Requests).Headers.Contains("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Fact]
@@ -221,10 +219,10 @@ public class KrdsServiceTests
         await service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal(TestGatewayKey, Assert.Single(request.Headers.GetValues("x-api-key")));
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
+        request.Headers.GetValues("x-api-key").ShouldHaveSingleItem().ShouldBe(TestGatewayKey);
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
     }
 
     [Fact]
@@ -239,7 +237,7 @@ public class KrdsServiceTests
         await service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(handler.Requests).Headers.Contains("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Fact]
@@ -254,7 +252,7 @@ public class KrdsServiceTests
         await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(TestGatewayKey, Assert.Single(Assert.Single(handler.Requests).Headers.GetValues("x-api-key")));
+        handler.Requests.ShouldHaveSingleItem().Headers.GetValues("x-api-key").ShouldHaveSingleItem().ShouldBe(TestGatewayKey);
     }
 
     [Fact]
@@ -269,7 +267,7 @@ public class KrdsServiceTests
         await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(handler.Requests).Headers.Contains("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Fact]
@@ -284,7 +282,7 @@ public class KrdsServiceTests
         await service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(TestGatewayKey, Assert.Single(Assert.Single(handler.Requests).Headers.GetValues("x-api-key")));
+        handler.Requests.ShouldHaveSingleItem().Headers.GetValues("x-api-key").ShouldHaveSingleItem().ShouldBe(TestGatewayKey);
     }
 
     [Fact]
@@ -299,7 +297,7 @@ public class KrdsServiceTests
         await service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.False(Assert.Single(handler.Requests).Headers.Contains("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.Contains("x-api-key").ShouldBeFalse();
     }
 
     [Fact]
@@ -314,44 +312,36 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("22/001/0001", holding.Cph);
-        Assert.Equal("Oakfield Farm", holding.Name);
-        Assert.Equal("AH", holding.HoldingType);
-        Assert.Equal(DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture), holding.StartDate);
-        Assert.Null(holding.EndDate);
-        Assert.True(holding.Active);
-        Assert.Equal(
-            ["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "SY4 1AB", "England"],
-            holding.Address);
-        Assert.Equal(
-            ["PO Box 12", "High Street", "Ludlow", "Shropshire", "SY8 1AA", "England"],
-            holding.CorrespondenceAddress);
-        Assert.Equal("Oakfield Farmer", holding.KeeperName);
+        holding.Cph.ShouldBe("22/001/0001");
+        holding.Name.ShouldBe("Oakfield Farm");
+        holding.HoldingType.ShouldBe("AH");
+        holding.StartDate.ShouldBe(DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.EndDate.ShouldBeNull();
+        holding.Active.ShouldBeTrue();
+        holding.Address.ShouldBe(["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "SY4 1AB", "England"]);
+        holding.CorrespondenceAddress.ShouldBe(["PO Box 12", "High Street", "Ludlow", "Shropshire", "SY8 1AA", "England"]);
+        holding.KeeperName.ShouldBe("Oakfield Farmer");
 
-        var item = Assert.Single(holding.HerdMarks);
+        var item = holding.HerdMarks.ShouldHaveSingleItem();
 
-        Assert.Equal("UK 324537", item.Mark);
-        Assert.Equal(
-            DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture),
-            holding.HerdMarks[0].StartDate);
-        Assert.Null(holding.HerdMarks[0].EndDate);
-        Assert.Equal(["Cattle"], holding.HerdMarks[0].Species);
-        Assert.Equal(["Cattle"], holding.AllowedSpecies);
+        item.Mark.ShouldBe("UK 324537");
+        holding.HerdMarks[0].StartDate.ShouldBe(DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.HerdMarks[0].EndDate.ShouldBeNull();
+        holding.HerdMarks[0].Species.ShouldBe(["Cattle"]);
+        holding.AllowedSpecies.ShouldBe(["Cattle"]);
 
-        var association = Assert.Single(holding.Associations);
+        var association = holding.Associations.ShouldHaveSingleItem();
 
-        Assert.Equal("CUST0001", association.CustomerNumber);
-        Assert.Equal("Oakfield", association.FirstName);
-        Assert.Equal("Farmer", association.LastName);
-        Assert.Equal("Oakfield Farmer", association.Name);
-        Assert.Equal("Individual", association.PartyType);
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", association.Email);
-        Assert.Equal(
-            ["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "England", "SY4 1AB", "GBR"],
-            association.Address);
-        Assert.NotNull(association.Roles);
-        Assert.Single(association.Roles);
-        Assert.Equal("Keeper", association.Roles[0].Code);
+        association.CustomerNumber.ShouldBe("CUST0001");
+        association.FirstName.ShouldBe("Oakfield");
+        association.LastName.ShouldBe("Farmer");
+        association.Name.ShouldBe("Oakfield Farmer");
+        association.PartyType.ShouldBe("Individual");
+        association.Email.ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
+        association.Address.ShouldBe(["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "England", "SY4 1AB", "GBR"]);
+        association.Roles.ShouldNotBeNull();
+        association.Roles.ShouldHaveSingleItem();
+        association.Roles[0].Code.ShouldBe("Keeper");
     }
 
     [Fact]
@@ -372,22 +362,20 @@ public class KrdsServiceTests
         await service.SearchHoldingsAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        var sentRequest = Assert.Single(handler.Requests);
+        var sentRequest = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal(HttpMethod.Get, sentRequest.Method);
-        Assert.Equal("Basic", sentRequest.Headers.Authorization!.Scheme);
-        Assert.Equal(
-            Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")),
-            sentRequest.Headers.Authorization.Parameter);
-        Assert.Equal("/krds/api/v2/holdings", sentRequest.RequestUri!.AbsolutePath);
+        sentRequest.Method.ShouldBe(HttpMethod.Get);
+        sentRequest.Headers.Authorization!.Scheme.ShouldBe("Basic");
+        sentRequest.Headers.Authorization.Parameter.ShouldBe(Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")));
+        sentRequest.RequestUri!.AbsolutePath.ShouldBe("/krds/api/v2/holdings");
 
         var query = System.Web.HttpUtility.ParseQueryString(sentRequest.RequestUri.Query);
 
-        Assert.Equal("Oakfield", query["search"]);
-        Assert.Equal("2", query["page"]);
-        Assert.Equal("1", query["pageSize"]);
-        Assert.Equal("asc", query["sort"]);
-        Assert.Equal("name", query["order"]);
+        query["search"].ShouldBe("Oakfield");
+        query["page"].ShouldBe("2");
+        query["pageSize"].ShouldBe("1");
+        query["sort"].ShouldBe("asc");
+        query["order"].ShouldBe("name");
     }
 
     [Fact]
@@ -404,29 +392,27 @@ public class KrdsServiceTests
         var result = await service.SearchHoldingsAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(1, result.Count);
-        Assert.Equal(10, result.TotalCount);
-        Assert.Equal(2, result.Page);
-        Assert.Equal(1, result.PageSize);
-        Assert.Equal(10, result.TotalPages);
-        Assert.True(result.HasNextPage);
-        Assert.True(result.HasPreviousPage);
+        result.Count.ShouldBe(1);
+        result.TotalCount.ShouldBe(10);
+        result.Page.ShouldBe(2);
+        result.PageSize.ShouldBe(1);
+        result.TotalPages.ShouldBe(10);
+        result.HasNextPage.ShouldBeTrue();
+        result.HasPreviousPage.ShouldBeTrue();
 
-        var holding = Assert.Single(result.Items);
+        var holding = result.Items.ShouldHaveSingleItem();
 
-        Assert.Equal("22/001/0001", holding.Cph);
-        Assert.Equal("Oakfield Farm", holding.Name);
-        Assert.Equal("AH", holding.HoldingType);
-        Assert.Equal(DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture), holding.StartDate);
-        Assert.Null(holding.EndDate);
-        Assert.True(holding.Active);
-        Assert.Equal(
-            ["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "SY4 1AB", "England"],
-            holding.Address);
-        Assert.Equal("Oakfield Farmer", holding.KeeperName);
-        Assert.False(holding.GetType().GetProperty("Associations") is not null && holding is HoldingDetailedResponse);
-        Assert.False(holding.GetType().GetProperty("HerdMarks") is not null && holding is HoldingDetailedResponse);
-        Assert.False(holding.GetType().GetProperty("AllowedSpecies") is not null && holding is HoldingDetailedResponse);
+        holding.Cph.ShouldBe("22/001/0001");
+        holding.Name.ShouldBe("Oakfield Farm");
+        holding.HoldingType.ShouldBe("AH");
+        holding.StartDate.ShouldBe(DateTimeOffset.Parse("2010-04-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.EndDate.ShouldBeNull();
+        holding.Active.ShouldBeTrue();
+        holding.Address.ShouldBe(["Oakfield Farm", "Church Lane", "Shrewsbury", "Shropshire", "SY4 1AB", "England"]);
+        holding.KeeperName.ShouldBe("Oakfield Farmer");
+        (holding.GetType().GetProperty("Associations") is not null && holding is HoldingDetailedResponse).ShouldBeFalse();
+        (holding.GetType().GetProperty("HerdMarks") is not null && holding is HoldingDetailedResponse).ShouldBeFalse();
+        (holding.GetType().GetProperty("AllowedSpecies") is not null && holding is HoldingDetailedResponse).ShouldBeFalse();
     }
 
     [Fact]
@@ -444,9 +430,9 @@ public class KrdsServiceTests
             await service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(0, result.Count);
-        Assert.Equal(0, result.TotalCount);
-        Assert.Empty(result.Items);
+        result.Count.ShouldBe(0);
+        result.TotalCount.ShouldBe(0);
+        result.Items.ShouldBeEmpty();
     }
 
     [Fact]
@@ -458,7 +444,7 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken));
     }
 
@@ -475,7 +461,7 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Empty(holding.CorrespondenceAddress);
+        holding.CorrespondenceAddress.ShouldBeEmpty();
     }
 
     [Fact]
@@ -491,7 +477,7 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Empty(holding.CorrespondenceAddress);
+        holding.CorrespondenceAddress.ShouldBeEmpty();
     }
 
     [Fact]
@@ -508,16 +494,16 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("22/099/0099", holding.Cph);
-        Assert.Null(holding.Name);
-        Assert.Empty(holding.Address);
-        Assert.Empty(holding.CorrespondenceAddress);
-        Assert.Null(holding.KeeperName);
-        Assert.Null(holding.StartDate);
-        Assert.Null(holding.EndDate);
-        Assert.True(holding.Active);
-        Assert.Empty(holding.HerdMarks);
-        Assert.Empty(holding.AllowedSpecies);
+        holding.Cph.ShouldBe("22/099/0099");
+        holding.Name.ShouldBeNull();
+        holding.Address.ShouldBeEmpty();
+        holding.CorrespondenceAddress.ShouldBeEmpty();
+        holding.KeeperName.ShouldBeNull();
+        holding.StartDate.ShouldBeNull();
+        holding.EndDate.ShouldBeNull();
+        holding.Active.ShouldBeTrue();
+        holding.HerdMarks.ShouldBeEmpty();
+        holding.AllowedSpecies.ShouldBeEmpty();
     }
 
     [Fact]
@@ -534,10 +520,10 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("22/099/0099", holding.Cph);
-        Assert.Equal(DateTimeOffset.Parse("2099-01-01T00:00:00Z", CultureInfo.InvariantCulture), holding.StartDate);
-        Assert.Null(holding.EndDate);
-        Assert.False(holding.Active);
+        holding.Cph.ShouldBe("22/099/0099");
+        holding.StartDate.ShouldBe(DateTimeOffset.Parse("2099-01-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.EndDate.ShouldBeNull();
+        holding.Active.ShouldBeFalse();
     }
 
     [Fact]
@@ -554,10 +540,10 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("22/099/0099", holding.Cph);
-        Assert.Equal(DateTimeOffset.Parse("2010-01-01T00:00:00Z", CultureInfo.InvariantCulture), holding.StartDate);
-        Assert.Equal(DateTimeOffset.Parse("2020-01-01T00:00:00Z", CultureInfo.InvariantCulture), holding.EndDate);
-        Assert.False(holding.Active);
+        holding.Cph.ShouldBe("22/099/0099");
+        holding.StartDate.ShouldBe(DateTimeOffset.Parse("2010-01-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.EndDate.ShouldBe(DateTimeOffset.Parse("2020-01-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.Active.ShouldBeFalse();
     }
 
     [Fact]
@@ -574,10 +560,10 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "099", "0099", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("22/099/0099", holding.Cph);
-        Assert.Equal(DateTimeOffset.Parse("2010-01-01T00:00:00Z", CultureInfo.InvariantCulture), holding.StartDate);
-        Assert.Equal(DateTimeOffset.Parse("2099-12-31T23:59:59Z", CultureInfo.InvariantCulture), holding.EndDate);
-        Assert.True(holding.Active);
+        holding.Cph.ShouldBe("22/099/0099");
+        holding.StartDate.ShouldBe(DateTimeOffset.Parse("2010-01-01T00:00:00Z", CultureInfo.InvariantCulture));
+        holding.EndDate.ShouldBe(DateTimeOffset.Parse("2099-12-31T23:59:59Z", CultureInfo.InvariantCulture));
+        holding.Active.ShouldBeTrue();
     }
 
     [Fact]
@@ -630,10 +616,10 @@ public class KrdsServiceTests
             await service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(3, result.Count);
-        Assert.False(result.Items[0].Active);
-        Assert.False(result.Items[1].Active);
-        Assert.True(result.Items[2].Active);
+        result.Count.ShouldBe(3);
+        result.Items[0].Active.ShouldBeFalse();
+        result.Items[1].Active.ShouldBeFalse();
+        result.Items[2].Active.ShouldBeTrue();
     }
 
     [Fact]
@@ -647,7 +633,7 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<NotFoundException>(() =>
+        await Should.ThrowAsync<NotFoundException>(() =>
             service.GetHoldingAsync("22", "050", "0050", TestContext.Current.CancellationToken));
     }
 
@@ -660,7 +646,7 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken));
     }
 
@@ -679,11 +665,11 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.GetHoldingAsync(county, parish, holding, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Empty(handler.Requests);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -698,16 +684,12 @@ public class KrdsServiceTests
         await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal(HttpMethod.Get, request.Method);
-        Assert.Equal(
-            $"http://fake-service.test/krds/api/v2/user-accounts/{OakfieldSubject}",
-            request.RequestUri!.ToString());
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
-        Assert.Equal(
-            Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")),
-            request.Headers.Authorization.Parameter);
+        request.Method.ShouldBe(HttpMethod.Get);
+        request.RequestUri!.ToString().ShouldBe($"http://fake-service.test/krds/api/v2/user-accounts/{OakfieldSubject}");
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
+        request.Headers.Authorization.Parameter.ShouldBe(Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")));
     }
 
     [Fact]
@@ -722,8 +704,8 @@ public class KrdsServiceTests
         await service.GetUserAccountAsync("idp|user/1 2", TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal("/krds/api/v2/user-accounts/idp%7Cuser%2F1%202", request.RequestUri!.AbsolutePath);
+        var request = handler.Requests.ShouldHaveSingleItem();
+        request.RequestUri!.AbsolutePath.ShouldBe("/krds/api/v2/user-accounts/idp%7Cuser%2F1%202");
     }
 
     [Fact]
@@ -738,27 +720,21 @@ public class KrdsServiceTests
         var user = await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(OakfieldSubject, user.Subject);
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", user.Email);
-        Assert.Equal("Oakfield", user.FirstName);
-        Assert.Equal("Farmer", user.LastName);
-        Assert.Equal("Oakfield Farmer", user.DisplayName);
-        Assert.Collection(
-            user.Cphs,
-            cph =>
-            {
-                Assert.Equal("22/001/0001", cph.Cph);
-                Assert.Equal("holding-0001", cph.HoldingId);
-                Assert.Equal("Oakfield Farm", cph.HoldingName);
-                Assert.Equal("Keeper", cph.Role);
-            },
-            cph =>
-            {
-                Assert.Equal("22/002/0002", cph.Cph);
-                Assert.Null(cph.HoldingId);
-                Assert.Null(cph.HoldingName);
-                Assert.Equal("Keeper", cph.Role);
-            });
+        user.Subject.ShouldBe(OakfieldSubject);
+        user.Email.ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
+        user.FirstName.ShouldBe("Oakfield");
+        user.LastName.ShouldBe("Farmer");
+        user.DisplayName.ShouldBe("Oakfield Farmer");
+        var cphs = user.Cphs.ToList();
+        cphs.Count.ShouldBe(2);
+        cphs[0].Cph.ShouldBe("22/001/0001");
+        cphs[0].HoldingId.ShouldBe("holding-0001");
+        cphs[0].HoldingName.ShouldBe("Oakfield Farm");
+        cphs[0].Role.ShouldBe("Keeper");
+        cphs[1].Cph.ShouldBe("22/002/0002");
+        cphs[1].HoldingId.ShouldBeNull();
+        cphs[1].HoldingName.ShouldBeNull();
+        cphs[1].Role.ShouldBe("Keeper");
     }
 
     [Fact]
@@ -775,11 +751,11 @@ public class KrdsServiceTests
         var user = await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("new.keeper@example.com", user.Email);
-        Assert.Null(user.FirstName);
-        Assert.Null(user.LastName);
-        Assert.Null(user.DisplayName);
-        Assert.Empty(user.Cphs);
+        user.Email.ShouldBe("new.keeper@example.com");
+        user.FirstName.ShouldBeNull();
+        user.LastName.ShouldBeNull();
+        user.DisplayName.ShouldBeNull();
+        user.Cphs.ShouldBeEmpty();
     }
 
     [Fact]
@@ -793,12 +769,12 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<NotFoundException>(() =>
+        var exception = await Should.ThrowAsync<NotFoundException>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
 
         // Assert
         // The message is logged and returned as the problem detail, so it must not carry the subject.
-        Assert.DoesNotContain(OakfieldSubject, exception.ToString(), StringComparison.Ordinal);
+        exception.ToString().ShouldNotContain(OakfieldSubject, Case.Sensitive);
     }
 
     [Fact]
@@ -812,11 +788,11 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Should.ThrowAsync<ArgumentException>(() =>
             service.GetUserAccountAsync("not-a-uuid", TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.DoesNotContain("not-a-uuid", exception.ToString(), StringComparison.Ordinal);
+        exception.ToString().ShouldNotContain("not-a-uuid", Case.Sensitive);
     }
 
     [Theory]
@@ -832,12 +808,12 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+        var exception = await Should.ThrowAsync<Exception>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
 
         // Assert
         // Anything else falls through the exception handler as a 500, not a client error or the caller's own 401/403.
-        Assert.False(exception is ArgumentException or NotFoundException or UnauthorizedAccessException);
+        (exception is ArgumentException or NotFoundException or UnauthorizedAccessException).ShouldBeFalse();
     }
 
     [Theory]
@@ -849,11 +825,11 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.GetUserAccountAsync(subject, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Empty(handler.Requests);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -868,20 +844,18 @@ public class KrdsServiceTests
         await service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
+        var request = handler.Requests.ShouldHaveSingleItem();
 
-        Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("http://fake-service.test/krds/api/v2/user-accounts", request.RequestUri!.ToString());
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
-        Assert.Equal(
-            Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")),
-            request.Headers.Authorization.Parameter);
-        using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies)!);
-        Assert.Equal(OakfieldSubject, body.RootElement.GetProperty("sub").GetString());
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", body.RootElement.GetProperty("email").GetString());
-        Assert.Equal("Oakfield", body.RootElement.GetProperty("given_name").GetString());
-        Assert.Equal("Farmer", body.RootElement.GetProperty("family_name").GetString());
-        Assert.Equal(4, body.RootElement.EnumerateObject().Count());
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.RequestUri!.ToString().ShouldBe("http://fake-service.test/krds/api/v2/user-accounts");
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
+        request.Headers.Authorization.Parameter.ShouldBe(Convert.ToBase64String(UTF8.GetBytes($"{TestClient}:{TestPassphrase}")));
+        using var body = JsonDocument.Parse(handler.RequestBodies.ShouldHaveSingleItem()!);
+        body.RootElement.GetProperty("sub").GetString().ShouldBe(OakfieldSubject);
+        body.RootElement.GetProperty("email").GetString().ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
+        body.RootElement.GetProperty("given_name").GetString().ShouldBe("Oakfield");
+        body.RootElement.GetProperty("family_name").GetString().ShouldBe("Farmer");
+        body.RootElement.EnumerateObject().Count().ShouldBe(4);
     }
 
     [Theory]
@@ -898,10 +872,10 @@ public class KrdsServiceTests
         var user = await service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(OakfieldSubject, user.Subject);
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", user.Email);
-        Assert.Equal("Oakfield Farmer", user.DisplayName);
-        Assert.Equal(["22/001/0001", "22/002/0002"], user.Cphs.Select(cph => cph.Cph));
+        user.Subject.ShouldBe(OakfieldSubject);
+        user.Email.ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
+        user.DisplayName.ShouldBe("Oakfield Farmer");
+        user.Cphs.Select(cph => cph.Cph).ShouldBe(["22/001/0001", "22/002/0002"]);
     }
 
     [Fact]
@@ -919,9 +893,9 @@ public class KrdsServiceTests
         await service.EnsureUserAccountAsync(claims, TestContext.Current.CancellationToken);
 
         // Assert
-        using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies)!);
+        using var body = JsonDocument.Parse(handler.RequestBodies.ShouldHaveSingleItem()!);
 
-        Assert.Equal("oakfield.farmer@oakhill-farms.co.uk", body.RootElement.GetProperty("email").GetString());
+        body.RootElement.GetProperty("email").GetString().ShouldBe("oakfield.farmer@oakhill-farms.co.uk");
     }
 
     [Theory]
@@ -945,11 +919,11 @@ public class KrdsServiceTests
         var claims = new CreateUserRequest { Sub = sub, Email = email, GivenName = givenName, FamilyName = familyName };
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.EnsureUserAccountAsync(claims, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Empty(handler.Requests);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -964,14 +938,14 @@ public class KrdsServiceTests
         tooLongEmail.Email = new string('a', 301) + "@oakhill-farms.co.uk"; // 321 characters
 
         // Act & Assert
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.EnsureUserAccountAsync(tooLongName, TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<ArgumentException>(() =>
+        await Should.ThrowAsync<ArgumentException>(() =>
             service.EnsureUserAccountAsync(tooLongEmail, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Empty(handler.Requests);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Theory]
@@ -987,11 +961,11 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAsync<ArgumentException>(() =>
+        var exception = await Should.ThrowAsync<ArgumentException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.DoesNotContain(OakfieldSubject, exception.ToString(), StringComparison.Ordinal);
+        exception.ToString().ShouldNotContain(OakfieldSubject, Case.Sensitive);
     }
 
     [Fact]
@@ -1005,7 +979,7 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ConflictException>(() =>
+        await Should.ThrowAsync<ConflictException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
     }
 
@@ -1020,7 +994,7 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
     }
 
@@ -1037,12 +1011,12 @@ public class KrdsServiceTests
         var service = CreateService();
 
         // Act & Assert
-        var exception = await Assert.ThrowsAnyAsync<Exception>(() =>
+        var exception = await Should.ThrowAsync<Exception>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.False(exception is ArgumentException or ConflictException or ServiceUnavailableException
-            or UnauthorizedAccessException);
+        (exception is ArgumentException or ConflictException or ServiceUnavailableException
+            or UnauthorizedAccessException).ShouldBeFalse();
     }
 
     [Theory]
@@ -1058,11 +1032,11 @@ public class KrdsServiceTests
         var request = new HoldingSearchRequest(Page: page, PageSize: pageSize);
 
         // Act & Assert
-        await Assert.ThrowsAnyAsync<Exception>(() =>
+        await Should.ThrowAsync<Exception>(() =>
             service.SearchHoldingsAsync(request, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Empty(handler.Requests);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -1072,10 +1046,10 @@ public class KrdsServiceTests
         var options = new KrdsApiOptions();
 
         // Assert
-        Assert.Equal(60_000, options.GetHoldingDetailsTimeout);
-        Assert.Equal(60_000, options.SearchHoldingsTimeout);
-        Assert.Equal(60_000, options.GetUserAccountTimeout);
-        Assert.Equal(60_000, options.EnsureUserAccountTimeout);
+        options.GetHoldingDetailsTimeout.ShouldBe(60_000);
+        options.SearchHoldingsTimeout.ShouldBe(60_000);
+        options.GetUserAccountTimeout.ShouldBe(60_000);
+        options.EnsureUserAccountTimeout.ShouldBe(60_000);
     }
 
     [Fact]
@@ -1098,7 +1072,7 @@ public class KrdsServiceTests
         var holding = await service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(holding);
+        holding.ShouldNotBeNull();
     }
 
     [Fact]
@@ -1122,7 +1096,7 @@ public class KrdsServiceTests
             await service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(response);
+        response.ShouldNotBeNull();
     }
 
     [Fact]
@@ -1145,7 +1119,7 @@ public class KrdsServiceTests
         var user = await service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(user);
+        user.ShouldNotBeNull();
     }
 
     [Fact]
@@ -1168,7 +1142,7 @@ public class KrdsServiceTests
         var user = await service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotNull(user);
+        user.ShouldNotBeNull();
     }
 
     [Fact]
@@ -1190,7 +1164,7 @@ public class KrdsServiceTests
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken));
     }
 
@@ -1214,7 +1188,7 @@ public class KrdsServiceTests
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.SearchHoldingsAsync(new HoldingSearchRequest(), TestContext.Current.CancellationToken));
     }
 
@@ -1237,7 +1211,7 @@ public class KrdsServiceTests
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
     }
 
@@ -1260,7 +1234,7 @@ public class KrdsServiceTests
         var service = CreateService(cbStrategyFactory: cbFactoryMock.Object);
 
         // Act & Assert
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
     }
 
@@ -1287,13 +1261,13 @@ public class KrdsServiceTests
         var service = CreateService(options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.EnsureUserAccountAsync(OakfieldClaims(), TestContext.Current.CancellationToken));
     }
 
@@ -1319,13 +1293,13 @@ public class KrdsServiceTests
         var service = CreateService(options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.GetHoldingAsync("22", "001", "0001", TestContext.Current.CancellationToken));
     }
 
@@ -1351,13 +1325,13 @@ public class KrdsServiceTests
         var service = CreateService(options);
 
         // Act & Assert
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
 
-        await Assert.ThrowsAsync<CircuitBreakerOpenException>(() =>
+        await Should.ThrowAsync<CircuitBreakerOpenException>(() =>
             service.GetUserAccountAsync(OakfieldSubject, TestContext.Current.CancellationToken));
     }
 

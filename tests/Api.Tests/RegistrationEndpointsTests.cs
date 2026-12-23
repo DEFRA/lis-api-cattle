@@ -42,7 +42,7 @@ public class RegistrationEndpointsTests
         var returned = app.MapRegistrationEndpoints();
 
         // Assert
-        Assert.NotNull(returned);
+        returned.ShouldNotBeNull();
     }
 
     [Fact]
@@ -61,18 +61,18 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, ValidRequest(), "corr-925");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<RegistrationAcceptedResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.NotEqual(Guid.Empty, result.Id);
-        Assert.Equal("REG-MNBX4Q2A", result.ClientReference);
-        Assert.Equal(RegistrationAcceptedResponse.AcceptedStatus, result.Status);
+        result.ShouldNotBeNull();
+        result.Id.ShouldNotBe(Guid.Empty);
+        result.ClientReference.ShouldBe("REG-MNBX4Q2A");
+        result.Status.ShouldBe(RegistrationAcceptedResponse.AcceptedStatus);
 
-        Assert.NotNull(published);
-        Assert.Equal(result.Id, published.SubmissionId);
-        Assert.Equal("corr-925", published.CorrelationId);
-        Assert.Equal("REG-MNBX4Q2A", published.Bundle.ClientReference);
-        Assert.Single(published.Bundle.Animals);
+        published.ShouldNotBeNull();
+        published.SubmissionId.ShouldBe(result.Id);
+        published.CorrelationId.ShouldBe("corr-925");
+        published.Bundle.ClientReference.ShouldBe("REG-MNBX4Q2A");
+        published.Bundle.Animals.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class RegistrationEndpointsTests
             .ReadFromJsonAsync<RegistrationAcceptedResponse>(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotEqual(first!.Id, second!.Id);
+        second!.Id.ShouldNotBe(first!.Id);
     }
 
     [Fact]
@@ -106,10 +106,10 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, ValidRequest(), "corr-503");
 
         // Assert
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(TestContext.Current.CancellationToken);
-        Assert.NotNull(problem);
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, problem.Status);
+        problem.ShouldNotBeNull();
+        problem.Status.ShouldBe(StatusCodes.Status503ServiceUnavailable);
     }
 
     [Theory]
@@ -155,10 +155,10 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-400");
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Http.HttpValidationProblemDetails>(TestContext.Current.CancellationToken);
-        Assert.NotNull(problem);
-        Assert.NotEmpty(problem.Errors);
+        problem.ShouldNotBeNull();
+        problem.Errors.ShouldNotBeEmpty();
         publisher.Verify(p => p.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -175,7 +175,7 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-400");
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         publisher.Verify(p => p.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -192,7 +192,7 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-death");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         publisher.Verify(p => p.PublishAsync(It.Is<RegistrationBundleMessage>(m => m.Bundle.Animals[0].Death != null), It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -215,7 +215,7 @@ public class RegistrationEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-sex");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Theory]
@@ -255,7 +255,7 @@ public class RegistrationEndpointsTests
               }]
             }
             """);
-        Assert.NotNull(payload);
+        payload.ShouldNotBeNull();
         var animal = payload["animals"]?[0];
         var target = section switch
         {
@@ -264,8 +264,8 @@ public class RegistrationEndpointsTests
             "dam" => animal?["dam"],
             _ => payload,
         };
-        Assert.NotNull(target);
-        Assert.True(target.AsObject().Remove(property));
+        target.ShouldNotBeNull();
+        target.AsObject().Remove(property).ShouldBeTrue();
 
         var publisher = new Mock<IRegistrationBundlePublisher>();
         await using var app = await StartAppAsync(publisher.Object);
@@ -277,7 +277,7 @@ public class RegistrationEndpointsTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         publisher.Verify(
             p => p.PublishAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()),
             Times.Never);

@@ -26,8 +26,6 @@ public class AwsMessagingConfigurationTests
             ["AWS:UseLocalStack"] = "true",
             ["AWS:ServiceUrl"] = "http://localhost:4566",
             ["AWS:EnableBackgroundConsumer"] = "true",
-            ["SubmissionValidation:MinDamAgeInMonths"] = "15",
-            ["SubmissionValidation:MaxDamAgeInYears"] = "20",
         };
 
         var configuration = new ConfigurationBuilder()
@@ -44,8 +42,8 @@ public class AwsMessagingConfigurationTests
 
         var provider = services.BuildServiceProvider();
 
-        Assert.NotNull(provider.GetService<IAmazonSQS>());
-        Assert.NotNull(provider.GetService<IAmazonSimpleNotificationService>());
+        provider.GetService<IAmazonSQS>().ShouldNotBeNull();
+        provider.GetService<IAmazonSimpleNotificationService>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -56,8 +54,6 @@ public class AwsMessagingConfigurationTests
             ["AWS:Region"] = "eu-west-2",
             ["AWS:UseLocalStack"] = "false",
             ["AWS:EnableBackgroundConsumer"] = "true",
-            ["SubmissionValidation:MinDamAgeInMonths"] = "15",
-            ["SubmissionValidation:MaxDamAgeInYears"] = "20",
         };
 
         var configuration = new ConfigurationBuilder()
@@ -74,8 +70,8 @@ public class AwsMessagingConfigurationTests
 
         var provider = services.BuildServiceProvider();
 
-        Assert.NotNull(provider.GetService<IAmazonSQS>());
-        Assert.NotNull(provider.GetService<IAmazonSimpleNotificationService>());
+        provider.GetService<IAmazonSQS>().ShouldNotBeNull();
+        provider.GetService<IAmazonSimpleNotificationService>().ShouldNotBeNull();
     }
 
     [Fact]
@@ -87,11 +83,11 @@ public class AwsMessagingConfigurationTests
 
         var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>();
 
-        Assert.NotNull(awsOptions);
-        Assert.False(awsOptions.UseLocalStack);
-        Assert.Equal("eu-west-2", awsOptions.Region);
-        Assert.Null(awsOptions.ServiceUrl);
-        Assert.True(awsOptions.EnableBackgroundConsumer);
+        awsOptions.ShouldNotBeNull();
+        awsOptions.UseLocalStack.ShouldBeFalse();
+        awsOptions.Region.ShouldBe("eu-west-2");
+        awsOptions.ServiceUrl.ShouldBeNull();
+        awsOptions.EnableBackgroundConsumer.ShouldBeTrue();
     }
 
     [Fact]
@@ -104,9 +100,9 @@ public class AwsMessagingConfigurationTests
 
         var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>();
 
-        Assert.NotNull(awsOptions);
-        Assert.True(awsOptions.UseLocalStack);
-        Assert.Equal("http://localhost:4566", awsOptions.ServiceUrl);
+        awsOptions.ShouldNotBeNull();
+        awsOptions.UseLocalStack.ShouldBeTrue();
+        awsOptions.ServiceUrl.ShouldBe("http://localhost:4566");
     }
 
     [Fact]
@@ -121,12 +117,12 @@ public class AwsMessagingConfigurationTests
 
         var registration = awsOptions.GetQueue(SqsQueueNames.Registration);
         var move = awsOptions.GetQueue(SqsQueueNames.Move);
-        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle", registration.QueueUrl);
-        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_move_bundle", move.QueueUrl);
-        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_move_bundle_dlq", move.DeadLetterQueueUrl);
-        Assert.Equal("http://localhost:4566/000000000000/lis_cattle_registration_bundle_dlq", registration.DeadLetterQueueUrl);
-        Assert.True(move.EnableConsumer);
-        Assert.Equal(300, move.VisibilityTimeoutSeconds);
+        registration.QueueUrl.ShouldBe("http://localhost:4566/000000000000/lis_cattle_registration_bundle");
+        move.QueueUrl.ShouldBe("http://localhost:4566/000000000000/lis_cattle_move_bundle");
+        move.DeadLetterQueueUrl.ShouldBe("http://localhost:4566/000000000000/lis_cattle_move_bundle_dlq");
+        registration.DeadLetterQueueUrl.ShouldBe("http://localhost:4566/000000000000/lis_cattle_registration_bundle_dlq");
+        move.EnableConsumer.ShouldBeTrue();
+        move.VisibilityTimeoutSeconds.ShouldBe(300);
     }
 
     [Fact]
@@ -146,9 +142,9 @@ public class AwsMessagingConfigurationTests
         var awsOptions = configuration.GetSection(AwsMessagingOptions.SectionName).Get<AwsMessagingOptions>()!;
 
         var move = awsOptions.GetQueue(SqsQueueNames.Move);
-        Assert.Equal("https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle", move.QueueUrl);
-        Assert.Equal(300, move.VisibilityTimeoutSeconds);
-        Assert.False(awsOptions.GetQueue(SqsQueueNames.Registration).EnableConsumer);
+        move.QueueUrl.ShouldBe("https://sqs.eu-west-2.amazonaws.com/123/lis_cattle_move_bundle");
+        move.VisibilityTimeoutSeconds.ShouldBe(300);
+        awsOptions.GetQueue(SqsQueueNames.Registration).EnableConsumer.ShouldBeFalse();
     }
 
     [Fact]
@@ -156,7 +152,7 @@ public class AwsMessagingConfigurationTests
     {
         var queue = new AwsMessagingOptions().GetQueue(SqsQueueNames.Move);
 
-        Assert.Equal(string.Empty, queue.QueueUrl);
-        Assert.True(queue.EnableConsumer);
+        queue.QueueUrl.ShouldBe(string.Empty);
+        queue.EnableConsumer.ShouldBeTrue();
     }
 }

@@ -124,4 +124,29 @@ cts_queue_url=$(awslocal sqs create-queue \
 
 echo "SQS CTS Queue created: $cts_queue_url (dead-letter queue: $cts_dlq_url)"
 
+# The LUIS import queue (FIFO): the downloaded LUIS ear tag export, imported one message at a time in the order it was
+# downloaded. Its dead-letter queue must be FIFO too. A message that keeps failing moves to the DLQ after 5 attempts.
+luis_dlq_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_luis_import_dlq.fifo \
+  --endpoint-url=http://localhost:4566 \
+  --attributes '{"FifoQueue":"true"}' \
+  --output text \
+  --query 'QueueUrl')
+
+luis_dlq_arn=$(awslocal sqs get-queue-attributes \
+  --queue-url "$luis_dlq_url" \
+  --endpoint-url=http://localhost:4566 \
+  --attribute-name QueueArn \
+  --output text \
+  --query 'Attributes.QueueArn')
+
+luis_queue_url=$(awslocal sqs create-queue \
+  --queue-name lis_cattle_luis_import.fifo \
+  --endpoint-url=http://localhost:4566 \
+  --attributes "{\"FifoQueue\":\"true\",\"VisibilityTimeout\":\"300\",\"RedrivePolicy\":\"{\\\"deadLetterTargetArn\\\":\\\"$luis_dlq_arn\\\",\\\"maxReceiveCount\\\":\\\"5\\\"}\"}" \
+  --output text \
+  --query 'QueueUrl')
+
+echo "SQS LUIS Import Queue created: $luis_queue_url (dead-letter queue: $luis_dlq_url)"
+
 echo "Bootstrapping Complete"

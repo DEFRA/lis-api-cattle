@@ -52,30 +52,30 @@ public class CtsWebClientTests
             CorrelationIdContext.Value = null;
         }
 
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal(options.Url, request.RequestUri?.ToString());
-        Assert.Equal("corr-cts", Assert.Single(request.Headers.GetValues(TraceHeaders.CdpRequestId)));
-        Assert.Contains("TransferDataHex", Assert.Single(request.Headers.GetValues("SOAPAction")), StringComparison.Ordinal);
+        var request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        (request.RequestUri?.ToString()).ShouldBe(options.Url);
+        request.Headers.GetValues(TraceHeaders.CdpRequestId).ShouldHaveSingleItem().ShouldBe("corr-cts");
+        request.Headers.GetValues("SOAPAction").ShouldHaveSingleItem().ShouldContain("TransferDataHex", Case.Sensitive);
 
-        Assert.StartsWith("<?xml version='1.0' encoding='utf-8'?><soap:Envelope", handler.Bodies[0], StringComparison.Ordinal);
+        handler.Bodies[0].ShouldStartWith("<?xml version='1.0' encoding='utf-8'?><soap:Envelope", Case.Sensitive);
         var envelope = XElement.Parse(handler.Bodies[0]);
         var transfer = envelope.Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
-        Assert.Equal("soap", envelope.GetPrefixOfNamespace(CtsWebClient.SoapNamespace));
-        Assert.Equal("dth-user", transfer.Element(CtsWebClient.DefraNamespace + "username")?.Value);
-        Assert.Equal(Md5(DthPasswordValue), transfer.Element(CtsWebClient.DefraNamespace + "password")?.Value);
-        Assert.Equal("DEFRA-CTWS-FULL-PROVING", transfer.Element(CtsWebClient.DefraNamespace + "serviceName")?.Value);
-        Assert.Equal(CtsBirthRequestBuilder.Operation, transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value);
+        envelope.GetPrefixOfNamespace(CtsWebClient.SoapNamespace).ShouldBe("soap");
+        (transfer.Element(CtsWebClient.DefraNamespace + "username")?.Value).ShouldBe("dth-user");
+        (transfer.Element(CtsWebClient.DefraNamespace + "password")?.Value).ShouldBe(Md5(DthPasswordValue));
+        (transfer.Element(CtsWebClient.DefraNamespace + "serviceName")?.Value).ShouldBe("DEFRA-CTWS-FULL-PROVING");
+        (transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value).ShouldBe(CtsBirthRequestBuilder.Operation);
 
         var data = Encoding.UTF8.GetString(Convert.FromBase64String(transfer.Element(CtsWebClient.DefraNamespace + "data")!.Value));
-        Assert.StartsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?><RegBirths", data, StringComparison.Ordinal);
+        data.ShouldStartWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?><RegBirths", Case.Sensitive);
         var regBirths = XElement.Parse(data);
         var user = regBirths.Element(Births + "Authentication")?.Element("CTS_OL_User");
-        Assert.NotNull(user);
-        Assert.Equal("cts-user", user.Attribute("Usr")?.Value);
-        Assert.Equal(CtsOnlinePasswordValue, user.Attribute("Pwd")?.Value);
-        Assert.Equal(regBirths.Elements().First(), regBirths.Element(Births + "Authentication"));
-        Assert.NotNull(regBirths.Element(Births + "Births"));
+        user.ShouldNotBeNull();
+        (user.Attribute("Usr")?.Value).ShouldBe("cts-user");
+        (user.Attribute("Pwd")?.Value).ShouldBe(CtsOnlinePasswordValue);
+        regBirths.Element(Births + "Authentication").ShouldBe(regBirths.Elements().First());
+        regBirths.Element(Births + "Births").ShouldNotBeNull();
     }
 
     [Fact]
@@ -85,8 +85,8 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsAccepted);
-        Assert.Equal(987654, result.ReceiptNumber);
+        result.IsAccepted.ShouldBeTrue();
+        result.ReceiptNumber.ShouldBe(987654);
     }
 
     [Fact]
@@ -97,11 +97,11 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.False(result.IsAccepted);
-        Assert.False(result.IsTransient);
-        Assert.Equal("CTWS808", result.ErrorCode);
-        Assert.Contains("does not conform", result.ErrorText, StringComparison.Ordinal);
-        Assert.Single(handler.Requests);
+        result.IsAccepted.ShouldBeFalse();
+        result.IsTransient.ShouldBeFalse();
+        result.ErrorCode.ShouldBe("CTWS808");
+        result.ErrorText!.ShouldContain("does not conform", Case.Sensitive);
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -112,8 +112,8 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsSubmitResult.AlreadySubmittedExNum, result.ErrorCode);
-        Assert.Single(handler.Requests);
+        result.ErrorCode.ShouldBe(CtsSubmitResult.AlreadySubmittedExNum);
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -127,9 +127,9 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsAccepted);
-        Assert.Equal(11, result.ReceiptNumber);
-        Assert.Equal(3, handler.Requests.Count);
+        result.IsAccepted.ShouldBeTrue();
+        result.ReceiptNumber.ShouldBe(11);
+        handler.Requests.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -140,10 +140,10 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.False(result.IsAccepted);
-        Assert.True(result.IsTransient);
-        Assert.Equal(CtsSubmitResult.UnavailableCode, result.ErrorCode);
-        Assert.Equal(3, handler.Requests.Count);
+        result.IsAccepted.ShouldBeFalse();
+        result.IsTransient.ShouldBeTrue();
+        result.ErrorCode.ShouldBe(CtsSubmitResult.UnavailableCode);
+        handler.Requests.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -155,10 +155,10 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsSubmitResult.FaultCode, result.ErrorCode);
-        Assert.Contains("Authentication failed", result.ErrorText, StringComparison.Ordinal);
-        Assert.False(result.IsTransient);
-        Assert.Single(handler.Requests);
+        result.ErrorCode.ShouldBe(CtsSubmitResult.FaultCode);
+        result.ErrorText!.ShouldContain("Authentication failed", Case.Sensitive);
+        result.IsTransient.ShouldBeFalse();
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -180,8 +180,8 @@ public class CtsWebClientTests
 
         var result = await client.SubmitAsync(CtsBirthRequestBuilder.Operation, Payload(), TestContext.Current.CancellationToken);
 
-        Assert.True(result.IsTransient);
-        Assert.Equal(CtsSubmitResult.UnavailableCode, result.ErrorCode);
+        result.IsTransient.ShouldBeTrue();
+        result.ErrorCode.ShouldBe(CtsSubmitResult.UnavailableCode);
     }
 
     [Theory]
@@ -191,8 +191,8 @@ public class CtsWebClientTests
     {
         var result = CtsWebClient.ParseResponse(HttpStatusCode.OK, Wrap(inner));
 
-        Assert.Equal(CtsSubmitResult.InvalidResponseCode, result.ErrorCode);
-        Assert.False(result.IsTransient);
+        result.ErrorCode.ShouldBe(CtsSubmitResult.InvalidResponseCode);
+        result.IsTransient.ShouldBeFalse();
     }
 
     [Theory]
@@ -208,9 +208,9 @@ public class CtsWebClientTests
     {
         var result = CtsWebClient.ParseResponse(status, body);
 
-        Assert.False(result.IsAccepted);
-        Assert.Equal(expectedCode, result.ErrorCode);
-        Assert.Equal(expectedTransient, result.IsTransient);
+        result.IsAccepted.ShouldBeFalse();
+        result.ErrorCode.ShouldBe(expectedCode);
+        result.IsTransient.ShouldBe(expectedTransient);
     }
 
     [Fact]
@@ -221,14 +221,14 @@ public class CtsWebClientTests
 
         await client.GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        var transfer = XElement.Parse(Assert.Single(handler.Bodies)).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
-        Assert.Equal(CtsGetResultsRequestBuilder.BirthResultsOperation, transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value);
+        var transfer = XElement.Parse(handler.Bodies.ShouldHaveSingleItem()).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
+        (transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value).ShouldBe(CtsGetResultsRequestBuilder.BirthResultsOperation);
 
         var getResults = XElement.Parse(Encoding.UTF8.GetString(Convert.FromBase64String(transfer.Element(CtsWebClient.DefraNamespace + "data")!.Value)));
         var ns = CtsGetResultsRequestBuilder.Namespace;
-        Assert.Equal(ns + "GetResults", getResults.Name);
-        Assert.Equal("cts-user", getResults.Element(ns + "Authentication")?.Element("CTS_OL_User")?.Attribute("Usr")?.Value);
-        Assert.Equal("4242", getResults.Element(ns + "Receipt")?.Attribute("Num")?.Value);
+        getResults.Name.ShouldBe(ns + "GetResults");
+        (getResults.Element(ns + "Authentication")?.Element("CTS_OL_User")?.Attribute("Usr")?.Value).ShouldBe("cts-user");
+        (getResults.Element(ns + "Receipt")?.Attribute("Num")?.Value).ShouldBe("4242");
     }
 
     [Fact]
@@ -243,15 +243,13 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsValidationResultsState.Ready, results.State);
-        Assert.Equal("txn-1", results.TxnId);
-        Assert.Equal([1, 3], results.AcceptedRows);
-        var rejected = Assert.Single(results.RejectedRows);
-        Assert.Equal(2, rejected.RowNum);
-        Assert.Equal("UK123456100002", rejected.EarTag);
-        Assert.Equal(
-            [new CtsCause("CTWS014", "Invalid Breed", "e", "Brd"), new CtsCause("CTWS003", "Missing Ear Tag", "e", "Etg")],
-            rejected.Causes);
+        results.State.ShouldBe(CtsValidationResultsState.Ready);
+        results.TxnId.ShouldBe("txn-1");
+        results.AcceptedRows.ShouldBe([1, 3]);
+        var rejected = results.RejectedRows.ShouldHaveSingleItem();
+        rejected.RowNum.ShouldBe(2);
+        rejected.EarTag.ShouldBe("UK123456100002");
+        rejected.Causes.ShouldBe([new CtsCause("CTWS014", "Invalid Breed", "e", "Brd"), new CtsCause("CTWS003", "Missing Ear Tag", "e", "Etg")]);
     }
 
     [Fact]
@@ -265,15 +263,15 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Moves, 4243, TestContext.Current.CancellationToken);
 
-        var transfer = XElement.Parse(Assert.Single(handler.Bodies)).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
-        Assert.Equal(CtsGetResultsRequestBuilder.MovementResultsOperation, transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value);
-        Assert.Equal(CtsValidationResultsState.Ready, results.State);
-        Assert.Equal("txn-2", results.TxnId);
-        Assert.Equal([1], results.AcceptedRows);
-        var rejected = Assert.Single(results.RejectedRows);
-        Assert.Equal(2, rejected.RowNum);
-        Assert.Equal("UK123456100002", rejected.EarTag);
-        Assert.Equal("CTWS192", Assert.Single(rejected.Causes).Code);
+        var transfer = XElement.Parse(handler.Bodies.ShouldHaveSingleItem()).Descendants(CtsWebClient.DefraNamespace + "TransferDataHex").Single();
+        (transfer.Element(CtsWebClient.DefraNamespace + "type")?.Value).ShouldBe(CtsGetResultsRequestBuilder.MovementResultsOperation);
+        results.State.ShouldBe(CtsValidationResultsState.Ready);
+        results.TxnId.ShouldBe("txn-2");
+        results.AcceptedRows.ShouldBe([1]);
+        var rejected = results.RejectedRows.ShouldHaveSingleItem();
+        rejected.RowNum.ShouldBe(2);
+        rejected.EarTag.ShouldBe("UK123456100002");
+        rejected.Causes.ShouldHaveSingleItem().Code.ShouldBe("CTWS192");
     }
 
     [Fact]
@@ -283,8 +281,8 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsValidationResultsState.NotReady, results.State);
-        Assert.Single(handler.Requests);
+        results.State.ShouldBe(CtsValidationResultsState.NotReady);
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -294,10 +292,10 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsValidationResultsState.Failed, results.State);
-        Assert.Equal(CtsValidationResults.ReceiptNotFoundExNum, results.ErrorCode);
-        Assert.False(results.IsTransient);
-        Assert.Single(handler.Requests);
+        results.State.ShouldBe(CtsValidationResultsState.Failed);
+        results.ErrorCode.ShouldBe(CtsValidationResults.ReceiptNotFoundExNum);
+        results.IsTransient.ShouldBeFalse();
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -310,9 +308,9 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsValidationResultsState.Failed, results.State);
-        Assert.True(results.IsTransient);
-        Assert.Equal(3, handler.Requests.Count);
+        results.State.ShouldBe(CtsValidationResultsState.Failed);
+        results.IsTransient.ShouldBeTrue();
+        handler.Requests.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -324,8 +322,8 @@ public class CtsWebClientTests
 
         var results = await CreateClient(handler).GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
-        Assert.Equal(CtsValidationResultsState.Ready, results.State);
-        Assert.Equal([1], results.AcceptedRows);
+        results.State.ShouldBe(CtsValidationResultsState.Ready);
+        results.AcceptedRows.ShouldBe([1]);
     }
 
     [Fact]
@@ -333,9 +331,9 @@ public class CtsWebClientTests
     {
         var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.OK, BirthResults("txn-1", string.Empty));
 
-        Assert.Equal(CtsValidationResultsState.Ready, results.State);
-        Assert.Empty(results.AcceptedRows);
-        Assert.Empty(results.RejectedRows);
+        results.State.ShouldBe(CtsValidationResultsState.Ready);
+        results.AcceptedRows.ShouldBeEmpty();
+        results.RejectedRows.ShouldBeEmpty();
     }
 
     [Theory]
@@ -347,9 +345,9 @@ public class CtsWebClientTests
     {
         var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.OK, Wrap(inner));
 
-        Assert.Equal(CtsValidationResultsState.Failed, results.State);
-        Assert.Equal(CtsSubmitResult.InvalidResponseCode, results.ErrorCode);
-        Assert.False(results.IsTransient);
+        results.State.ShouldBe(CtsValidationResultsState.Failed);
+        results.ErrorCode.ShouldBe(CtsSubmitResult.InvalidResponseCode);
+        results.IsTransient.ShouldBeFalse();
     }
 
     [Fact]
@@ -357,9 +355,9 @@ public class CtsWebClientTests
     {
         var results = CtsWebClient.ParseResultsResponse(HttpStatusCode.InternalServerError, "<html>down</html>");
 
-        Assert.Equal(CtsValidationResultsState.Failed, results.State);
-        Assert.Equal(CtsSubmitResult.UnavailableCode, results.ErrorCode);
-        Assert.True(results.IsTransient);
+        results.State.ShouldBe(CtsValidationResultsState.Failed);
+        results.ErrorCode.ShouldBe(CtsSubmitResult.UnavailableCode);
+        results.IsTransient.ShouldBeTrue();
     }
 
     internal static string BirthResults(string txnId, string rows) => Wrap(

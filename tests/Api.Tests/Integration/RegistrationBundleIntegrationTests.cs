@@ -41,18 +41,19 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         await PublishAndDrainAsync(queueUrl, message);
 
         var stored = await LoadAsync(message.SubmissionId);
-        Assert.Equal(Statuses.Submitted, stored.Status);
-        Assert.Equal("corr-925", stored.CorrelationId);
-        Assert.Equal(2, stored.Animals.Count);
+        stored.Status.ShouldBe(Statuses.Submitted);
+        stored.CorrelationId.ShouldBe("corr-925");
+        stored.Animals.Count.ShouldBe(2);
 
         var records = await LoadAnimalRecordsAsync(message.SubmissionId);
-        Assert.Equal(stored.Animals.Select(a => a.Id).Order(), records.Select(r => r.SubmissionAnimalId).Order());
-        Assert.All(records, r =>
+        records.Select(r => r.SubmissionAnimalId).Order().ShouldBe(stored.Animals.Select(a => a.Id).Order());
+        foreach (var r in records)
         {
-            Assert.Equal(AnimalStatus.NewId, r.StatusId);
-            Assert.Equal(CtsStatuses.Pending, r.CtsStatus);
-        });
-        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
+            r.StatusId.ShouldBe(AnimalStatus.NewId);
+            r.CtsStatus.ShouldBe(CtsStatuses.Pending);
+        }
+
+        (await localStack.CountMessagesAsync(queueUrl)).ShouldBe(0);
     }
 
     [Fact]
@@ -75,9 +76,9 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
 
         await using var db = postgres.CreateDbContext();
         var ids = messages.Select(m => m.SubmissionId).ToList();
-        Assert.Equal(messages.Count, await db.Set<Submission>().CountAsync(s => ids.Contains(s.Reference), TestContext.Current.CancellationToken));
-        Assert.Equal(messages.Count, await db.Set<Animal>().CountAsync(a => ids.Contains(a.Submission!.Reference), TestContext.Current.CancellationToken));
-        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
+        (await db.Set<Submission>().CountAsync(s => ids.Contains(s.Reference), TestContext.Current.CancellationToken)).ShouldBe(messages.Count);
+        (await db.Set<Animal>().CountAsync(a => ids.Contains(a.Submission!.Reference), TestContext.Current.CancellationToken)).ShouldBe(messages.Count);
+        (await localStack.CountMessagesAsync(queueUrl)).ShouldBe(0);
     }
 
     [Fact]
@@ -87,10 +88,10 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
 
         var outcomes = await Task.WhenAll(HandleAsync(message), HandleAsync(message));
 
-        Assert.Contains(RegistrationBundleOutcome.Stored, outcomes);
-        Assert.Contains(RegistrationBundleOutcome.AlreadyStored, outcomes);
+        outcomes.ShouldContain(RegistrationBundleOutcome.Stored);
+        outcomes.ShouldContain(RegistrationBundleOutcome.AlreadyStored);
         await using var db = postgres.CreateDbContext();
-        Assert.Equal(1, await db.Set<Animal>().CountAsync(a => a.Submission!.Reference == message.SubmissionId, TestContext.Current.CancellationToken));
+        (await db.Set<Animal>().CountAsync(a => a.Submission!.Reference == message.SubmissionId, TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     [Fact]
@@ -104,7 +105,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         }
 
         await WaitUntilAsync(async () => await localStack.CountMessagesAsync(deadLetterQueueUrl) == 1);
-        Assert.Equal(0, await localStack.CountMessagesAsync(queueUrl));
+        (await localStack.CountMessagesAsync(queueUrl)).ShouldBe(0);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -120,11 +121,11 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         await HandleAsync(second);
 
         var records = await LoadAnimalRecordsAsync(second.SubmissionId);
-        var record = Assert.Single(records);
-        Assert.Equal(CtsFormat.EarTag(second.Bundle.Animals[1].EarTag), record.EarTag);
+        var record = records.ShouldHaveSingleItem();
+        record.EarTag.ShouldBe(CtsFormat.EarTag(second.Bundle.Animals[1].EarTag));
         var reused = (await LoadAsync(second.SubmissionId)).Animals.Single(a => a.Id != record.SubmissionAnimalId);
-        Assert.Equal(Statuses.Error, reused.Status);
-        Assert.Equal(ValidationRuleCodes.Ctws192, Assert.Single(reused.Errors).ErrorCode);
+        reused.Status.ShouldBe(Statuses.Error);
+        reused.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe(ValidationRuleCodes.Ctws192);
     }
 
     [Fact]
@@ -143,12 +144,12 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
 
         await using var check = postgres.CreateDbContext();
         var stored = await check.Set<EarTag>().SingleAsync(t => t.Id == earTag.Id, TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Used, stored.Status);
+        stored.Status.ShouldBe(EarTagStatus.Used);
 
         var changes = await check.Database
             .SqlQuery<string>($"select changed_by as \"Value\" from eartag.eartag_history where eartag_id = {earTag.Id} and previous_status = 1 and status = 3")
             .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal("test user", Assert.Single(changes));
+        changes.ShouldHaveSingleItem().ShouldBe("test user");
     }
 
     [Fact]
@@ -181,8 +182,8 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         await using var db = postgres.CreateDbContext();
         var earTag = CtsFormat.EarTag(first.Bundle.Animals[0].EarTag);
         var record = await db.Set<Animal>().Include(a => a.Submission).SingleAsync(a => a.EarTag == earTag, TestContext.Current.CancellationToken);
-        Assert.Contains(record.Submission!.Reference, new[] { first.SubmissionId, second.SubmissionId });
-        Assert.Equal(2, await db.Set<Submission>().CountAsync(s => s.Reference == first.SubmissionId || s.Reference == second.SubmissionId, TestContext.Current.CancellationToken));
+        new[] { first.SubmissionId, second.SubmissionId }.ShouldContain(record.Submission!.Reference);
+        (await db.Set<Submission>().CountAsync(s => s.Reference == first.SubmissionId || s.Reference == second.SubmissionId, TestContext.Current.CancellationToken)).ShouldBe(2);
     }
 
     private static async Task WaitUntilAsync(Func<Task<bool>> condition)
@@ -192,7 +193,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
         {
             if (DateTime.UtcNow > until)
             {
-                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+                throw new ShouldAssertException($"The condition was not met within {Deadline.TotalSeconds} seconds.");
             }
 
             await Task.Delay(250, TestContext.Current.CancellationToken);
@@ -246,7 +247,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     // the test database.
     private async Task<IHost> StartBusAsync(string queueUrl, int visibilityTimeoutSeconds)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

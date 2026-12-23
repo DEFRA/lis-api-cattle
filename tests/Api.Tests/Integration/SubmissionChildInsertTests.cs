@@ -27,7 +27,7 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
         }
 
         await using var check = postgres.CreateDbContext();
-        Assert.Equal(2, (await LoadAsync(check, id)).Animals.Count);
+        (await LoadAsync(check, id)).Animals.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public sealed class SubmissionChildInsertTests(PostgresFixture postgres) : IClas
 
         await using var check = postgres.CreateDbContext();
         var animal = (await LoadAsync(check, id)).Animals.Single();
-        Assert.Equal(Statuses.Error, animal.Status);
-        Assert.Equal("CTWS014", Assert.Single(animal.Errors).ErrorCode);
+        animal.Status.ShouldBe(Statuses.Error);
+        animal.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe("CTWS014");
     }
 
     private static Task<Submission> LoadAsync(DbContext db, long id) =>

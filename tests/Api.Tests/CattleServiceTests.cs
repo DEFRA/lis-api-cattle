@@ -56,23 +56,23 @@ public class CattleServiceTests
 
         var details = await service.GetCattleDetailsAsync("uk1234567 00001", TestContext.Current.CancellationToken);
 
-        Assert.Equal("UK123456700001", details.EarTag);
-        Assert.Equal("Cattle", details.Species);
-        Assert.Equal("Female", details.Sex);
-        Assert.Equal(born, details.DateBirth);
-        Assert.Equal(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime), details.DateRegistered);
-        Assert.Equal(born, details.DateOnCph);
-        Assert.Equal(cph, details.CurrentLocation?.Identifier);
-        Assert.Equal(cph, details.RegisteredLocation?.Identifier);
-        Assert.Null(details.DeathLocation);
-        Assert.Equal("AA", details.BreedCode);
-        Assert.Equal("Alive", details.State);
-        Assert.Null(details.RestrictionStatus);
-        Assert.Equal("surrogate", details.DamType);
-        Assert.Equal("UK123456700010", details.GeneticDamEarTag);
-        Assert.Equal("UK123456700020", details.SurrogateDamEarTag);
-        Assert.Equal("UK123456700030", details.SireEarTag);
-        Assert.Equal("Big Ben", details.SireName);
+        details.EarTag.ShouldBe("UK123456700001");
+        details.Species.ShouldBe("Cattle");
+        details.Sex.ShouldBe("Female");
+        details.DateBirth.ShouldBe(born);
+        details.DateRegistered.ShouldBe(DateOnly.FromDateTime(animal.CreatedAt.UtcDateTime));
+        details.DateOnCph.ShouldBe(born);
+        (details.CurrentLocation?.Identifier).ShouldBe(cph);
+        (details.RegisteredLocation?.Identifier).ShouldBe(cph);
+        details.DeathLocation.ShouldBeNull();
+        details.BreedCode.ShouldBe("AA");
+        details.State.ShouldBe("Alive");
+        details.RestrictionStatus.ShouldBeNull();
+        details.DamType.ShouldBe("surrogate");
+        details.GeneticDamEarTag.ShouldBe("UK123456700010");
+        details.SurrogateDamEarTag.ShouldBe("UK123456700020");
+        details.SireEarTag.ShouldBe("UK123456700030");
+        details.SireName.ShouldBe("Big Ben");
     }
 
     [Fact]
@@ -96,11 +96,11 @@ public class CattleServiceTests
 
         var details = await service.GetCattleDetailsAsync("UK123456700001", TestContext.Current.CancellationToken);
 
-        Assert.Equal("Dead", details.State);
-        Assert.Null(details.CurrentLocation);
-        Assert.Null(details.DateOnCph);
-        Assert.Equal(cph, details.RegisteredLocation?.Identifier);
-        Assert.Equal(abattoir, details.DeathLocation?.Identifier);
+        details.State.ShouldBe("Dead");
+        details.CurrentLocation.ShouldBeNull();
+        details.DateOnCph.ShouldBeNull();
+        (details.RegisteredLocation?.Identifier).ShouldBe(cph);
+        (details.DeathLocation?.Identifier).ShouldBe(abattoir);
     }
 
     [Fact]
@@ -116,8 +116,8 @@ public class CattleServiceTests
         var noDams = await service.GetCattleDetailsAsync("UK123456700001", TestContext.Current.CancellationToken);
         var geneticOnly = await service.GetCattleDetailsAsync("UK123456700002", TestContext.Current.CancellationToken);
 
-        Assert.Null(noDams.DamType);
-        Assert.Equal("genetic", geneticOnly.DamType);
+        noDams.DamType.ShouldBeNull();
+        geneticOnly.DamType.ShouldBe("genetic");
     }
 
     [Theory]
@@ -131,7 +131,7 @@ public class CattleServiceTests
         context.Add(submission);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
 
-        await Assert.ThrowsAsync<NotFoundException>(() =>
+        await Should.ThrowAsync<NotFoundException>(() =>
             service.GetCattleDetailsAsync(earTag, TestContext.Current.CancellationToken));
     }
 
@@ -145,13 +145,13 @@ public class CattleServiceTests
 
         var result = (await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken)).ToList();
 
-        var animal = Assert.Single(result);
-        Assert.Equal(here.EarTag, animal.EarTag);
-        Assert.Equal(new DateOnly(2026, 3, 1), animal.DateOnCph);
-        Assert.Equal("Female", animal.Sex);
-        Assert.Equal("AA", animal.Breed);
-        Assert.Equal("AA", animal.BreedCode);
-        Assert.Equal("New", animal.Status);
+        var animal = result.ShouldHaveSingleItem();
+        animal.EarTag.ShouldBe(here.EarTag);
+        animal.DateOnCph.ShouldBe(new DateOnly(2026, 3, 1));
+        animal.Sex.ShouldBe("Female");
+        animal.Breed.ShouldBe("AA");
+        animal.BreedCode.ShouldBe("AA");
+        animal.Status.ShouldBe("New");
     }
 
     [Fact]
@@ -166,13 +166,13 @@ public class CattleServiceTests
             new DateOnly(2026, 3, 1),
             animal => animal.RecordCtsOutcome(CtsStatuses.Rejected, [("CTWS192", "Ear tag already allocated")], DateTimeOffset.UtcNow));
 
-        var animal = Assert.Single(await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken));
+        var animal = (await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken)).ShouldHaveSingleItem();
 
         // CTS only adds to LIS's record: the animal stays pending until its passport is issued.
-        Assert.Equal("New", animal.Status);
-        var error = Assert.Single(animal.Errors);
-        Assert.Equal("CTWS192", error.ErrorCode);
-        Assert.Equal("Ear tag already allocated", error.ErrorText);
+        animal.Status.ShouldBe("New");
+        var error = animal.Errors.ShouldHaveSingleItem();
+        error.ErrorCode.ShouldBe("CTWS192");
+        error.ErrorText.ShouldBe("Ear tag already allocated");
     }
 
     [Fact]
@@ -187,7 +187,7 @@ public class CattleServiceTests
 
         var result = await service.GetCattleForHoldingAsync(cph, null, TestContext.Current.CancellationToken);
 
-        Assert.Equal(["UK123456700001"], result.Select(c => c.EarTag));
+        result.Select(c => c.EarTag).ShouldBe(["UK123456700001"]);
     }
 
     [Theory]
@@ -201,7 +201,7 @@ public class CattleServiceTests
 
         var result = await service.GetCattleForHoldingAsync(requested, null, TestContext.Current.CancellationToken);
 
-        Assert.Single(result);
+        result.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -222,10 +222,10 @@ public class CattleServiceTests
             .Select(c => c.EarTag);
         var unfiltered = await service.GetCattleForHoldingAsync(cph, new CattleFilter(), TestContext.Current.CancellationToken);
 
-        Assert.Equal(["UK123456700001", "UK123456700003"], females);
-        Assert.Equal(["UK123456700002"], byTag);
-        Assert.Equal(["UK123456700001", "UK123456700002"], byBreed);
-        Assert.Equal(3, unfiltered.Count());
+        females.ShouldBe(["UK123456700001", "UK123456700003"]);
+        byTag.ShouldBe(["UK123456700002"]);
+        byBreed.ShouldBe(["UK123456700001", "UK123456700002"]);
+        unfiltered.Count().ShouldBe(3);
     }
 
     [Fact]
@@ -255,26 +255,26 @@ public class CattleServiceTests
         var result = (await service.GetBundlesForHoldingAsync(cph)).ToList();
 
         // Assert
-        Assert.Equal(2, result.Count);
-        Assert.All(result, b => Assert.Equal(cph, b.CountyParishHolding));
+        result.Count.ShouldBe(2);
+        result.ShouldAllBe(b => b.CountyParishHolding == cph);
 
         var bundle1 = result.First(b => b.ClientReference == "ref1");
-        Assert.Equal("user1", bundle1.SubmittedBy);
-        Assert.Equal(2, bundle1.Animals.Count);
+        bundle1.SubmittedBy.ShouldBe("user1");
+        bundle1.Animals.Count.ShouldBe(2);
 
         var a1 = bundle1.Animals.First(a => a.EarTag == "UK123456700001");
-        Assert.Equal(2, a1.Errors.Count);
-        Assert.Contains(a1.Errors, e => e.ErrorCode == "ERR01" && e.ErrorText == "Test Error 1");
-        Assert.Contains(a1.Errors, e => e.ErrorCode == "ERR02" && e.ErrorText == "Test Error 2");
+        a1.Errors.Count.ShouldBe(2);
+        a1.Errors.ShouldContain(e => e.ErrorCode == "ERR01" && e.ErrorText == "Test Error 1");
+        a1.Errors.ShouldContain(e => e.ErrorCode == "ERR02" && e.ErrorText == "Test Error 2");
 
         var a2 = bundle1.Animals.First(a => a.EarTag == "UK123456700002");
-        Assert.Empty(a2.Errors);
+        a2.Errors.ShouldBeEmpty();
 
         var bundle2 = result.First(b => b.ClientReference == "ref2");
-        Assert.Equal("user2", bundle2.SubmittedBy);
-        Assert.Single(bundle2.Animals);
-        Assert.Single(bundle2.Animals[0].Errors);
-        Assert.Equal("ERR03", bundle2.Animals[0].Errors[0].ErrorCode);
+        bundle2.SubmittedBy.ShouldBe("user2");
+        bundle2.Animals.ShouldHaveSingleItem();
+        bundle2.Animals[0].Errors.ShouldHaveSingleItem();
+        bundle2.Animals[0].Errors[0].ErrorCode.ShouldBe("ERR03");
     }
 
     [Fact]
@@ -284,7 +284,7 @@ public class CattleServiceTests
         var result = await service.GetBundlesForHoldingAsync("00/000/0000");
 
         // Assert
-        Assert.Empty(result);
+        result.ShouldBeEmpty();
     }
 
     private async Task<Animal> StoreAnimalAsync(

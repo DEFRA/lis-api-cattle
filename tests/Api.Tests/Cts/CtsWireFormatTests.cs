@@ -42,7 +42,7 @@ public class CtsWireFormatTests
         var envelope = Envelope();
 
         // Assert
-        Assert.Equal(Golden("get-birth-results-envelope.xml"), envelope);
+        envelope.ShouldBe(Golden("get-birth-results-envelope.xml"));
     }
 
     [Fact]
@@ -52,7 +52,7 @@ public class CtsWireFormatTests
         var data = XElement.Parse(Envelope()).Descendants(CtsWebClient.DefraNamespace + "data").Single().Value;
 
         // Assert
-        Assert.Equal(Golden("get-birth-results-data.xml"), Encoding.UTF8.GetString(Convert.FromBase64String(data)));
+        Encoding.UTF8.GetString(Convert.FromBase64String(data)).ShouldBe(Golden("get-birth-results-data.xml"));
     }
 
     [Fact]
@@ -67,8 +67,8 @@ public class CtsWireFormatTests
         await client.GetResultsAsync(CtsRequestKinds.Births, 4242, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(["http://www.defra.gov.uk/TransferDataHex"], handler.SoapAction);
-        Assert.Equal("text/xml; charset=utf-8", handler.ContentType);
+        handler.SoapAction.ShouldBe(["http://www.defra.gov.uk/TransferDataHex"]);
+        handler.ContentType.ShouldBe("text/xml; charset=utf-8");
     }
 
     private static string Envelope()

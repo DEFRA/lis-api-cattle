@@ -22,10 +22,12 @@ using Defra.Livestock.Api.Endpoints.Users;
 using Defra.Livestock.Api.Exceptions;
 using Defra.Livestock.Api.Interfaces;
 using Defra.Livestock.Api.Logging;
+using Defra.Livestock.Api.Luis;
 using Defra.Livestock.Api.Services;
 using Defra.Livestock.Integrations.Cads;
 using Defra.Livestock.Integrations.Cts;
 using Defra.Livestock.Integrations.Krds;
+using Defra.Livestock.Integrations.Luis;
 using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
@@ -63,7 +65,16 @@ public static class Program
             .AddJsonFile(
                 $"appsettings.{builder.Environment.EnvironmentName}.json",
                 optional: true,
-                reloadOnChange: true)
+                reloadOnChange: true);
+
+        // Local secrets (dotnet user-secrets, such as the LUIS credentials) go after the JSON files, which are added
+        // again above, so their empty placeholders do not hide them; environment variables still win.
+        if (builder.Environment.IsDevelopment())
+        {
+            configuration.AddUserSecrets(typeof(Program).Assembly, optional: true);
+        }
+
+        configuration
             .AddEnvironmentVariables()
             .AddCommandLine(args);
 
@@ -126,6 +137,10 @@ public static class Program
             // CTS is fed the cattle events and its answers are recorded on LIS's records by CtsOutcomeRecorder.
             builder.Services.AddCtsIntegration(builder.Configuration);
             builder.Services.AddScoped<ICtsOutcomeRecorder, CtsOutcomeRecorder>();
+
+            // LUIS: a worker downloads the ear tag export into a FIFO queue; LuisTagImporter writes the tags.
+            builder.Services.AddLuisIntegration(builder.Configuration);
+            builder.Services.AddScoped<ILuisTagImporter, LuisTagImporter>();
         }
     }
 

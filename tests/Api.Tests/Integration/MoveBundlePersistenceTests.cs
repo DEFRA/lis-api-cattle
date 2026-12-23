@@ -39,31 +39,30 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
                 .HandleAsync(registration, TestContext.Current.CancellationToken);
         }
 
-        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Buyer, "on", earTag, "buyer"));
-        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Farm, "off", earTag, "seller"));
-        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Buyer, "off", earTag, "buyer", reason: "death"));
-        Assert.Equal(MoveBundleOutcome.Applied, await MoveAsync(Abattoir, "on", earTag, "abattoir"));
+        (await MoveAsync(Buyer, "on", earTag, "buyer")).ShouldBe(MoveBundleOutcome.Applied);
+        (await MoveAsync(Farm, "off", earTag, "seller")).ShouldBe(MoveBundleOutcome.Applied);
+        (await MoveAsync(Buyer, "off", earTag, "buyer", reason: "death")).ShouldBe(MoveBundleOutcome.Applied);
+        (await MoveAsync(Abattoir, "on", earTag, "abattoir")).ShouldBe(MoveBundleOutcome.Applied);
 
         await using var check = postgres.CreateDbContext();
         var animal = await check.Set<Animal>().SingleAsync(a => a.EarTag == CtsFormat.EarTag(earTag), TestContext.Current.CancellationToken);
-        Assert.True(animal.IsDead);
-        Assert.Null(animal.CurrentCph);
+        animal.IsDead.ShouldBeTrue();
+        animal.CurrentCph.ShouldBeNull();
 
         var journeys = await check.Set<Movement>().Where(m => m.AnimalId == animal.Id).OrderBy(m => m.CreatedAt)
             .ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Equal([MovementReasons.Birth, MovementReasons.Move, MovementReasons.Death], journeys.Select(j => j.Reason));
-        Assert.All(journeys.Skip(1), j =>
+        journeys.Select(j => j.Reason).ShouldBe([MovementReasons.Birth, MovementReasons.Move, MovementReasons.Death]);
+        foreach (var j in journeys.Skip(1))
         {
-            Assert.Equal(MovementSideStatuses.Confirmed, j.OffStatus);
-            Assert.Equal(MovementSideStatuses.Confirmed, j.OnStatus);
-        });
-        Assert.Equal("seller", journeys[1].OffConfirmedBy);
-        Assert.Equal("buyer", journeys[1].OnConfirmedBy);
+            j.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+            j.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        }
+
+        journeys[1].OffConfirmedBy.ShouldBe("seller");
+        journeys[1].OnConfirmedBy.ShouldBe("buyer");
 
         var history = await HistoryAsync(journeys[1].Id);
-        Assert.Equal(
-            [("off", null, "expected", "buyer"), ("on", null, "confirmed", "buyer"), ("off", "expected", "confirmed", "seller")],
-            history);
+        history.ShouldBe([("off", null, "expected", "buyer"), ("on", null, "confirmed", "buyer"), ("off", "expected", "confirmed", "seller")]);
     }
 
     [Fact]
@@ -80,12 +79,12 @@ public sealed class MoveBundlePersistenceTests(PostgresFixture postgres) : IClas
         // Both report the animal off the farm; only one can succeed, because the second sees it already off.
         var outcomes = await Task.WhenAll(MoveAsync(Farm, "off", earTag, "a"), MoveAsync(Farm, "off", earTag, "b"));
 
-        Assert.Contains(MoveBundleOutcome.Applied, outcomes);
-        Assert.Contains(MoveBundleOutcome.AllRejected, outcomes);
+        outcomes.ShouldContain(MoveBundleOutcome.Applied);
+        outcomes.ShouldContain(MoveBundleOutcome.AllRejected);
         await using var check = postgres.CreateDbContext();
         var animalId = await check.Set<Animal>().Where(a => a.EarTag == CtsFormat.EarTag(earTag)).Select(a => a.Id)
             .SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(1, await check.Set<Movement>().CountAsync(m => m.AnimalId == animalId && m.Reason == MovementReasons.Move, TestContext.Current.CancellationToken));
+        (await check.Set<Movement>().CountAsync(m => m.AnimalId == animalId && m.Reason == MovementReasons.Move, TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     private async Task<MoveBundleOutcome> MoveAsync(string cph, string direction, string earTag, string by, string? reason = null)

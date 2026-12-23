@@ -45,7 +45,7 @@ public class HoldingEndpointsTests
 
         var response = await app.GetAuthenticatedTestClient().GetAsync(requestUri, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class HoldingEndpointsTests
 
         var returned = app.MapHoldingEndpoints();
 
-        Assert.NotNull(returned);
+        returned.ShouldNotBeNull();
     }
 
     [Fact]
@@ -91,11 +91,11 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings/{cph}/cattle", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<List<CattleResponse>>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("UK123456700001", result[0].EarTag);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
+        result[0].EarTag.ShouldBe("UK123456700001");
     }
 
     [Fact]
@@ -125,11 +125,11 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings/{cph}/cattle", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<List<CattleResponse>>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("UK123456700001", result[0].EarTag);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
+        result[0].EarTag.ShouldBe("UK123456700001");
     }
 
     [Fact]
@@ -157,11 +157,11 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings/{cph}/cattle?earTag=UK2000&breed=AA&sex=female", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.NotNull(capturedFilter);
-        Assert.Equal("UK2000", capturedFilter.EarTag);
-        Assert.Equal("AA", capturedFilter.Breed);
-        Assert.Equal("female", capturedFilter.Sex);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        capturedFilter.ShouldNotBeNull();
+        capturedFilter.EarTag.ShouldBe("UK2000");
+        capturedFilter.Breed.ShouldBe("AA");
+        capturedFilter.Sex.ShouldBe("female");
     }
 
     [Fact]
@@ -212,18 +212,18 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/holdings/22/001/0001", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<HoldingDetailedResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal("22/001/0001", result.Cph);
-        Assert.Equal("Oakfield Farm", result.Name);
-        Assert.Equal("Oakfield Farmer", result.KeeperName);
-        Assert.Single(result.HerdMarks);
-        Assert.Equal("UK 324537", result.HerdMarks[0].Mark);
-        Assert.Single(result.Associations);
-        Assert.Equal("Oakfield Farmer", result.Associations[0].Name);
-        Assert.Single(result.Associations[0].Roles);
-        Assert.Equal("Keeper", result.Associations[0].Roles[0].Code);
+        result.ShouldNotBeNull();
+        result.Cph.ShouldBe("22/001/0001");
+        result.Name.ShouldBe("Oakfield Farm");
+        result.KeeperName.ShouldBe("Oakfield Farmer");
+        result.HerdMarks.ShouldHaveSingleItem();
+        result.HerdMarks[0].Mark.ShouldBe("UK 324537");
+        result.Associations.ShouldHaveSingleItem();
+        result.Associations[0].Name.ShouldBe("Oakfield Farmer");
+        result.Associations[0].Roles.ShouldHaveSingleItem();
+        result.Associations[0].Roles[0].Code.ShouldBe("Keeper");
     }
 
     [Fact]
@@ -269,12 +269,12 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/holdings?search=Oakfield&page=1&pageSize=10&sort=asc&order=name", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<HoldingResponse>>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(1, result.TotalCount);
-        Assert.Single(result.Items);
-        Assert.Equal("22/001/0001", result.Items[0].Cph);
+        result.ShouldNotBeNull();
+        result.TotalCount.ShouldBe(1);
+        result.Items.ShouldHaveSingleItem();
+        result.Items[0].Cph.ShouldBe("22/001/0001");
     }
 
     [Theory]
@@ -302,9 +302,9 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings?{queryString}", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains(expectedErrorField, body, StringComparison.OrdinalIgnoreCase);
+        body.ShouldContain(expectedErrorField, Case.Insensitive);
         mockKrds.Verify(s => s.SearchHoldingsAsync(It.IsAny<HoldingSearchRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -333,9 +333,9 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/holdings/22/050/0050", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("22/050/0050", body);
+        body.ShouldContain("22/050/0050", Case.Sensitive);
     }
 
     [Fact]
@@ -398,22 +398,22 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/cattle/UK200000000001", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<CattleDetailsResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal("UK200000000001", result.EarTag);
-        Assert.Equal("AA", result.BreedCode);
-        Assert.Equal("Alive", result.State);
-        Assert.Equal("genetic", result.DamType);
-        Assert.Equal("UK200000000098", result.GeneticDamEarTag);
-        Assert.Equal("UK200000000099", result.SireEarTag);
-        Assert.NotNull(result.CurrentLocation);
-        Assert.Equal("22/001/0001", result.CurrentLocation.Identifier);
-        Assert.Equal("AH-22/001/0001", result.CurrentLocation.FullIdentifier);
-        Assert.NotNull(result.RegisteredLocation);
-        Assert.Equal("22/002/0002", result.RegisteredLocation.Identifier);
-        Assert.NotNull(result.DeathLocation);
-        Assert.Equal("22/003/0003", result.DeathLocation.Identifier);
+        result.ShouldNotBeNull();
+        result.EarTag.ShouldBe("UK200000000001");
+        result.BreedCode.ShouldBe("AA");
+        result.State.ShouldBe("Alive");
+        result.DamType.ShouldBe("genetic");
+        result.GeneticDamEarTag.ShouldBe("UK200000000098");
+        result.SireEarTag.ShouldBe("UK200000000099");
+        result.CurrentLocation.ShouldNotBeNull();
+        result.CurrentLocation.Identifier.ShouldBe("22/001/0001");
+        result.CurrentLocation.FullIdentifier.ShouldBe("AH-22/001/0001");
+        result.RegisteredLocation.ShouldNotBeNull();
+        result.RegisteredLocation.Identifier.ShouldBe("22/002/0002");
+        result.DeathLocation.ShouldNotBeNull();
+        result.DeathLocation.Identifier.ShouldBe("22/003/0003");
     }
 
     [Fact]
@@ -437,7 +437,7 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/cattle/UK2%200000%2000001", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         mockService.Verify(s => s.GetCattleDetailsAsync("UK2 0000 00001", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -466,9 +466,9 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync("/v1/cattle/UK999999999999", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-        Assert.Contains("UK999999999999", body);
+        body.ShouldContain("UK999999999999", Case.Sensitive);
     }
 
     [Fact]
@@ -507,11 +507,11 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings/{cph}/bundles", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<List<BundleResponse>>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("ref1", result[0].ClientReference);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
+        result[0].ClientReference.ShouldBe("ref1");
     }
 
     [Fact]
@@ -550,11 +550,11 @@ public class HoldingEndpointsTests
         var client = app.GetAuthenticatedTestClient();
         var response = await client.GetAsync($"/v1/holdings/{cph}/bundles", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<List<BundleResponse>>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("ref1", result[0].ClientReference);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
+        result[0].ClientReference.ShouldBe("ref1");
     }
 
     [Fact]
@@ -572,9 +572,9 @@ public class HoldingEndpointsTests
 
         var result = await mockService.Object.GetCattleForHoldingAsync(cph, null, CancellationToken.None);
 
-        Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.Equal("UK123456700001", result.First().EarTag);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
+        result.First().EarTag.ShouldBe("UK123456700001");
     }
 
     [Fact]
@@ -617,12 +617,12 @@ public class HoldingEndpointsTests
 
         var result = await mockService.Object.GetBundlesForHoldingAsync(cph);
 
-        Assert.NotNull(result);
-        Assert.Single(result);
+        result.ShouldNotBeNull();
+        result.ShouldHaveSingleItem();
         var bundle = result.First();
-        Assert.Equal("ref1", bundle.ClientReference);
-        Assert.Single(bundle.Animals);
-        Assert.Single(bundle.Animals[0].Errors);
-        Assert.Equal("ERR01", bundle.Animals[0].Errors[0].ErrorCode);
+        bundle.ClientReference.ShouldBe("ref1");
+        bundle.Animals.ShouldHaveSingleItem();
+        bundle.Animals[0].Errors.ShouldHaveSingleItem();
+        bundle.Animals[0].Errors[0].ErrorCode.ShouldBe("ERR01");
     }
 }

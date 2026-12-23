@@ -50,47 +50,43 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         await SubmitAsync(cts, births);
 
         var request = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(CtsRequestStatuses.Sent, request.Status);
-        Assert.NotNull(request.ReceiptNumber);
-        Assert.Equal(births.SubmissionId.ToString(), request.TxnId);
-        Assert.DoesNotContain(CtsWebFake.CtsOnlineSecretValue, request.Payload, StringComparison.Ordinal);
-        Assert.DoesNotContain(CtsWebFake.CtsOnlineUser, request.Payload, StringComparison.Ordinal);
-        Assert.Equal(1, cts.Sends[request.TxnId]);
-        Assert.All(await LoadAnimalsAsync(births.SubmissionId), a => Assert.Equal(CtsStatuses.Sent, a.CtsStatus));
-        Assert.Equal(request.Id, Assert.Single(queue.Fetches).RequestId);
+        request.Status.ShouldBe(CtsRequestStatuses.Sent);
+        request.ReceiptNumber.ShouldNotBeNull();
+        request.TxnId.ShouldBe(births.SubmissionId.ToString());
+        request.Payload.ShouldNotContain(CtsWebFake.CtsOnlineSecretValue, Case.Sensitive);
+        request.Payload.ShouldNotContain(CtsWebFake.CtsOnlineUser, Case.Sensitive);
+        cts.Sends[request.TxnId].ShouldBe(1);
+        (await LoadAnimalsAsync(births.SubmissionId)).ShouldAllBe(a => a.CtsStatus == CtsStatuses.Sent);
+        queue.Fetches.ShouldHaveSingleItem().RequestId.ShouldBe(request.Id);
 
         await FetchAsync(cts);
-        Assert.All(await LoadAnimalsAsync(births.SubmissionId), a => Assert.Equal(CtsStatuses.Sent, a.CtsStatus));
-        Assert.Equal(1, (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).PollCount);
+        (await LoadAnimalsAsync(births.SubmissionId)).ShouldAllBe(a => a.CtsStatus == CtsStatuses.Sent);
+        (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).PollCount.ShouldBe(1);
 
         await FetchAsync(cts);
         var partly = await LoadAnimalsAsync(births.SubmissionId);
-        Assert.Equal(
-            [CtsStatuses.Accepted, CtsStatuses.Rejected, CtsStatuses.Sent],
-            births.Births.Select(b => partly.Single(a => a.EarTag == b.EarTag).CtsStatus));
-        Assert.Equal(CtsRequestStatuses.Sent, (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).Status);
+        births.Births.Select(b => partly.Single(a => a.EarTag == b.EarTag).CtsStatus).ShouldBe([CtsStatuses.Accepted, CtsStatuses.Rejected, CtsStatuses.Sent]);
+        (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).Status.ShouldBe(CtsRequestStatuses.Sent);
 
         await FetchAsync(cts);
         var animals = await LoadAnimalsAsync(births.SubmissionId);
-        Assert.Equal(
-            [CtsStatuses.Accepted, CtsStatuses.Rejected, CtsStatuses.Accepted],
-            births.Births.Select(b => animals.Single(a => a.EarTag == b.EarTag).CtsStatus));
+        births.Births.Select(b => animals.Single(a => a.EarTag == b.EarTag).CtsStatus).ShouldBe([CtsStatuses.Accepted, CtsStatuses.Rejected, CtsStatuses.Accepted]);
         var completed = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(CtsRequestStatuses.Complete, completed.Status);
-        Assert.NotNull(completed.CompletedAt);
-        Assert.Empty(queue.Fetches);
+        completed.Status.ShouldBe(CtsRequestStatuses.Complete);
+        completed.CompletedAt.ShouldNotBeNull();
+        queue.Fetches.ShouldBeEmpty();
 
         // CTS only adds to LIS's record: every animal stays pending until its passport is issued.
-        Assert.All(animals, a => Assert.Equal(AnimalStatus.NewId, a.StatusId));
-        var error = Assert.Single(animals.Single(a => a.EarTag == rejectedTag).Errors);
-        Assert.Equal(ValidationRuleCodes.Ctws014, error.ErrorCode);
-        Assert.Equal(ValidationRuleCodes.GetDescription(ValidationRuleCodes.Ctws014), error.ErrorText);
-        Assert.Equal(Animal.CtsErrorSource, error.Source);
+        animals.ShouldAllBe(a => a.StatusId == AnimalStatus.NewId);
+        var error = animals.Single(a => a.EarTag == rejectedTag).Errors.ShouldHaveSingleItem();
+        error.ErrorCode.ShouldBe(ValidationRuleCodes.Ctws014);
+        error.ErrorText.ShouldBe(ValidationRuleCodes.GetDescription(ValidationRuleCodes.Ctws014));
+        error.Source.ShouldBe(Animal.CtsErrorSource);
 
         // A repeated fetch for a completed request asks CTS nothing.
         await FetchAsync(cts, new FetchCtsResults { RequestId = completed.Id, SubmissionId = births.SubmissionId });
-        Assert.Equal(3, cts.ResultPolls[completed.ReceiptNumber!.Value]);
-        Assert.Single((await LoadAnimalsAsync(births.SubmissionId)).SelectMany(a => a.Errors));
+        cts.ResultPolls[completed.ReceiptNumber!.Value].ShouldBe(3);
+        (await LoadAnimalsAsync(births.SubmissionId)).SelectMany(a => a.Errors).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -102,9 +98,9 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         await Task.WhenAll(SubmitAsync(cts, births), SubmitAsync(cts, births));
         await SubmitAsync(cts, births);
 
-        Assert.Equal(1, Assert.Single(cts.Sends).Value);
+        cts.Sends.ShouldHaveSingleItem().Value.ShouldBe(1);
         await using var db = CreateCtsContext();
-        Assert.Equal(1, await db.Requests.CountAsync(r => r.SubmissionId == births.SubmissionId, TestContext.Current.CancellationToken));
+        (await db.Requests.CountAsync(r => r.SubmissionId == births.SubmissionId, TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     [Fact]
@@ -116,16 +112,16 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         await SubmitAsync(cts, births);
 
         var request = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(CtsRequestStatuses.Failed, request.Status);
-        Assert.Equal("CTWS808", request.ErrorCode);
-        Assert.Null(request.ReceiptNumber);
-        Assert.Empty(queue.Fetches);
-        Assert.All(await LoadAnimalsAsync(births.SubmissionId), a =>
+        request.Status.ShouldBe(CtsRequestStatuses.Failed);
+        request.ErrorCode.ShouldBe("CTWS808");
+        request.ReceiptNumber.ShouldBeNull();
+        queue.Fetches.ShouldBeEmpty();
+        foreach (var a in await LoadAnimalsAsync(births.SubmissionId))
         {
-            Assert.Equal(CtsStatuses.Failed, a.CtsStatus);
-            Assert.Equal(AnimalStatus.NewId, a.StatusId);
-            Assert.Equal("CTWS808", Assert.Single(a.Errors).ErrorCode);
-        });
+            a.CtsStatus.ShouldBe(CtsStatuses.Failed);
+            a.StatusId.ShouldBe(AnimalStatus.NewId);
+            a.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe("CTWS808");
+        }
     }
 
     [Fact]
@@ -134,19 +130,19 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         var births = await RegisterAsync(animals: 1);
         var cts = new CtsWebFake { Unavailable = true };
 
-        await Assert.ThrowsAsync<CtsUnavailableException>(() => SubmitAsync(cts, births));
+        await Should.ThrowAsync<CtsUnavailableException>(() => SubmitAsync(cts, births));
 
         var pending = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(CtsRequestStatuses.Pending, pending.Status);
-        Assert.Equal(CtsStatuses.Pending, Assert.Single(await LoadAnimalsAsync(births.SubmissionId)).CtsStatus);
+        pending.Status.ShouldBe(CtsRequestStatuses.Pending);
+        (await LoadAnimalsAsync(births.SubmissionId)).ShouldHaveSingleItem().CtsStatus.ShouldBe(CtsStatuses.Pending);
 
         cts.Unavailable = false;
         await SubmitAsync(cts, births);
 
         var sent = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(pending.Id, sent.Id);
-        Assert.Equal(CtsRequestStatuses.Sent, sent.Status);
-        Assert.Equal(CtsStatuses.Sent, Assert.Single(await LoadAnimalsAsync(births.SubmissionId)).CtsStatus);
+        sent.Id.ShouldBe(pending.Id);
+        sent.Status.ShouldBe(CtsRequestStatuses.Sent);
+        (await LoadAnimalsAsync(births.SubmissionId)).ShouldHaveSingleItem().CtsStatus.ShouldBe(CtsStatuses.Sent);
     }
 
     [Fact]
@@ -154,25 +150,25 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
     {
         var births = await RegisterAsync(animals: 2);
         var moveId = await MoveAsync(Farm, "off", [.. births.Births.Select(b => b.EarTag)]);
-        var moves = Assert.IsType<MovesRecorded>(Assert.Single(await EventsAsync(p => p.PublishMovementsAsync(moveId, TestContext.Current.CancellationToken))));
+        var moves = (await EventsAsync(p => p.PublishMovementsAsync(moveId, TestContext.Current.CancellationToken))).ShouldHaveSingleItem().ShouldBeOfType<MovesRecorded>();
         var rejectedTag = moves.Moves[1].EarTag;
         var cts = new CtsWebFake { RejectedEarTags = { rejectedTag } };
 
         await SubmitAsync(cts, moves);
-        Assert.All(await LoadJourneysAsync(births.SubmissionId, MovementReasons.Move), j => Assert.Equal(CtsStatuses.Sent, j.Journey.OffCtsStatus));
+        (await LoadJourneysAsync(births.SubmissionId, MovementReasons.Move)).ShouldAllBe(j => j.Journey.OffCtsStatus == CtsStatuses.Sent);
         await FetchAsync(cts);
         await FetchAsync(cts);
 
-        Assert.Contains("MType=\"off\"", Assert.Single(cts.Payloads), StringComparison.Ordinal);
+        cts.Payloads.ShouldHaveSingleItem().ShouldContain("MType=\"off\"", Case.Sensitive);
         var journeys = await LoadJourneysAsync(births.SubmissionId, MovementReasons.Move);
         var accepted = journeys.Single(j => j.EarTag != rejectedTag).Journey;
-        Assert.Equal(CtsStatuses.Accepted, accepted.OffCtsStatus);
-        Assert.Null(accepted.OffCtsError);
+        accepted.OffCtsStatus.ShouldBe(CtsStatuses.Accepted);
+        accepted.OffCtsError.ShouldBeNull();
         var rejected = journeys.Single(j => j.EarTag == rejectedTag).Journey;
-        Assert.Equal(CtsStatuses.Rejected, rejected.OffCtsStatus);
-        Assert.Equal("CTWS014: Invalid Breed", rejected.OffCtsError);
-        Assert.Equal(MovementSideStatuses.Confirmed, rejected.OffStatus);
-        Assert.Equal(CtsRequestStatuses.Complete, (await LoadRequestAsync(moveId, CtsRequestKinds.Moves)).Status);
+        rejected.OffCtsStatus.ShouldBe(CtsStatuses.Rejected);
+        rejected.OffCtsError.ShouldBe("CTWS014: Invalid Breed");
+        rejected.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        (await LoadRequestAsync(moveId, CtsRequestKinds.Moves)).Status.ShouldBe(CtsRequestStatuses.Complete);
     }
 
     [Fact]
@@ -180,17 +176,17 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
     {
         var births = await RegisterAsync(animals: 1);
         var deathId = await MoveAsync(Farm, "off", [births.Births[0].EarTag], reason: "death");
-        var deaths = Assert.IsType<DeathsRecorded>(Assert.Single(await EventsAsync(p => p.PublishMovementsAsync(deathId, TestContext.Current.CancellationToken))));
+        var deaths = (await EventsAsync(p => p.PublishMovementsAsync(deathId, TestContext.Current.CancellationToken))).ShouldHaveSingleItem().ShouldBeOfType<DeathsRecorded>();
         var cts = new CtsWebFake();
 
         await SubmitAsync(cts, deaths);
         await FetchAsync(cts);
         await FetchAsync(cts);
 
-        Assert.Contains("MType=\"death\"", Assert.Single(cts.Payloads), StringComparison.Ordinal);
-        var journey = Assert.Single(await LoadJourneysAsync(births.SubmissionId, MovementReasons.Death)).Journey;
-        Assert.Equal(CtsStatuses.Accepted, journey.OffCtsStatus);
-        Assert.Equal(CtsRequestStatuses.Complete, (await LoadRequestAsync(deathId, CtsRequestKinds.Deaths)).Status);
+        cts.Payloads.ShouldHaveSingleItem().ShouldContain("MType=\"death\"", Case.Sensitive);
+        var journey = (await LoadJourneysAsync(births.SubmissionId, MovementReasons.Death)).ShouldHaveSingleItem().Journey;
+        journey.OffCtsStatus.ShouldBe(CtsStatuses.Accepted);
+        (await LoadRequestAsync(deathId, CtsRequestKinds.Deaths)).Status.ShouldBe(CtsRequestStatuses.Complete);
     }
 
     [Fact]
@@ -202,19 +198,19 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
         // Another fake has never issued the receipt, so it answers CTWS002.
         var forgetful = new CtsWebFake();
         await FetchAsync(forgetful);
-        Assert.Equal(CtsRequestStatuses.Sent, (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).Status);
-        Assert.Single(queue.Fetches);
+        (await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births)).Status.ShouldBe(CtsRequestStatuses.Sent);
+        queue.Fetches.ShouldHaveSingleItem();
 
         clock.Advance(TimeSpan.FromHours(25));
         await FetchAsync(forgetful);
 
         var request = await LoadRequestAsync(births.SubmissionId, CtsRequestKinds.Births);
-        Assert.Equal(CtsRequestStatuses.Failed, request.Status);
-        Assert.Equal(CtsValidationResults.ReceiptNotFoundExNum, request.ErrorCode);
-        Assert.Empty(queue.Fetches);
-        var animal = Assert.Single(await LoadAnimalsAsync(births.SubmissionId));
-        Assert.Equal(CtsStatuses.Failed, animal.CtsStatus);
-        Assert.Equal(CtsValidationResults.ReceiptNotFoundExNum, Assert.Single(animal.Errors).ErrorCode);
+        request.Status.ShouldBe(CtsRequestStatuses.Failed);
+        request.ErrorCode.ShouldBe(CtsValidationResults.ReceiptNotFoundExNum);
+        queue.Fetches.ShouldBeEmpty();
+        var animal = (await LoadAnimalsAsync(births.SubmissionId)).ShouldHaveSingleItem();
+        animal.CtsStatus.ShouldBe(CtsStatuses.Failed);
+        animal.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe(CtsValidationResults.ReceiptNotFoundExNum);
     }
 
     private static SubmitToCts Submit(object cattleEvent) => cattleEvent switch
@@ -270,7 +266,7 @@ public sealed class CtsIntegrationTests(PostgresFixture postgres) : IClassFixtur
                 .HandleAsync(registration, TestContext.Current.CancellationToken);
         }
 
-        return Assert.IsType<BirthsRecorded>(Assert.Single(await EventsAsync(p => p.PublishBirthsAsync(registration.SubmissionId, TestContext.Current.CancellationToken))));
+        return (await EventsAsync(p => p.PublishBirthsAsync(registration.SubmissionId, TestContext.Current.CancellationToken))).ShouldHaveSingleItem().ShouldBeOfType<BirthsRecorded>();
     }
 
     private async Task<Guid> MoveAsync(string cph, string direction, string[] earTags, string? reason = null)
