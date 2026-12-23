@@ -26,8 +26,6 @@ public class AwsMessagingConfigurationTests
             ["AWS:UseLocalStack"] = "true",
             ["AWS:ServiceUrl"] = "http://localhost:4566",
             ["AWS:EnableBackgroundConsumer"] = "true",
-            ["SubmissionValidation:MinDamAgeInMonths"] = "15",
-            ["SubmissionValidation:MaxDamAgeInYears"] = "20",
         };
 
         var configuration = new ConfigurationBuilder()
@@ -56,8 +54,6 @@ public class AwsMessagingConfigurationTests
             ["AWS:Region"] = "eu-west-2",
             ["AWS:UseLocalStack"] = "false",
             ["AWS:EnableBackgroundConsumer"] = "true",
-            ["SubmissionValidation:MinDamAgeInMonths"] = "15",
-            ["SubmissionValidation:MaxDamAgeInYears"] = "20",
         };
 
         var configuration = new ConfigurationBuilder()

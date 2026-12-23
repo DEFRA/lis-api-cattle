@@ -525,10 +525,6 @@ secret must be set as secrets in the CDP portal for every deployed environment.
 | `CadsNotifications__DeadLetterQueueUrl` | That queue's dead-letter queue. Only read by `GET /health/detailed`, which reports `queue:cads-notifications` as `Degraded` while it holds messages | none (set in CDP) |
 | `CadsNotifications__EnableConsumer` | Read that queue and post to CADS | `true` |
 | `CadsNotifications__VisibilityTimeoutSeconds` | How long a received notification is hidden from other instances; at least 6 | `60` |
-| `SubmissionValidation__MinDamAgeInMonths` | Birth rules: minimum dam age (the birth rules are not yet run) | `15` |
-| `SubmissionValidation__MaxDamAgeInYears` | Birth rules: maximum dam age | `20` |
-| `SubmissionValidation__MinCalvingIntervalDays` | Birth rules: minimum days between calvings | `240` |
-| `SubmissionValidation__MaxApplicationLateDays` | Birth rules: latest days after birth to apply | `27` |
 | `CtsQueue__QueueUrl` | The CTS queue: what to send to CTS, and the delayed results fetches. Unset, nothing is sent to CTS | — |
 | `CtsQueue__DeadLetterQueueUrl` | The CTS queue's dead-letter queue, reported by `GET /health/detailed` | — |
 | `CtsQueue__EnableConsumer` | Read the CTS queue | `true` |
