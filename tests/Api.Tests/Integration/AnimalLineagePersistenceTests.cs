@@ -25,13 +25,13 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
         var calf = await RegisterAsync(NewTag(), damTag: dam, sireTag: sireTag, sireName: "Example sire");
 
         var parents = await RelationshipsOfAsync(calf);
-        Assert.Equal(await IdOfAsync(dam), parents[RelationshipType.GeneticDamId].RelatedAnimalId);
-        Assert.Null(parents[RelationshipType.SireId].RelatedAnimalId); // not registered yet
-        Assert.Equal((sireTag, "Example sire"), (parents[RelationshipType.SireId].RelatedEarTag, parents[RelationshipType.SireId].RelatedName));
+        parents[RelationshipType.GeneticDamId].RelatedAnimalId.ShouldBe(await IdOfAsync(dam));
+        parents[RelationshipType.SireId].RelatedAnimalId.ShouldBeNull(); // not registered yet
+        (parents[RelationshipType.SireId].RelatedEarTag, parents[RelationshipType.SireId].RelatedName).ShouldBe((sireTag, "Example sire"));
 
         await RegisterAsync(sireTag);
 
-        Assert.Equal(await IdOfAsync(sireTag), (await RelationshipsOfAsync(calf))[RelationshipType.SireId].RelatedAnimalId);
+        (await RelationshipsOfAsync(calf))[RelationshipType.SireId].RelatedAnimalId.ShouldBe(await IdOfAsync(sireTag));
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
 
         await HandleAsync(message);
 
-        Assert.Equal(await IdOfAsync(damTag), (await RelationshipsOfAsync(calfTag))[RelationshipType.GeneticDamId].RelatedAnimalId);
+        (await RelationshipsOfAsync(calfTag))[RelationshipType.GeneticDamId].RelatedAnimalId.ShouldBe(await IdOfAsync(damTag));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
 
         await using var db = postgres.CreateDbContext();
         var calves = await db.Set<Animal>().AsNoTracking().FindCalvesOfDamAsync(dam, cancellationToken: TestContext.Current.CancellationToken);
-        Assert.Equal([calf], calves.Select(c => c.EarTag));
+        calves.Select(c => c.EarTag).ShouldBe([calf]);
     }
 
     [Fact]
@@ -77,11 +77,11 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
         var animals = db.Set<Animal>().AsNoTracking();
         var ct = TestContext.Current.CancellationToken;
 
-        Assert.Equal([first, second], (await animals.FindCalvesOfDamAsync(dam, cancellationToken: ct)).Select(c => c.EarTag));
-        Assert.Equal([first, second, carried], (await animals.FindCalvesOfDamAsync(dam, includeSurrogate: true, ct)).Select(c => c.EarTag));
-        Assert.Equal([first, carried], (await animals.FindCalvesOfSireAsync(unknownSire, ct)).Select(c => c.EarTag));
-        Assert.Empty(await animals.FindCalvesOfSireAsync(dam, ct));
-        Assert.Empty(await animals.FindCalvesOfDamAsync(NewTag(), cancellationToken: ct));
+        (await animals.FindCalvesOfDamAsync(dam, cancellationToken: ct)).Select(c => c.EarTag).ShouldBe([first, second]);
+        (await animals.FindCalvesOfDamAsync(dam, includeSurrogate: true, ct)).Select(c => c.EarTag).ShouldBe([first, second, carried]);
+        (await animals.FindCalvesOfSireAsync(unknownSire, ct)).Select(c => c.EarTag).ShouldBe([first, carried]);
+        (await animals.FindCalvesOfSireAsync(dam, ct)).ShouldBeEmpty();
+        (await animals.FindCalvesOfDamAsync(NewTag(), cancellationToken: ct)).ShouldBeEmpty();
     }
 
     [Fact]
@@ -98,23 +98,23 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
         var ct = TestContext.Current.CancellationToken;
         var trace = await db.TraceAncestryAsync(calf, cancellationToken: ct);
 
-        Assert.NotNull(trace);
-        Assert.Equal(
+        trace.ShouldNotBeNull();
+        trace.Select(e => (e.Generation, e.RelationshipTypeId, e.RelatedEarTag, e.RelatedAnimalId is not null)).ShouldBe(
             [
                 (1, RelationshipType.GeneticDamId, dam, true),
                 (1, RelationshipType.SireId, (string?)null, false),
                 (2, RelationshipType.GeneticDamId, grandDam, true),
                 (2, RelationshipType.SireId, grandSire, true),
                 (3, RelationshipType.GeneticDamId, grandDamsDam, false),
-            ],
-            trace.Select(e => (e.Generation, e.RelationshipTypeId, e.RelatedEarTag, e.RelatedAnimalId is not null)));
-        Assert.Equal("AI bull", trace[1].RelatedName);
-        Assert.Equal(dam, trace[0].RelatedCurrentEarTag);
+            ]);
+        trace[1].RelatedName.ShouldBe("AI bull");
+        trace[0].RelatedCurrentEarTag.ShouldBe(dam);
 
-        Assert.Equal(2, (await db.TraceAncestryAsync(calf, generations: 1, includeSurrogates: true, cancellationToken: ct))!
-            .Count(e => e.RelationshipTypeId == RelationshipType.GeneticDamId || e.RelationshipTypeId == RelationshipType.SurrogateDamId));
-        Assert.Equal(2, (await db.TraceAncestryAsync(calf, generations: 1, cancellationToken: ct))!.Count);
-        Assert.Null(await db.TraceAncestryAsync(NewTag(), cancellationToken: ct));
+        (await db.TraceAncestryAsync(calf, generations: 1, includeSurrogates: true, cancellationToken: ct))!
+            .Count(e => e.RelationshipTypeId == RelationshipType.GeneticDamId || e.RelationshipTypeId == RelationshipType.SurrogateDamId)
+            .ShouldBe(2);
+        (await db.TraceAncestryAsync(calf, generations: 1, cancellationToken: ct))!.Count.ShouldBe(2);
+        (await db.TraceAncestryAsync(NewTag(), cancellationToken: ct)).ShouldBeNull();
     }
 
     [Fact]
@@ -135,7 +135,7 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
 
         var trace = await db.TraceAncestryAsync(calf, cancellationToken: ct);
 
-        Assert.Equal([(1, dam), (2, calf)], trace!.Select(e => (e.Generation, e.RelatedEarTag!)));
+        trace!.Select(e => (e.Generation, e.RelatedEarTag!)).ShouldBe([(1, dam), (2, calf)]);
     }
 
     private static string NewTag() =>
@@ -181,7 +181,7 @@ public sealed class AnimalLineagePersistenceTests(PostgresFixture postgres) : IC
         await using var db = postgres.CreateRetryingDbContext();
         var outcome = await new RegistrationBundleHandler(db, TimeProvider.System, NullLogger<RegistrationBundleHandler>.Instance)
             .HandleAsync(message, TestContext.Current.CancellationToken);
-        Assert.Equal(RegistrationBundleOutcome.Stored, outcome);
+        outcome.ShouldBe(RegistrationBundleOutcome.Stored);
     }
 
     private async Task<long> IdOfAsync(string earTag)

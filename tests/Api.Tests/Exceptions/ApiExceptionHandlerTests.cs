@@ -101,9 +101,9 @@ public class ApiExceptionHandlerTests
         var handled = await handler.TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(handled);
-        Assert.Equal(expectedStatusCode, context.Response.StatusCode);
-        Assert.Equal("corr-456", context.Response.Headers[TraceHeaders.CdpRequestId].ToString());
+        handled.ShouldBeTrue();
+        context.Response.StatusCode.ShouldBe(expectedStatusCode);
+        context.Response.Headers[TraceHeaders.CdpRequestId].ToString().ShouldBe("corr-456");
 
         context.Response.Body.Position = 0;
 
@@ -111,13 +111,13 @@ public class ApiExceptionHandlerTests
             context.Response.Body,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(expectedStatusCode, problem.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal(expectedTitle, problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal(expectedType, problem.RootElement.GetProperty("type").GetString());
-        Assert.Equal(detail, problem.RootElement.GetProperty("detail").GetString());
-        Assert.Equal("/v1/test/path", problem.RootElement.GetProperty("instance").GetString());
-        Assert.Equal("corr-456", problem.RootElement.GetProperty("correlationId").GetString());
-        Assert.Equal("trace-123", problem.RootElement.GetProperty("traceId").GetString());
+        problem.RootElement.GetProperty("status").GetInt32().ShouldBe(expectedStatusCode);
+        problem.RootElement.GetProperty("title").GetString().ShouldBe(expectedTitle);
+        problem.RootElement.GetProperty("type").GetString().ShouldBe(expectedType);
+        problem.RootElement.GetProperty("detail").GetString().ShouldBe(detail);
+        problem.RootElement.GetProperty("instance").GetString().ShouldBe("/v1/test/path");
+        problem.RootElement.GetProperty("correlationId").GetString().ShouldBe("corr-456");
+        problem.RootElement.GetProperty("traceId").GetString().ShouldBe("trace-123");
     }
 
     [Fact]
@@ -134,8 +134,8 @@ public class ApiExceptionHandlerTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(handled);
-        Assert.False(context.Response.Headers.ContainsKey(TraceHeaders.CdpRequestId));
+        handled.ShouldBeTrue();
+        context.Response.Headers.ContainsKey(TraceHeaders.CdpRequestId).ShouldBeFalse();
 
         context.Response.Body.Position = 0;
 
@@ -143,7 +143,7 @@ public class ApiExceptionHandlerTests
             context.Response.Body,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(string.Empty, problem.RootElement.GetProperty("correlationId").GetString());
+        problem.RootElement.GetProperty("correlationId").GetString().ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -164,9 +164,9 @@ public class ApiExceptionHandlerTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(handled);
-        Assert.Equal(StatusCodes.Status404NotFound, context.Response.StatusCode);
-        Assert.Equal("corr-598", context.Response.Headers[TraceHeaders.CdpRequestId].ToString());
+        handled.ShouldBeTrue();
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status404NotFound);
+        context.Response.Headers[TraceHeaders.CdpRequestId].ToString().ShouldBe("corr-598");
 
         context.Response.Body.Position = 0;
 
@@ -174,8 +174,8 @@ public class ApiExceptionHandlerTests
             context.Response.Body,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal("corr-598", problem.RootElement.GetProperty("correlationId").GetString());
-        Assert.Equal("trace-1", problem.RootElement.GetProperty("traceId").GetString());
+        problem.RootElement.GetProperty("correlationId").GetString().ShouldBe("corr-598");
+        problem.RootElement.GetProperty("traceId").GetString().ShouldBe("trace-1");
     }
 
     [Fact]
@@ -213,9 +213,9 @@ public class ApiExceptionHandlerTests
         var handled = await handler.TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(handled);
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, context.Response.StatusCode);
-        Assert.Equal("corr-cb", context.Response.Headers[TraceHeaders.CdpRequestId].ToString());
+        handled.ShouldBeTrue();
+        context.Response.StatusCode.ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        context.Response.Headers[TraceHeaders.CdpRequestId].ToString().ShouldBe("corr-cb");
 
         context.Response.Body.Position = 0;
 
@@ -223,20 +223,20 @@ public class ApiExceptionHandlerTests
             context.Response.Body,
             cancellationToken: TestContext.Current.CancellationToken);
 
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, problem.RootElement.GetProperty("status").GetInt32());
-        Assert.Equal("Service Unavailable", problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal("https://httpstatuses.com/503", problem.RootElement.GetProperty("type").GetString());
-        Assert.Equal(detail, problem.RootElement.GetProperty("detail").GetString());
-        Assert.Equal("/v1/test/cb", problem.RootElement.GetProperty("instance").GetString());
-        Assert.Equal("corr-cb", problem.RootElement.GetProperty("correlationId").GetString());
-        Assert.Equal("trace-cb", problem.RootElement.GetProperty("traceId").GetString());
+        problem.RootElement.GetProperty("status").GetInt32().ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        problem.RootElement.GetProperty("title").GetString().ShouldBe("Service Unavailable");
+        problem.RootElement.GetProperty("type").GetString().ShouldBe("https://httpstatuses.com/503");
+        problem.RootElement.GetProperty("detail").GetString().ShouldBe(detail);
+        problem.RootElement.GetProperty("instance").GetString().ShouldBe("/v1/test/cb");
+        problem.RootElement.GetProperty("correlationId").GetString().ShouldBe("corr-cb");
+        problem.RootElement.GetProperty("traceId").GetString().ShouldBe("trace-cb");
 
-        var logEvent = Assert.Single(sink.Events);
-        Assert.Equal(LogEventLevel.Error, logEvent.Level);
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, ((ScalarValue)logEvent.Properties["StatusCode"]).Value);
-        Assert.Equal("corr-cb", ((ScalarValue)logEvent.Properties["CorrelationId"]).Value);
-        Assert.Equal("trace-cb", ((ScalarValue)logEvent.Properties["TraceId"]).Value);
-        Assert.Equal("/v{version:apiVersion}/test/cb", ((ScalarValue)logEvent.Properties["Path"]).Value);
+        var logEvent = sink.Events.ShouldHaveSingleItem();
+        logEvent.Level.ShouldBe(LogEventLevel.Error);
+        ((ScalarValue)logEvent.Properties["StatusCode"]).Value.ShouldBe(StatusCodes.Status503ServiceUnavailable);
+        ((ScalarValue)logEvent.Properties["CorrelationId"]).Value.ShouldBe("corr-cb");
+        ((ScalarValue)logEvent.Properties["TraceId"]).Value.ShouldBe("trace-cb");
+        ((ScalarValue)logEvent.Properties["Path"]).Value.ShouldBe("/v{version:apiVersion}/test/cb");
     }
 
     [Theory]
@@ -295,13 +295,13 @@ public class ApiExceptionHandlerTests
         await handler.TryHandleAsync(context, exception, TestContext.Current.CancellationToken);
 
         // Assert
-        var logEvent = Assert.Single(sink.Events);
-        Assert.Equal(expectedLevel, logEvent.Level);
-        Assert.Equal(statusCode, ((ScalarValue)logEvent.Properties["StatusCode"]).Value);
-        Assert.Equal("corr-999", ((ScalarValue)logEvent.Properties["CorrelationId"]).Value);
-        Assert.Equal("trace-999", ((ScalarValue)logEvent.Properties["TraceId"]).Value);
-        Assert.Equal("/v{version:apiVersion}/users/{subject}", ((ScalarValue)logEvent.Properties["Path"]).Value);
-        Assert.DoesNotContain("subject-751", logEvent.RenderMessage(), StringComparison.Ordinal);
+        var logEvent = sink.Events.ShouldHaveSingleItem();
+        logEvent.Level.ShouldBe(expectedLevel);
+        ((ScalarValue)logEvent.Properties["StatusCode"]).Value.ShouldBe(statusCode);
+        ((ScalarValue)logEvent.Properties["CorrelationId"]).Value.ShouldBe("corr-999");
+        ((ScalarValue)logEvent.Properties["TraceId"]).Value.ShouldBe("trace-999");
+        ((ScalarValue)logEvent.Properties["Path"]).Value.ShouldBe("/v{version:apiVersion}/users/{subject}");
+        logEvent.RenderMessage().ShouldNotContain("subject-751", Case.Sensitive);
     }
 
     [Fact]
@@ -341,9 +341,9 @@ public class ApiExceptionHandlerTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        var logEvent = Assert.Single(sink.Events);
-        Assert.Equal("/v{version:apiVersion}/users/{subject}", ((ScalarValue)logEvent.Properties["Path"]).Value);
-        Assert.DoesNotContain("subject-751", logEvent.RenderMessage(), StringComparison.Ordinal);
+        var logEvent = sink.Events.ShouldHaveSingleItem();
+        ((ScalarValue)logEvent.Properties["Path"]).Value.ShouldBe("/v{version:apiVersion}/users/{subject}");
+        logEvent.RenderMessage().ShouldNotContain("subject-751", Case.Sensitive);
     }
 
     private sealed class CapturingSink : ILogEventSink

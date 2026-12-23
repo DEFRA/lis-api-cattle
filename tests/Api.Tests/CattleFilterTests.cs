@@ -24,8 +24,8 @@ public class CattleFilterTests
     {
         var filter = new CattleFilter();
 
-        Assert.True(filter.IsEmpty);
-        Assert.True(filter.Matches(Angus));
+        filter.IsEmpty.ShouldBeTrue();
+        filter.Matches(Angus).ShouldBeTrue();
     }
 
     [Theory]
@@ -35,7 +35,7 @@ public class CattleFilterTests
     [InlineData("UK300", false)]
     public void EarTagMatchesIgnoringCaseAndSpaces(string earTag, bool expected)
     {
-        Assert.Equal(expected, new CattleFilter(EarTag: earTag).Matches(Angus));
+        new CattleFilter(EarTag: earTag).Matches(Angus).ShouldBe(expected);
     }
 
     [Theory]
@@ -45,7 +45,7 @@ public class CattleFilterTests
     [InlineData("Hereford", false)]
     public void BreedMatchesCodeOrNameIgnoringCase(string breed, bool expected)
     {
-        Assert.Equal(expected, new CattleFilter(Breed: breed).Matches(Angus));
+        new CattleFilter(Breed: breed).Matches(Angus).ShouldBe(expected);
     }
 
     [Theory]
@@ -54,13 +54,13 @@ public class CattleFilterTests
     [InlineData("male", false)]
     public void SexMatchesIgnoringCase(string sex, bool expected)
     {
-        Assert.Equal(expected, new CattleFilter(Sex: sex).Matches(Angus));
+        new CattleFilter(Sex: sex).Matches(Angus).ShouldBe(expected);
     }
 
     [Fact]
     public void AllSuppliedFiltersMustMatch()
     {
-        Assert.True(new CattleFilter("UK2000", "AA", "female").Matches(Angus));
-        Assert.False(new CattleFilter("UK2000", "AA", "male").Matches(Angus));
+        new CattleFilter("UK2000", "AA", "female").Matches(Angus).ShouldBeTrue();
+        new CattleFilter("UK2000", "AA", "male").Matches(Angus).ShouldBeFalse();
     }
 }

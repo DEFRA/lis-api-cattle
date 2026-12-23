@@ -30,9 +30,11 @@ public class ServiceToServiceEndpointsTests
 
         var endpoints = app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>().ToList();
 
-        Assert.NotEmpty(endpoints);
-        Assert.All(endpoints, endpoint =>
-            Assert.Contains(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>(), data => data.Policy == AuthPolicies.ServiceToService));
+        endpoints.ShouldNotBeEmpty();
+        foreach (var endpoint in endpoints)
+        {
+            endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().ShouldContain(data => data.Policy == AuthPolicies.ServiceToService);
+        }
     }
 
     [Theory]
@@ -49,7 +51,7 @@ public class ServiceToServiceEndpointsTests
 
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -59,7 +61,7 @@ public class ServiceToServiceEndpointsTests
 
         var response = await app.GetAuthenticatedTestClient().GetAsync("/v1/holdings/22-001-0001/bundles", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -81,14 +83,14 @@ public class ServiceToServiceEndpointsTests
 
         using var document = JsonDocument.Parse(json);
         var scheme = document.RootElement.GetProperty("components").GetProperty("securitySchemes").GetProperty("ApiKey");
-        Assert.Equal("apiKey", scheme.GetProperty("type").GetString());
-        Assert.Equal("header", scheme.GetProperty("in").GetString());
-        Assert.Equal("x-api-key", scheme.GetProperty("name").GetString());
+        scheme.GetProperty("type").GetString().ShouldBe("apiKey");
+        scheme.GetProperty("in").GetString().ShouldBe("header");
+        scheme.GetProperty("name").GetString().ShouldBe("x-api-key");
         var paths = document.RootElement.GetProperty("paths");
         var protectedOperation = paths.GetProperty("/protected").GetProperty("get");
-        Assert.True(protectedOperation.GetProperty("security")[0].TryGetProperty("ApiKey", out _));
-        Assert.True(protectedOperation.GetProperty("responses").TryGetProperty("401", out _));
-        Assert.False(paths.GetProperty("/anonymous").GetProperty("get").TryGetProperty("security", out _));
+        protectedOperation.GetProperty("security")[0].TryGetProperty("ApiKey", out _).ShouldBeTrue();
+        protectedOperation.GetProperty("responses").TryGetProperty("401", out _).ShouldBeTrue();
+        paths.GetProperty("/anonymous").GetProperty("get").TryGetProperty("security", out _).ShouldBeFalse();
     }
 
     private static async Task<WebApplication> StartAppAsync()

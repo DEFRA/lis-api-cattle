@@ -76,7 +76,7 @@ public class SubjectLoggingTests
         var response = await AuthenticatedClient(app).GetAsync($"/v1/users/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(expectedStatus, response.StatusCode);
+        response.StatusCode.ShouldBe(expectedStatus);
         AssertRequestLoggedWithRouteTemplate("GET", "/v{version:apiVersion}/users/{subject}");
         AssertNoEventContainsTheSubject();
     }
@@ -93,7 +93,7 @@ public class SubjectLoggingTests
         var response = await AuthenticatedClient(app).PostAsync("/v1/users", ClaimsBody(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(expectedStatus, response.StatusCode);
+        response.StatusCode.ShouldBe(expectedStatus);
         AssertNoEventContainsTheSubject();
     }
 
@@ -108,9 +108,9 @@ public class SubjectLoggingTests
         var response = await client.GetAsync($"/v1/users/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Empty(krds.Requests);
-        Assert.Contains(sink.Events, e => e.MessageTemplate.Text.Contains(TraceHeaders.CdpRequestId, StringComparison.Ordinal));
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        krds.Requests.ShouldBeEmpty();
+        sink.Events.ShouldContain(e => e.MessageTemplate.Text.Contains(TraceHeaders.CdpRequestId, StringComparison.Ordinal));
         AssertNoEventContainsTheSubject();
     }
 
@@ -126,8 +126,8 @@ public class SubjectLoggingTests
         var response = await client.GetAsync($"/v1/users/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Contains(sink.Events, e => e.MessageTemplate.Text.Contains("API key", StringComparison.Ordinal));
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        sink.Events.ShouldContain(e => e.MessageTemplate.Text.Contains("API key", StringComparison.Ordinal));
         AssertNoEventContainsTheSubject();
     }
 
@@ -141,7 +141,7 @@ public class SubjectLoggingTests
         var response = await AuthenticatedClient(app).GetAsync($"/v1/user/{Subject}", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         AssertRequestLoggedWithRouteTemplate("GET", LoggableRequestPath.UnmatchedRoute);
         AssertNoEventContainsTheSubject();
     }
@@ -171,15 +171,18 @@ public class SubjectLoggingTests
 
     private void AssertRequestLoggedWithRouteTemplate(string method, string template)
     {
-        var request = Assert.Single(sink.Events, e => e.Properties.ContainsKey("Elapsed"));
-        Assert.Equal(method, ((ScalarValue)request.Properties["RequestMethod"]).Value);
-        Assert.Equal(template, ((ScalarValue)request.Properties["RequestPath"]).Value);
+        var request = sink.Events.Where(e => e.Properties.ContainsKey("Elapsed")).ShouldHaveSingleItem();
+        ((ScalarValue)request.Properties["RequestMethod"]).Value.ShouldBe(method);
+        ((ScalarValue)request.Properties["RequestPath"]).Value.ShouldBe(template);
     }
 
     private void AssertNoEventContainsTheSubject()
     {
-        Assert.NotEmpty(sink.Events);
-        Assert.All(sink.Events, e => Assert.DoesNotContain(Subject, Describe(e), StringComparison.OrdinalIgnoreCase));
+        sink.Events.ShouldNotBeEmpty();
+        foreach (var e in sink.Events)
+        {
+            Describe(e).ShouldNotContain(Subject, Case.Insensitive);
+        }
     }
 
     private async Task<WebApplication> StartAppAsync()

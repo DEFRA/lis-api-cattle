@@ -22,7 +22,7 @@ public class LoggableRequestPathTests
         var context = RequestFor("/v1/users/subject-1");
         context.SetEndpoint(UsersEndpoint());
 
-        Assert.Equal(Template, LoggableRequestPath.For(context));
+        LoggableRequestPath.For(context).ShouldBe(Template);
     }
 
     [Fact]
@@ -36,7 +36,7 @@ public class LoggableRequestPathTests
             Path = "/v1/users/subject-1",
         });
 
-        Assert.Equal(Template, LoggableRequestPath.For(context));
+        LoggableRequestPath.For(context).ShouldBe(Template);
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class LoggableRequestPathTests
     {
         var context = RequestFor("/v1/user/subject-1");
 
-        Assert.Equal(LoggableRequestPath.UnmatchedRoute, LoggableRequestPath.For(context));
+        LoggableRequestPath.For(context).ShouldBe(LoggableRequestPath.UnmatchedRoute);
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class LoggableRequestPathTests
 
         new LoggableRequestPathEnricher(new HttpContextAccessor { HttpContext = context }).Enrich(logEvent, new PropertyFactory());
 
-        Assert.Equal(Template, ((ScalarValue)logEvent.Properties[LoggableRequestPathEnricher.PropertyName]).Value);
+        ((ScalarValue)logEvent.Properties[LoggableRequestPathEnricher.PropertyName]).Value.ShouldBe(Template);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class LoggableRequestPathTests
 
         new LoggableRequestPathEnricher(new HttpContextAccessor()).Enrich(logEvent, new PropertyFactory());
 
-        Assert.False(logEvent.Properties.ContainsKey(LoggableRequestPathEnricher.PropertyName));
+        logEvent.Properties.ContainsKey(LoggableRequestPathEnricher.PropertyName).ShouldBeFalse();
     }
 
     private static DefaultHttpContext RequestFor(string path)

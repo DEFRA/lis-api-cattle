@@ -30,7 +30,7 @@ public class CtsGetResultsRequestBuilderTests
         schemas.Add(null, Path.Combine(AppContext.BaseDirectory, "Cts", "Schemas", "get_asynchronous_results-V1-0.xsd"));
         var errors = new List<string>();
         XDocument.Parse(request).Validate(schemas, (_, e) => errors.Add(e.Message));
-        Assert.Empty(errors);
+        errors.ShouldBeEmpty();
     }
 
     [Fact]
@@ -38,9 +38,9 @@ public class CtsGetResultsRequestBuilderTests
     {
         var root = XElement.Parse(CtsGetResultsRequestBuilder.Build(4242, DateTimeOffset.Parse("2026-11-18T09:00:00+01:00", System.Globalization.CultureInfo.InvariantCulture)));
 
-        Assert.Equal(CtsGetResultsRequestBuilder.Namespace + "GetResults", root.Name);
-        Assert.Equal("4242", root.Element(CtsGetResultsRequestBuilder.Namespace + "Receipt")?.Attribute("Num")?.Value);
-        Assert.Equal("2026-11-18T08:00:00Z", root.Attribute("RequestTimeStamp")?.Value);
+        root.Name.ShouldBe(CtsGetResultsRequestBuilder.Namespace + "GetResults");
+        (root.Element(CtsGetResultsRequestBuilder.Namespace + "Receipt")?.Attribute("Num")?.Value).ShouldBe("4242");
+        (root.Attribute("RequestTimeStamp")?.Value).ShouldBe("2026-11-18T08:00:00Z");
     }
 
     [Theory]
@@ -48,6 +48,6 @@ public class CtsGetResultsRequestBuilderTests
     [InlineData(-1)]
     public void Build_WithoutAValidReceipt_Throws(long receiptNumber)
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => CtsGetResultsRequestBuilder.Build(receiptNumber, DateTimeOffset.UtcNow));
+        Should.Throw<ArgumentOutOfRangeException>(() => CtsGetResultsRequestBuilder.Build(receiptNumber, DateTimeOffset.UtcNow));
     }
 }

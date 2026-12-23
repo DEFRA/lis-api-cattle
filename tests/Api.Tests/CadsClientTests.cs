@@ -35,12 +35,12 @@ public class CadsClientTests
         await CreateClient().NotifyDeathsAsync(deaths, TestContext.Current.CancellationToken);
 
         // Assert
-        var request = Assert.Single(handler.Requests);
-        Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("/cads/api/v1/deaths", request.RequestUri!.AbsolutePath);
-        Assert.False(request.Headers.Contains("x-api-key"));
-        using var body = JsonDocument.Parse(Assert.Single(handler.RequestBodies)!);
-        Assert.Equal("2026-11-20", body.RootElement.GetProperty("deaths")[0].GetProperty("dateOfDeath").GetString());
+        var request = handler.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.RequestUri!.AbsolutePath.ShouldBe("/cads/api/v1/deaths");
+        request.Headers.Contains("x-api-key").ShouldBeFalse();
+        using var body = JsonDocument.Parse(handler.RequestBodies.ShouldHaveSingleItem()!);
+        body.RootElement.GetProperty("deaths")[0].GetProperty("dateOfDeath").GetString().ShouldBe("2026-11-20");
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public class CadsClientTests
         await CreateClient(gatewayApiKey).NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal([gatewayApiKey], Assert.Single(handler.Requests).Headers.GetValues("x-api-key"));
+        handler.Requests.ShouldHaveSingleItem().Headers.GetValues("x-api-key").ShouldBe([gatewayApiKey]);
     }
 
     [Fact]
@@ -64,7 +64,7 @@ public class CadsClientTests
         handler.RespondWith(HttpStatusCode.InternalServerError, """{"error":"down"}""");
 
         // Act & Assert
-        await Assert.ThrowsAsync<RestResponseException>(() =>
+        await Should.ThrowAsync<RestResponseException>(() =>
             CreateClient().NotifyMovesAsync(Moves(), TestContext.Current.CancellationToken));
     }
 

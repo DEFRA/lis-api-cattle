@@ -27,7 +27,7 @@ public class ValidationFilterTests
             invocationContext,
             _ => ValueTask.FromResult<object?>(Results.Ok()));
 
-        Assert.IsType<BadRequest<string>>(result);
+        result.ShouldBeOfType<BadRequest<string>>();
     }
 
     [Fact]
@@ -47,9 +47,9 @@ public class ValidationFilterTests
             invocationContext,
             _ => ValueTask.FromResult<object?>(Results.Ok()));
 
-        Assert.IsType<ProblemHttpResult>(result);
+        result.ShouldBeOfType<ProblemHttpResult>();
         var problem = (ProblemHttpResult)result;
-        Assert.Equal(StatusCodes.Status400BadRequest, problem.StatusCode);
+        problem.StatusCode.ShouldBe(StatusCodes.Status400BadRequest);
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class ValidationFilterTests
                 return ValueTask.FromResult<object?>(Results.Ok("success"));
             });
 
-        Assert.True(nextCalled);
-        Assert.IsType<Ok<string>>(result);
+        nextCalled.ShouldBeTrue();
+        result.ShouldBeOfType<Ok<string>>();
     }
 }

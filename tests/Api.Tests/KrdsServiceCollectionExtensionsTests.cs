@@ -24,8 +24,8 @@ public class KrdsServiceCollectionExtensionsTests
         services.AddKrdsIntegration(new ConfigurationBuilder().Build());
 
         // Assert
-        Assert.Single(services, d => d.ServiceType == typeof(IOperatorContext));
-        Assert.Single(services, d => d.ServiceType == typeof(IKrdsClient));
+        services.Where(d => d.ServiceType == typeof(IOperatorContext)).ShouldHaveSingleItem();
+        services.Where(d => d.ServiceType == typeof(IKrdsClient)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public class KrdsServiceCollectionExtensionsTests
         services.AddKrdsIntegration(configuration);
 
         // Assert
-        Assert.Single(services, d => d.ServiceType == typeof(IOperatorContext));
+        services.Where(d => d.ServiceType == typeof(IOperatorContext)).ShouldHaveSingleItem();
         using var provider = services.BuildServiceProvider();
-        Assert.Equal("http://krds.test/", provider.GetRequiredService<IOptions<KrdsApiOptions>>().Value.BaseUrl);
+        provider.GetRequiredService<IOptions<KrdsApiOptions>>().Value.BaseUrl.ShouldBe("http://krds.test/");
     }
 }

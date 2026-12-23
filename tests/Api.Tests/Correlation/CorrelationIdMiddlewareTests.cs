@@ -48,11 +48,11 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().GetAsync("/probe", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.False(reached);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        reached.ShouldBeFalse();
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(CorrelationIdMiddleware.MissingHeaderCode, problem.RootElement.GetProperty("code").GetString());
-        Assert.Contains(TraceHeaders.CdpRequestId, problem.RootElement.GetProperty("detail").GetString());
+        problem.RootElement.GetProperty("code").GetString().ShouldBe(CorrelationIdMiddleware.MissingHeaderCode);
+        problem.RootElement.GetProperty("detail").GetString()!.ShouldContain(TraceHeaders.CdpRequestId, Case.Sensitive);
     }
 
     [Theory]
@@ -69,7 +69,7 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -84,7 +84,7 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     [Fact]
@@ -104,9 +104,9 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(CorrelationId, seen);
-        Assert.Equal([CorrelationId], response.Headers.GetValues(TraceHeaders.CdpRequestId));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        seen.ShouldBe(CorrelationId);
+        response.Headers.GetValues(TraceHeaders.CdpRequestId).ShouldBe([CorrelationId]);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().GetAsync("/exempt", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().GetAsync("/unknown", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -148,9 +148,13 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().GetAsync("/health", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(2, endpoints.Count);
-        Assert.All(endpoints, endpoint => Assert.NotNull(endpoint.Metadata.GetMetadata<IgnoreCorrelationIdCheck>()));
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        endpoints.Count.ShouldBe(2);
+        foreach (var endpoint in endpoints)
+        {
+            endpoint.Metadata.GetMetadata<IgnoreCorrelationIdCheck>().ShouldNotBeNull();
+        }
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -195,9 +199,9 @@ public class CorrelationIdMiddlewareTests
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        var outbound = Assert.Single(upstream.Requests);
-        Assert.Equal([CorrelationId], outbound.Headers.GetValues(TraceHeaders.CdpRequestId));
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var outbound = upstream.Requests.ShouldHaveSingleItem();
+        outbound.Headers.GetValues(TraceHeaders.CdpRequestId).ShouldBe([CorrelationId]);
     }
 
     private static async Task<WebApplication> StartAppAsync(

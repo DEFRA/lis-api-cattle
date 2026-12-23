@@ -41,7 +41,7 @@ public class MoveEndpointsTests
         var returned = app.MapMoveEndpoints();
 
         // Assert
-        Assert.NotNull(returned);
+        returned.ShouldNotBeNull();
     }
 
     [Fact]
@@ -60,19 +60,19 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, ValidRequest(), "corr-1061");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result = await response.Content.ReadFromJsonAsync<MoveAcceptedResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.NotEqual(Guid.Empty, result.Id);
-        Assert.Equal("MOV-1061", result.ClientReference);
-        Assert.Equal(MoveAcceptedResponse.AcceptedStatus, result.Status);
+        result.ShouldNotBeNull();
+        result.Id.ShouldNotBe(Guid.Empty);
+        result.ClientReference.ShouldBe("MOV-1061");
+        result.Status.ShouldBe(MoveAcceptedResponse.AcceptedStatus);
 
-        Assert.NotNull(published);
-        Assert.Equal(result.Id, published.SubmissionId);
-        Assert.Equal("corr-1061", published.CorrelationId);
-        Assert.Equal("MOV-1061", published.Bundle.ClientReference);
-        Assert.Equal("off", published.Bundle.Direction);
-        Assert.Single(published.Bundle.Animals);
+        published.ShouldNotBeNull();
+        published.SubmissionId.ShouldBe(result.Id);
+        published.CorrelationId.ShouldBe("corr-1061");
+        published.Bundle.ClientReference.ShouldBe("MOV-1061");
+        published.Bundle.Direction.ShouldBe("off");
+        published.Bundle.Animals.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class MoveEndpointsTests
             .ReadFromJsonAsync<MoveAcceptedResponse>(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.NotEqual(first!.Id, second!.Id);
+        second!.Id.ShouldNotBe(first!.Id);
     }
 
     [Fact]
@@ -106,10 +106,10 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, ValidRequest(), "corr-503");
 
         // Assert
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         var problem = await response.Content.ReadFromJsonAsync<Microsoft.AspNetCore.Mvc.ProblemDetails>(TestContext.Current.CancellationToken);
-        Assert.NotNull(problem);
-        Assert.Equal(StatusCodes.Status503ServiceUnavailable, problem.Status);
+        problem.ShouldNotBeNull();
+        problem.Status.ShouldBe(StatusCodes.Status503ServiceUnavailable);
     }
 
     [Theory]
@@ -128,7 +128,7 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-direction");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Theory]
@@ -154,7 +154,7 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-reason");
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Theory]
@@ -202,10 +202,10 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-400");
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await response.Content.ReadFromJsonAsync<HttpValidationProblemDetails>(TestContext.Current.CancellationToken);
-        Assert.NotNull(problem);
-        Assert.NotEmpty(problem.Errors);
+        problem.ShouldNotBeNull();
+        problem.Errors.ShouldNotBeEmpty();
         publisher.Verify(p => p.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -222,7 +222,7 @@ public class MoveEndpointsTests
         var response = await PostWithCorrelationIdAsync(app, request, "corr-400");
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         publisher.Verify(p => p.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -252,15 +252,15 @@ public class MoveEndpointsTests
               }]
             }
             """);
-        Assert.NotNull(payload);
+        payload.ShouldNotBeNull();
         var target = section switch
         {
             "holding" => payload["holding"],
             "animal" => payload["animals"]?[0],
             _ => payload,
         };
-        Assert.NotNull(target);
-        Assert.True(target.AsObject().Remove(property));
+        target.ShouldNotBeNull();
+        target.AsObject().Remove(property).ShouldBeTrue();
 
         var publisher = new Mock<IMoveBundlePublisher>();
         await using var app = await StartAppAsync(publisher.Object);
@@ -272,7 +272,7 @@ public class MoveEndpointsTests
             TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         publisher.Verify(
             p => p.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()),
             Times.Never);

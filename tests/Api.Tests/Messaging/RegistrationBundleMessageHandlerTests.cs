@@ -31,9 +31,9 @@ public class RegistrationBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(envelope, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsSuccess);
-        Assert.Equal("corr-from-envelope", seenCorrelationId);
-        Assert.Null(CorrelationIdContext.Value);
+        status.IsSuccess.ShouldBeTrue();
+        seenCorrelationId.ShouldBe("corr-from-envelope");
+        CorrelationIdContext.Value.ShouldBeNull();
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class RegistrationBundleMessageHandlerTests
         await CreateHandler().HandleAsync(Envelope(RegistrationBundleHandlerTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("corr-925", seenCorrelationId);
+        seenCorrelationId.ShouldBe("corr-925");
     }
 
     [Fact]
@@ -63,8 +63,8 @@ public class RegistrationBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(RegistrationBundleHandlerTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
-        Assert.Null(CorrelationIdContext.Value);
+        status.IsFailed.ShouldBeTrue();
+        CorrelationIdContext.Value.ShouldBeNull();
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class RegistrationBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(message), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
+        status.IsFailed.ShouldBeTrue();
         inner.Verify(h => h.HandleAsync(It.IsAny<RegistrationBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -91,7 +91,7 @@ public class RegistrationBundleMessageHandlerTests
             .Callback(() => handled = true)
             .ReturnsAsync(RegistrationBundleOutcome.Stored);
         events.Setup(e => e.PublishBirthsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .Callback(() => Assert.True(handled))
+            .Callback(() => handled.ShouldBeTrue())
             .Returns(Task.CompletedTask);
         var message = RegistrationBundleHandlerTests.Message();
 
@@ -99,7 +99,7 @@ public class RegistrationBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(message), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsSuccess);
+        status.IsSuccess.ShouldBeTrue();
         events.Verify(e => e.PublishBirthsAsync(message.SubmissionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -116,7 +116,7 @@ public class RegistrationBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(RegistrationBundleHandlerTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
+        status.IsFailed.ShouldBeTrue();
     }
 
     private static MessageEnvelope<RegistrationBundleMessage> Envelope(RegistrationBundleMessage message, string? correlationId = null)

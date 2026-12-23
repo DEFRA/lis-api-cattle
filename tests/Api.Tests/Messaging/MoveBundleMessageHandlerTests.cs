@@ -31,9 +31,9 @@ public class MoveBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(envelope, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsSuccess);
-        Assert.Equal("corr-from-envelope", seenCorrelationId);
-        Assert.Null(CorrelationIdContext.Value);
+        status.IsSuccess.ShouldBeTrue();
+        seenCorrelationId.ShouldBe("corr-from-envelope");
+        CorrelationIdContext.Value.ShouldBeNull();
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public class MoveBundleMessageHandlerTests
         await CreateHandler().HandleAsync(Envelope(MoveBundlePublisherTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal("corr-1061", seenCorrelationId);
+        seenCorrelationId.ShouldBe("corr-1061");
     }
 
     [Fact]
@@ -63,8 +63,8 @@ public class MoveBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(MoveBundlePublisherTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
-        Assert.Null(CorrelationIdContext.Value);
+        status.IsFailed.ShouldBeTrue();
+        CorrelationIdContext.Value.ShouldBeNull();
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class MoveBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(message), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
+        status.IsFailed.ShouldBeTrue();
         inner.Verify(h => h.HandleAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -91,7 +91,7 @@ public class MoveBundleMessageHandlerTests
             .Callback(() => handled = true)
             .ReturnsAsync(MoveBundleOutcome.Applied);
         events.Setup(e => e.PublishMovementsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .Callback(() => Assert.True(handled))
+            .Callback(() => handled.ShouldBeTrue())
             .Returns(Task.CompletedTask);
         var message = MoveBundlePublisherTests.Message();
 
@@ -99,7 +99,7 @@ public class MoveBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(message), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsSuccess);
+        status.IsSuccess.ShouldBeTrue();
         events.Verify(e => e.PublishMovementsAsync(message.SubmissionId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -116,7 +116,7 @@ public class MoveBundleMessageHandlerTests
         var status = await CreateHandler().HandleAsync(Envelope(MoveBundlePublisherTests.Message()), TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.True(status.IsFailed);
+        status.IsFailed.ShouldBeTrue();
     }
 
     private static MessageEnvelope<MoveBundleMessage> Envelope(MoveBundleMessage message, string? correlationId = null)

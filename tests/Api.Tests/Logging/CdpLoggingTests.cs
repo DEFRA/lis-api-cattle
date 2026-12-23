@@ -22,10 +22,10 @@ public class CdpLoggingTests
         var rawUrlLoggers = CdpLogging.RawUrlLoggers;
 
         // Assert
-        Assert.Contains(typeof(SoapHttpClient).FullName!, rawUrlLoggers);
-        Assert.Contains(typeof(RestHttpClient).FullName!, rawUrlLoggers);
-        Assert.Contains("Microsoft.AspNetCore.Hosting.Diagnostics", rawUrlLoggers);
-        Assert.Contains("System.Net.Http.HttpClient", rawUrlLoggers);
+        rawUrlLoggers.ShouldContain(typeof(SoapHttpClient).FullName!);
+        rawUrlLoggers.ShouldContain(typeof(RestHttpClient).FullName!);
+        rawUrlLoggers.ShouldContain("Microsoft.AspNetCore.Hosting.Diagnostics");
+        rawUrlLoggers.ShouldContain("System.Net.Http.HttpClient");
     }
 
     [Fact]
@@ -53,16 +53,17 @@ public class CdpLoggingTests
         using var logger = configuration.CreateLogger();
 
         // Assert
-        Assert.True(logger
+        logger
             .ForContext(Serilog.Core.Constants.SourceContextPropertyName, "Defra.Lis.Api.Services.KrdsService")
-            .IsEnabled(LogEventLevel.Verbose));
+            .IsEnabled(LogEventLevel.Verbose)
+            .ShouldBeTrue();
 
-        Assert.All(CdpLogging.RawUrlLoggers, source =>
+        foreach (var source in CdpLogging.RawUrlLoggers)
         {
             var categoryLogger = logger.ForContext(Serilog.Core.Constants.SourceContextPropertyName, $"{source}.Child");
-            Assert.False(categoryLogger.IsEnabled(LogEventLevel.Information));
-            Assert.True(categoryLogger.IsEnabled(LogEventLevel.Warning));
-        });
+            categoryLogger.IsEnabled(LogEventLevel.Information).ShouldBeFalse();
+            categoryLogger.IsEnabled(LogEventLevel.Warning).ShouldBeTrue();
+        }
     }
 
     [Fact]
@@ -94,7 +95,7 @@ public class CdpLoggingTests
             typeof(SoapHttpClient).FullName!);
 
         // Assert
-        Assert.False(soapLogger.IsEnabled(LogEventLevel.Information));
-        Assert.True(soapLogger.IsEnabled(LogEventLevel.Warning));
+        soapLogger.IsEnabled(LogEventLevel.Information).ShouldBeFalse();
+        soapLogger.IsEnabled(LogEventLevel.Warning).ShouldBeTrue();
     }
 }

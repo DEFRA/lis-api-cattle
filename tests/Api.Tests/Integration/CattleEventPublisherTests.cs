@@ -52,30 +52,30 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
         await PublishAsync(p => p.PublishMovementsAsync(death, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal(3, published.Count);
+        published.Count.ShouldBe(3);
 
-        var births = Assert.IsType<BirthsRecorded>(published[0]);
-        Assert.Equal(registration.SubmissionId, births.SubmissionId);
-        Assert.Equal(Farm, births.Cph);
-        var birth = Assert.Single(births.Births);
-        Assert.Equal(earTag, birth.EarTag);
-        Assert.Equal(new DateOnly(2026, 2, 1), birth.DateOfBirth);
-        Assert.Equal("AA", birth.Breed);
-        Assert.NotNull(birth.GeneticDamEarTag);
+        var births = published[0].ShouldBeOfType<BirthsRecorded>();
+        births.SubmissionId.ShouldBe(registration.SubmissionId);
+        births.Cph.ShouldBe(Farm);
+        var birth = births.Births.ShouldHaveSingleItem();
+        birth.EarTag.ShouldBe(earTag);
+        birth.DateOfBirth.ShouldBe(new DateOnly(2026, 2, 1));
+        birth.Breed.ShouldBe("AA");
+        birth.GeneticDamEarTag.ShouldNotBeNull();
 
-        var moves = Assert.IsType<MovesRecorded>(published[1]);
-        Assert.Equal(offFarm, moves.SubmissionId);
-        Assert.Equal(Farm, moves.Cph);
-        Assert.Equal(MovesRecorded.Off, moves.Direction);
-        Assert.Equal(new RecordedMove(earTag, new DateOnly(2026, 11, 1)), Assert.Single(moves.Moves));
+        var moves = published[1].ShouldBeOfType<MovesRecorded>();
+        moves.SubmissionId.ShouldBe(offFarm);
+        moves.Cph.ShouldBe(Farm);
+        moves.Direction.ShouldBe(MovesRecorded.Off);
+        moves.Moves.ShouldHaveSingleItem().ShouldBe(new RecordedMove(earTag, new DateOnly(2026, 11, 1)));
 
-        var deaths = Assert.IsType<DeathsRecorded>(published[2]);
-        Assert.Equal(death, deaths.SubmissionId);
-        Assert.Equal(Buyer, deaths.Cph);
-        Assert.Equal(new RecordedDeath(earTag, new DateOnly(2026, 11, 20)), Assert.Single(deaths.Deaths));
+        var deaths = published[2].ShouldBeOfType<DeathsRecorded>();
+        deaths.SubmissionId.ShouldBe(death);
+        deaths.Cph.ShouldBe(Buyer);
+        deaths.Deaths.ShouldHaveSingleItem().ShouldBe(new RecordedDeath(earTag, new DateOnly(2026, 11, 20)));
 
         // The integrations in the process (CTS) are handed the same events.
-        Assert.Equal(published, subscriber.Events);
+        subscriber.Events.ShouldBe(published);
     }
 
     [Fact]
@@ -98,11 +98,11 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
         await PublishAsync(p => p.PublishMovementsAsync(registration.SubmissionId, TestContext.Current.CancellationToken));
 
         // Assert
-        Assert.Equal(2, published.Count);
-        Assert.Equal(2, Assert.IsType<BirthsRecorded>(published[0]).Births.Count);
-        var deaths = Assert.IsType<DeathsRecorded>(published[1]);
-        Assert.Equal(registration.SubmissionId, deaths.SubmissionId);
-        Assert.Equal(new RecordedDeath(earTag, new DateOnly(2026, 2, 3), "20/123/4567", "stillborn"), Assert.Single(deaths.Deaths));
+        published.Count.ShouldBe(2);
+        published[0].ShouldBeOfType<BirthsRecorded>().Births.Count.ShouldBe(2);
+        var deaths = published[1].ShouldBeOfType<DeathsRecorded>();
+        deaths.SubmissionId.ShouldBe(registration.SubmissionId);
+        deaths.Deaths.ShouldHaveSingleItem().ShouldBe(new RecordedDeath(earTag, new DateOnly(2026, 2, 3), "20/123/4567", "stillborn"));
     }
 
     [Fact]
@@ -116,10 +116,10 @@ public sealed class CattleEventPublisherTests(PostgresFixture postgres) : IClass
         await PublishAsync(p => p.PublishBirthsAsync(registration.SubmissionId, TestContext.Current.CancellationToken), topicArn: string.Empty);
 
         // Assert
-        Assert.Empty(published);
+        published.ShouldBeEmpty();
         bus.VerifyNoOtherCalls();
-        var births = Assert.IsType<BirthsRecorded>(Assert.Single(subscriber.Events));
-        Assert.Equal(registration.SubmissionId, births.SubmissionId);
+        var births = subscriber.Events.ShouldHaveSingleItem().ShouldBeOfType<BirthsRecorded>();
+        births.SubmissionId.ShouldBe(registration.SubmissionId);
     }
 
     private async Task<RegistrationBundleMessage> RegisterAsync()

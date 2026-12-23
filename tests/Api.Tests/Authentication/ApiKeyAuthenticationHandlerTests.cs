@@ -27,12 +27,12 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await app.GetTestClient().GetAsync("/protected", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("ApiKey header=\"x-api-key\"", response.Headers.WwwAuthenticate.ToString());
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (response.Content.Headers.ContentType?.MediaType).ShouldBe("application/problem+json");
+        response.Headers.WwwAuthenticate.ToString().ShouldBe("ApiKey header=\"x-api-key\"");
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(401, body.RootElement.GetProperty("status").GetInt32());
-        Assert.Contains(logs.Messages, message => message.Contains("missing", StringComparison.Ordinal));
+        body.RootElement.GetProperty("status").GetInt32().ShouldBe(401);
+        logs.Messages.ShouldContain(message => message.Contains("missing", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -46,8 +46,8 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await SendAsync(app, "/protected", key);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Contains(logs.Messages, message => message.Contains("invalid", StringComparison.Ordinal));
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        logs.Messages.ShouldContain(message => message.Contains("invalid", StringComparison.Ordinal));
     }
 
     [Theory]
@@ -59,8 +59,8 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await SendAsync(app, "/protected", key);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(expectedClient, await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).ShouldBe(expectedClient);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await app.GetTestClient().SendAsync(request, TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -82,8 +82,8 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await SendAsync(app, "/protected", " ");
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
-        Assert.Contains(logs.Messages, message => message.Contains("No API keys are configured", StringComparison.Ordinal));
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        logs.Messages.ShouldContain(message => message.Contains("No API keys are configured", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -93,7 +93,7 @@ public class ApiKeyAuthenticationHandlerTests
 
         var response = await app.GetTestClient().GetAsync("/anonymous", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -106,9 +106,9 @@ public class ApiKeyAuthenticationHandlerTests
         await SendAsync(app, "/protected", TestAuthentication.ApiKey);
         await app.GetTestClient().GetAsync("/protected", TestContext.Current.CancellationToken);
 
-        Assert.NotEmpty(logs.Messages);
-        Assert.DoesNotContain(logs.Messages, message => message.Contains(presentedKey, StringComparison.Ordinal));
-        Assert.DoesNotContain(logs.Messages, message => message.Contains(TestAuthentication.ApiKey, StringComparison.Ordinal));
+        logs.Messages.ShouldNotBeEmpty();
+        logs.Messages.ShouldNotContain(message => message.Contains(presentedKey, StringComparison.Ordinal));
+        logs.Messages.ShouldNotContain(message => message.Contains(TestAuthentication.ApiKey, StringComparison.Ordinal));
     }
 
     private static async Task<HttpResponseMessage> SendAsync(WebApplication app, string path, string key)

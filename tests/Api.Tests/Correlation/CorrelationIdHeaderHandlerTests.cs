@@ -47,8 +47,8 @@ public sealed class CorrelationIdHeaderHandlerTests : IDisposable
         await CreateClient().GetAsync("probe", TestContext.Current.CancellationToken);
 
         // Assert
-        var outbound = Assert.Single(upstream.Requests);
-        Assert.Equal(["corr-worker"], outbound.Headers.GetValues(TraceHeaders.CdpRequestId));
+        var outbound = upstream.Requests.ShouldHaveSingleItem();
+        outbound.Headers.GetValues(TraceHeaders.CdpRequestId).ShouldBe(["corr-worker"]);
     }
 
     [Fact]
@@ -62,8 +62,8 @@ public sealed class CorrelationIdHeaderHandlerTests : IDisposable
         await CreateClient().GetAsync("probe", TestContext.Current.CancellationToken);
 
         // Assert
-        var outbound = Assert.Single(upstream.Requests);
-        Assert.False(outbound.Headers.Contains(TraceHeaders.CdpRequestId));
+        var outbound = upstream.Requests.ShouldHaveSingleItem();
+        outbound.Headers.Contains(TraceHeaders.CdpRequestId).ShouldBeFalse();
     }
 
     [Fact]
@@ -79,8 +79,8 @@ public sealed class CorrelationIdHeaderHandlerTests : IDisposable
         await CreateClient().SendAsync(request, TestContext.Current.CancellationToken);
 
         // Assert
-        var outbound = Assert.Single(upstream.Requests);
-        Assert.Equal(["corr-caller"], outbound.Headers.GetValues(TraceHeaders.CdpRequestId));
+        var outbound = upstream.Requests.ShouldHaveSingleItem();
+        outbound.Headers.GetValues(TraceHeaders.CdpRequestId).ShouldBe(["corr-caller"]);
     }
 
     private HttpClient CreateClient() =>

@@ -18,7 +18,7 @@ public class DatabaseSeederTests
     public async Task SeedDevelopmentDatabaseAsync_WhenHostIsNull_ThrowsArgumentNullException()
     {
         IHost host = null!;
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+        await Should.ThrowAsync<ArgumentNullException>(() =>
             host.SeedDevelopmentDatabaseAsync(TestContext.Current.CancellationToken));
     }
 
@@ -26,7 +26,7 @@ public class DatabaseSeederTests
     public async Task SeedDevelopmentDataAsync_WhenDbContextIsNull_ThrowsArgumentNullException()
     {
         var logger = NullLogger<DatabaseSeederTests>.Instance;
-        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+        await Should.ThrowAsync<ArgumentNullException>(() =>
             DatabaseSeeder.SeedDevelopmentDataAsync(null!, logger, TestContext.Current.CancellationToken));
     }
 
@@ -49,7 +49,7 @@ public class DatabaseSeederTests
         // Act & Assert (Should complete cleanly without throwing)
         var exception = await Record.ExceptionAsync(() =>
             mockHost.Object.SeedDevelopmentDatabaseAsync(TestContext.Current.CancellationToken));
-        Assert.Null(exception);
+        exception.ShouldBeNull();
     }
 
     [Fact]
@@ -80,54 +80,52 @@ public class DatabaseSeederTests
             .ThenInclude(a => a.Errors)
             .ToListAsync(TestContext.Current.CancellationToken);
 
-        Assert.NotEmpty(submissions);
-        Assert.Equal(4, submissions.Count);
+        submissions.ShouldNotBeEmpty();
+        submissions.Count.ShouldBe(4);
 
         // Check CPH 12/345/6789
         var cph12Submissions = submissions.Where(s => s.CountyParishHolding == "12/345/6789").ToList();
-        Assert.Equal(3, cph12Submissions.Count);
+        cph12Submissions.Count.ShouldBe(3);
 
         // Check errors seeded
         var errorSub = cph12Submissions.Single(s => s.Status == Statuses.Error);
-        Assert.Single(errorSub.Animals);
-        Assert.Equal(2, errorSub.Animals.First().Errors.Count);
+        errorSub.Animals.ShouldHaveSingleItem();
+        errorSub.Animals.First().Errors.Count.ShouldBe(2);
 
         // Check CPH 10/081/1234
         var cph10Sub = submissions.Single(s => s.CountyParishHolding == "10/081/1234");
-        Assert.Equal(Statuses.Submitted, cph10Sub.Status);
-        Assert.Equal("REG-MNBX4Q2A", cph10Sub.ClientReference);
+        cph10Sub.Status.ShouldBe(Statuses.Submitted);
+        cph10Sub.ClientReference.ShouldBe("REG-MNBX4Q2A");
 
         // Check sub1 details
         var sub1 = submissions.Single(s => s.ClientReference == "DEV-SUB-001");
-        Assert.Equal(Statuses.Complete, sub1.Status);
-        Assert.Equal("DEV-USER", sub1.SubmittedBy);
-        Assert.Equal(2, sub1.Animals.Count);
+        sub1.Status.ShouldBe(Statuses.Complete);
+        sub1.SubmittedBy.ShouldBe("DEV-USER");
+        sub1.Animals.Count.ShouldBe(2);
         var animal1 = sub1.Animals.First(a => a.EarTag == "UK 12 3456 000001");
-        Assert.Equal("Limousin", animal1.Breed);
-        Assert.Equal("female", animal1.Sex);
-        Assert.Equal("natural", animal1.DamType);
-        Assert.Equal("UK 12 3456 000099", animal1.DamGeneticEarTag);
-        Assert.Equal("UK 12 3456 000088", animal1.SireEarTag);
-        Assert.Equal("Highland Bull", animal1.SireName);
-        Assert.Equal(new DateOnly(2025, 3, 15), animal1.DateBirth);
+        animal1.Breed.ShouldBe("Limousin");
+        animal1.Sex.ShouldBe("female");
+        animal1.DamType.ShouldBe("natural");
+        animal1.DamGeneticEarTag.ShouldBe("UK 12 3456 000099");
+        animal1.SireEarTag.ShouldBe("UK 12 3456 000088");
+        animal1.SireName.ShouldBe("Highland Bull");
+        animal1.DateBirth.ShouldBe(new DateOnly(2025, 3, 15));
 
         // Check sub2 details
         var sub2 = submissions.Single(s => s.ClientReference == "DEV-SUB-002");
-        Assert.Equal(Statuses.Submitted, sub2.Status);
-        Assert.Single(sub2.Animals);
+        sub2.Status.ShouldBe(Statuses.Submitted);
+        sub2.Animals.ShouldHaveSingleItem();
         var animal3 = sub2.Animals.First();
-        Assert.Equal("surrogate", animal3.DamType);
-        Assert.Equal("UK 12 3456 000090", animal3.DamGeneticEarTag);
-        Assert.Equal("UK 12 3456 000091", animal3.DamSurrogateEarTag);
-        Assert.Equal("Angus Premier", animal3.SireName);
+        animal3.DamType.ShouldBe("surrogate");
+        animal3.DamGeneticEarTag.ShouldBe("UK 12 3456 000090");
+        animal3.DamSurrogateEarTag.ShouldBe("UK 12 3456 000091");
+        animal3.SireName.ShouldBe("Angus Premier");
 
         // Check sub3 errors
         var sub3 = submissions.Single(s => s.ClientReference == "DEV-SUB-003");
         var errorAnimal = sub3.Animals.First();
-        Assert.Contains(errorAnimal.Errors, e => e.ErrorCode == "ERR_DAM_NOT_FOUND" && e.ErrorText.Contains("CTS"));
-        Assert.Contains(
-            errorAnimal.Errors,
-            e => e.ErrorCode == "ERR_INVALID_DOB" && e.ErrorText.Contains("current date"));
+        errorAnimal.Errors.ShouldContain(e => e.ErrorCode == "ERR_DAM_NOT_FOUND" && e.ErrorText.Contains("CTS"));
+        errorAnimal.Errors.ShouldContain(e => e.ErrorCode == "ERR_INVALID_DOB" && e.ErrorText.Contains("current date"));
     }
 
     [Fact]
@@ -158,8 +156,8 @@ public class DatabaseSeederTests
 
         // Assert
         var submissions = await context.Set<Submission>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Single(submissions);
-        Assert.Equal("EXISTING-01", submissions[0].ClientReference);
+        submissions.ShouldHaveSingleItem();
+        submissions[0].ClientReference.ShouldBe("EXISTING-01");
     }
 
     [Fact]
@@ -188,7 +186,7 @@ public class DatabaseSeederTests
         // Assert
         await using var context = hostServices.GetRequiredService<CattleDbContext>();
         var submissions = await context.Set<Submission>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.NotEmpty(submissions);
+        submissions.ShouldNotBeEmpty();
     }
 
     [Theory]
@@ -221,7 +219,7 @@ public class DatabaseSeederTests
         // Assert
         await using var context = hostServices.GetRequiredService<CattleDbContext>();
         var submissions = await context.Set<Submission>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Empty(submissions);
+        submissions.ShouldBeEmpty();
     }
 
     [Fact]
@@ -249,6 +247,6 @@ public class DatabaseSeederTests
         // Act & Assert (Should complete without throwing exception)
         var exception = await Record.ExceptionAsync(() =>
             mockHost.Object.SeedDevelopmentDatabaseAsync(TestContext.Current.CancellationToken));
-        Assert.Null(exception);
+        exception.ShouldBeNull();
     }
 }

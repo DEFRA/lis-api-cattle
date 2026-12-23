@@ -45,7 +45,7 @@ public sealed class HealthServiceTests : IDisposable
             Options.Create(new AwsMessagingOptions()));
 
         // Assert
-        Assert.Throws<ArgumentNullException>(act);
+        Should.Throw<ArgumentNullException>(act);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public sealed class HealthServiceTests : IDisposable
             Options.Create(new AwsMessagingOptions()));
 
         // Assert
-        Assert.Throws<ArgumentNullException>(act);
+        Should.Throw<ArgumentNullException>(act);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class HealthServiceTests : IDisposable
             Options.Create(new AwsMessagingOptions()));
 
         // Assert
-        Assert.Throws<ArgumentNullException>(act);
+        Should.Throw<ArgumentNullException>(act);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public sealed class HealthServiceTests : IDisposable
             awsOptions);
 
         // Assert
-        Assert.Throws<ArgumentNullException>(act);
+        Should.Throw<ArgumentNullException>(act);
     }
 
     [Fact]
@@ -109,8 +109,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = await service.CheckDatabaseHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Contains("healthy", result.Description, StringComparison.OrdinalIgnoreCase);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Description!.ShouldContain("healthy", Case.Insensitive);
     }
 
     [Fact]
@@ -129,11 +129,10 @@ public sealed class HealthServiceTests : IDisposable
         var result = await service.CheckDatabaseHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
 
-        Assert.True(
-            result.Description?.Contains("Database health check failed", StringComparison.OrdinalIgnoreCase) == true ||
-            result.Description?.Contains("Cannot connect", StringComparison.OrdinalIgnoreCase) == true);
+        (result.Description?.Contains("Database health check failed", StringComparison.OrdinalIgnoreCase) == true ||
+            result.Description?.Contains("Cannot connect", StringComparison.OrdinalIgnoreCase) == true).ShouldBeTrue();
     }
 
     [Fact]
@@ -153,11 +152,10 @@ public sealed class HealthServiceTests : IDisposable
         var result = await service.CheckDatabaseHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
 
-        Assert.True(
-            result.Description?.Contains("timed out", StringComparison.OrdinalIgnoreCase) == true ||
-            result.Description?.Contains("failed", StringComparison.OrdinalIgnoreCase) == true);
+        (result.Description?.Contains("timed out", StringComparison.OrdinalIgnoreCase) == true ||
+            result.Description?.Contains("failed", StringComparison.OrdinalIgnoreCase) == true).ShouldBeTrue();
     }
 
     [Fact]
@@ -172,8 +170,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Contains("skipped", result.Description, StringComparison.OrdinalIgnoreCase);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Description!.ShouldContain("skipped", Case.Insensitive);
 
         mockSqs.Verify(
             s => s.ListQueuesAsync(It.IsAny<ListQueuesRequest>(), It.IsAny<CancellationToken>()),
@@ -204,10 +202,10 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.NotNull(result.Data);
-        Assert.Equal(queueUrl, result.Data["queueUrl"]);
-        Assert.Equal(42, result.Data["approximateNumberOfMessages"]);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Data.ShouldNotBeNull();
+        result.Data["queueUrl"].ShouldBe(queueUrl);
+        result.Data["approximateNumberOfMessages"].ShouldBe(42);
     }
 
     [Fact]
@@ -234,8 +232,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("The specified queue does not exist", result.Description);
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
+        result.Description!.ShouldContain("The specified queue does not exist", Case.Sensitive);
         mockSqs.Verify(
             s => s.CreateQueueAsync(It.IsAny<CreateQueueRequest>(), It.IsAny<CancellationToken>()),
             Times.Never);
@@ -283,8 +281,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Equal(resolvedUrl, result.Data?["queueUrl"]);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        (result.Data?["queueUrl"]).ShouldBe(resolvedUrl);
     }
 
     [Fact]
@@ -323,8 +321,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Equal(resolvedUrl, result.Data?["queueUrl"]);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        (result.Data?["queueUrl"]).ShouldBe(resolvedUrl);
     }
 
     [Fact]
@@ -344,8 +342,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("Queue not accessible", result.Description);
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
+        result.Description!.ShouldContain("Queue not accessible", Case.Sensitive);
     }
 
     [Fact]
@@ -365,11 +363,11 @@ public sealed class HealthServiceTests : IDisposable
         var healthCheckResponse = await service.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Status);
-        Assert.Equal(3, healthCheckResponse.Entries.Count);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:registration"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["queue:move"].Status);
+        healthCheckResponse.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        healthCheckResponse.Entries.Count.ShouldBe(3);
+        healthCheckResponse.Entries["database"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        healthCheckResponse.Entries["queue:registration"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        healthCheckResponse.Entries["queue:move"].Status.ShouldBe(nameof(HealthStatus.Healthy));
     }
 
     [Fact]
@@ -389,9 +387,9 @@ public sealed class HealthServiceTests : IDisposable
         var healthCheckResponse = await service.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), healthCheckResponse.Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), healthCheckResponse.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Unhealthy), healthCheckResponse.Entries["queue:registration"].Status);
+        healthCheckResponse.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
+        healthCheckResponse.Entries["database"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        healthCheckResponse.Entries["queue:registration"].Status.ShouldBe(nameof(HealthStatus.Unhealthy));
     }
 
     [Fact]
@@ -417,8 +415,8 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
-        Assert.Contains("timed out", result.Description, StringComparison.OrdinalIgnoreCase);
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
+        result.Description!.ShouldContain("timed out", Case.Insensitive);
     }
 
     [Fact]
@@ -444,10 +442,10 @@ public sealed class HealthServiceTests : IDisposable
         var response = await service.CheckHealthAsync(TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Degraded), response.Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["database"].Status);
-        Assert.Equal(nameof(HealthStatus.Healthy), response.Entries["queue:registration"].Status);
-        Assert.Equal(nameof(HealthStatus.Degraded), response.Entries["queue:cads-notifications"].Status);
+        response.Status.ShouldBe(nameof(HealthStatus.Degraded));
+        response.Entries["database"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        response.Entries["queue:registration"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        response.Entries["queue:cads-notifications"].Status.ShouldBe(nameof(HealthStatus.Degraded));
     }
 
     [Fact]
@@ -473,9 +471,9 @@ public sealed class HealthServiceTests : IDisposable
         var result = (await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken))["queue:registration"];
 
         // Assert
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.NotNull(result.Data);
-        Assert.Equal(0, result.Data["approximateNumberOfMessages"]);
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Data.ShouldNotBeNull();
+        result.Data["approximateNumberOfMessages"].ShouldBe(0);
     }
 
     [Fact]
@@ -499,12 +497,12 @@ public sealed class HealthServiceTests : IDisposable
 
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["queue:move", "queue:registration"], results.Keys.Order());
-        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:move"].Status);
-        Assert.Equal(moveQueueUrl, results["queue:move"].Data!["queueUrl"]);
-        Assert.Equal(3, results["queue:move"].Data!["approximateNumberOfMessages"]);
-        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:registration"].Status);
-        Assert.Contains("skipped", results["queue:registration"].Description, StringComparison.OrdinalIgnoreCase);
+        results.Keys.Order().ShouldBe(["queue:move", "queue:registration"]);
+        results["queue:move"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        results["queue:move"].Data!["queueUrl"].ShouldBe(moveQueueUrl);
+        results["queue:move"].Data!["approximateNumberOfMessages"].ShouldBe(3);
+        results["queue:registration"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        results["queue:registration"].Description!.ShouldContain("skipped", Case.Insensitive);
     }
 
     [Fact]
@@ -534,9 +532,9 @@ public sealed class HealthServiceTests : IDisposable
 
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(nameof(HealthStatus.Healthy), results["queue:registration"].Status);
-        Assert.Equal(nameof(HealthStatus.Unhealthy), results["queue:move"].Status);
-        Assert.Equal(moveQueueUrl, results["queue:move"].Data!["queueUrl"]);
+        results["queue:registration"].Status.ShouldBe(nameof(HealthStatus.Healthy));
+        results["queue:move"].Status.ShouldBe(nameof(HealthStatus.Unhealthy));
+        results["queue:move"].Data!["queueUrl"].ShouldBe(moveQueueUrl);
     }
 
     [Fact]
@@ -555,8 +553,8 @@ public sealed class HealthServiceTests : IDisposable
 
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(["queue:death", "queue:move", "queue:registration"], results.Keys.Order());
-        Assert.Equal(deathQueueUrl, results["queue:death"].Data!["queueUrl"]);
+        results.Keys.Order().ShouldBe(["queue:death", "queue:move", "queue:registration"]);
+        results["queue:death"].Data!["queueUrl"].ShouldBe(deathQueueUrl);
     }
 
     [Theory]
@@ -579,11 +577,11 @@ public sealed class HealthServiceTests : IDisposable
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
         var move = results["queue:move"];
-        Assert.Equal(expectedStatus, move.Status);
-        Assert.Equal(moveQueueUrl, move.Data!["queueUrl"]);
-        Assert.Equal(7, move.Data["approximateNumberOfMessages"]);
-        Assert.Equal(moveDlqUrl, move.Data["deadLetterQueueUrl"]);
-        Assert.Equal(int.Parse(deadLetterCount, System.Globalization.CultureInfo.InvariantCulture), move.Data["deadLetterApproximateNumberOfMessages"]);
+        move.Status.ShouldBe(expectedStatus);
+        move.Data!["queueUrl"].ShouldBe(moveQueueUrl);
+        move.Data["approximateNumberOfMessages"].ShouldBe(7);
+        move.Data["deadLetterQueueUrl"].ShouldBe(moveDlqUrl);
+        move.Data["deadLetterApproximateNumberOfMessages"].ShouldBe(int.Parse(deadLetterCount, System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [Fact]
@@ -606,8 +604,8 @@ public sealed class HealthServiceTests : IDisposable
 
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(nameof(HealthStatus.Degraded), results["queue:move"].Status);
-        Assert.Contains("dead-letter queue could not be checked", results["queue:move"].Description, StringComparison.Ordinal);
+        results["queue:move"].Status.ShouldBe(nameof(HealthStatus.Degraded));
+        results["queue:move"].Description!.ShouldContain("dead-letter queue could not be checked", Case.Sensitive);
     }
 
     [Fact]
@@ -630,7 +628,7 @@ public sealed class HealthServiceTests : IDisposable
 
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(nameof(HealthStatus.Unhealthy), results["queue:move"].Status);
+        results["queue:move"].Status.ShouldBe(nameof(HealthStatus.Unhealthy));
     }
 
     [Fact]
@@ -646,9 +644,9 @@ public sealed class HealthServiceTests : IDisposable
         var results = await service.CheckBundleQueuesHealthAsync(TestContext.Current.CancellationToken);
 
         var cads = results["queue:cads-notifications"];
-        Assert.Equal(nameof(HealthStatus.Degraded), cads.Status);
-        Assert.Equal(4, cads.Data!["deadLetterApproximateNumberOfMessages"]);
-        Assert.Contains("queue:move", results.Keys);
+        cads.Status.ShouldBe(nameof(HealthStatus.Degraded));
+        cads.Data!["deadLetterApproximateNumberOfMessages"].ShouldBe(4);
+        results.Keys.ShouldContain("queue:move");
     }
 
     public void Dispose()

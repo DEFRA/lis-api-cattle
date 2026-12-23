@@ -51,8 +51,8 @@ public class OpenApiConfigurationTests
 
         using var document = await GetDocumentAsync(app.GetTestClient(), "v1");
 
-        Assert.Equal(["/v1/public"], PathsOf(document));
-        Assert.Equal("LIS Cattle API", document.RootElement.GetProperty("info").GetProperty("title").GetString());
+        PathsOf(document).ShouldBe(["/v1/public"]);
+        document.RootElement.GetProperty("info").GetProperty("title").GetString().ShouldBe("LIS Cattle API");
     }
 
     [Fact]
@@ -62,11 +62,11 @@ public class OpenApiConfigurationTests
 
         using var document = await GetDocumentAsync(app.GetAuthenticatedTestClient(), "v1-internal");
 
-        Assert.Equal(["/neutral", "/v1/internal", "/v1/public"], PathsOf(document).Order());
+        PathsOf(document).Order().ShouldBe(["/neutral", "/v1/internal", "/v1/public"]);
         var info = document.RootElement.GetProperty("info");
-        Assert.Equal("LIS Cattle API (internal)", info.GetProperty("title").GetString());
-        Assert.Equal("1.0", info.GetProperty("version").GetString());
-        Assert.True(document.RootElement.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("ApiKey", out _));
+        info.GetProperty("title").GetString().ShouldBe("LIS Cattle API (internal)");
+        info.GetProperty("version").GetString().ShouldBe("1.0");
+        document.RootElement.GetProperty("components").GetProperty("securitySchemes").TryGetProperty("ApiKey", out _).ShouldBeTrue();
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public class OpenApiConfigurationTests
 
         var response = await app.GetTestClient().GetAsync("/openapi/v1-internal.json", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Theory]
@@ -90,7 +90,7 @@ public class OpenApiConfigurationTests
         var response = await app.GetAuthenticatedTestClient()
             .GetAsync($"/openapi/{documentName}.json", TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class OpenApiConfigurationTests
         using var publicDocument = await GetDocumentAsync(app.GetTestClient(), "v1");
         using var internalDocument = await GetDocumentAsync(app.GetAuthenticatedTestClient(), "v1-internal");
 
-        Assert.Equal(PublicCattleApiOperations.Order(), OperationIdsOf(publicDocument).Order());
-        Assert.Subset(OperationIdsOf(internalDocument).ToHashSet(), PublicCattleApiOperations.ToHashSet());
+        OperationIdsOf(publicDocument).Order().ShouldBe(PublicCattleApiOperations.Order());
+        PublicCattleApiOperations.ToHashSet().ShouldBeSubsetOf(OperationIdsOf(internalDocument).ToHashSet());
     }
 
     [Fact]
@@ -123,9 +123,7 @@ public class OpenApiConfigurationTests
             .GetProperty("parameters")
             .EnumerateArray()
             .Single(parameter => parameter.GetProperty("name").GetString() == "status");
-        Assert.Equal(
-            ["NEW", "CANCELLED", "USED", "DEAD"],
-            status.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+        status.GetProperty("schema").GetProperty("enum").EnumerateArray().Select(value => value.GetString()).ShouldBe(["NEW", "CANCELLED", "USED", "DEAD"]);
     }
 
     [Theory]
@@ -139,11 +137,11 @@ public class OpenApiConfigurationTests
 
         var response = await client.GetAsync("/scalar/v1", TestContext.Current.CancellationToken);
 
-        Assert.Equal(expectedStatus, response.StatusCode);
+        response.StatusCode.ShouldBe(expectedStatus);
         using var publicDocument = await GetDocumentAsync(client, "v1");
         using var internalDocument = await GetDocumentAsync(app.GetAuthenticatedTestClient(), "v1-internal");
-        Assert.NotEmpty(PathsOf(publicDocument));
-        Assert.NotEmpty(PathsOf(internalDocument));
+        PathsOf(publicDocument).ShouldNotBeEmpty();
+        PathsOf(internalDocument).ShouldNotBeEmpty();
     }
 
     private static async Task<WebApplication> StartTestAppAsync(string environment = "Production")

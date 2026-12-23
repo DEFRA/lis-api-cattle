@@ -26,10 +26,10 @@ public class MessagingServiceCollectionExtensionsTests
         // Assert
         using var provider = services.BuildServiceProvider();
         var configuration = provider.GetRequiredService<IMessageConfiguration>();
-        Assert.Single(services, d => d.ServiceType == typeof(IMessageConfiguration));
-        Assert.NotNull(configuration.GetPublisherMapping(typeof(RegistrationBundleMessage)));
-        Assert.NotNull(configuration.GetPublisherMapping(typeof(MoveBundleMessage)));
-        Assert.Single(configuration.SerializationCallbacks);
-        Assert.Equal(MessagingServiceCollectionExtensions.MessageSource, configuration.Source);
+        services.Where(d => d.ServiceType == typeof(IMessageConfiguration)).ShouldHaveSingleItem();
+        configuration.GetPublisherMapping(typeof(RegistrationBundleMessage)).ShouldNotBeNull();
+        configuration.GetPublisherMapping(typeof(MoveBundleMessage)).ShouldNotBeNull();
+        configuration.SerializationCallbacks.ShouldHaveSingleItem();
+        configuration.Source.ShouldBe(MessagingServiceCollectionExtensions.MessageSource);
     }
 }

@@ -31,7 +31,7 @@ public class HealthEndpointsTests
         var returned = app.MapHealthEndpoints();
 
         // Assert
-        Assert.NotNull(returned);
+        returned.ShouldNotBeNull();
     }
 
     [Fact]
@@ -55,28 +55,16 @@ public class HealthEndpointsTests
 
         // Assert
         var healthEndpoint = endpoints.Single(e => e.RoutePattern.RawText == "/health");
-        Assert.Equal("/health", healthEndpoint.RoutePattern.RawText);
-        Assert.Equal(
-            OpenApiMetadata.GetHealthRoute.Summary,
-            healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()?.Summary);
-        Assert.Equal(
-            OpenApiMetadata.GetHealthRoute.Description,
-            healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointDescriptionMetadata>()?.Description);
-        Assert.Contains(
-            OpenApiMetadata.Tag,
-            healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.ITagsMetadata>()!.Tags);
+        healthEndpoint.RoutePattern.RawText.ShouldBe("/health");
+        (healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()?.Summary).ShouldBe(OpenApiMetadata.GetHealthRoute.Summary);
+        (healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointDescriptionMetadata>()?.Description).ShouldBe(OpenApiMetadata.GetHealthRoute.Description);
+        healthEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.ITagsMetadata>()!.Tags.ShouldContain(OpenApiMetadata.Tag);
 
         var detailedEndpoint = endpoints.Single(e => e.RoutePattern.RawText == "/health/detailed");
-        Assert.Equal("/health/detailed", detailedEndpoint.RoutePattern.RawText);
-        Assert.Equal(
-            OpenApiMetadata.GetDetailedHealthRoute.Summary,
-            detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()?.Summary);
-        Assert.Equal(
-            OpenApiMetadata.GetDetailedHealthRoute.Description,
-            detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointDescriptionMetadata>()?.Description);
-        Assert.Contains(
-            OpenApiMetadata.Tag,
-            detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.ITagsMetadata>()!.Tags);
+        detailedEndpoint.RoutePattern.RawText.ShouldBe("/health/detailed");
+        (detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointSummaryMetadata>()?.Summary).ShouldBe(OpenApiMetadata.GetDetailedHealthRoute.Summary);
+        (detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.IEndpointDescriptionMetadata>()?.Description).ShouldBe(OpenApiMetadata.GetDetailedHealthRoute.Description);
+        detailedEndpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Metadata.ITagsMetadata>()!.Tags.ShouldContain(OpenApiMetadata.Tag);
     }
 
     [Fact]
@@ -99,12 +87,12 @@ public class HealthEndpointsTests
         var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result =
             await response.Content.ReadFromJsonAsync<HealthCheckResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Empty(result.Entries);
+        result.ShouldNotBeNull();
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Entries.ShouldBeEmpty();
     }
 
     [Theory]
@@ -130,12 +118,12 @@ public class HealthEndpointsTests
         var response = await client.GetAsync("/health", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result =
             await response.Content.ReadFromJsonAsync<HealthCheckResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
-        Assert.Empty(result.Entries);
+        result.ShouldNotBeNull();
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
+        result.Entries.ShouldBeEmpty();
     }
 
     [Fact]
@@ -170,11 +158,11 @@ public class HealthEndpointsTests
         var response = await client.GetAsync("/health/detailed", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var result =
             await response.Content.ReadFromJsonAsync<HealthCheckResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(nameof(HealthStatus.Healthy), result.Status);
+        result.ShouldNotBeNull();
+        result.Status.ShouldBe(nameof(HealthStatus.Healthy));
     }
 
     [Fact]
@@ -209,11 +197,11 @@ public class HealthEndpointsTests
         var response = await client.GetAsync("/health/detailed", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         var result =
             await response.Content.ReadFromJsonAsync<HealthCheckResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(nameof(HealthStatus.Unhealthy), result.Status);
+        result.ShouldNotBeNull();
+        result.Status.ShouldBe(nameof(HealthStatus.Unhealthy));
     }
 
     [Fact]
@@ -248,10 +236,10 @@ public class HealthEndpointsTests
         var response = await client.GetAsync("/health/detailed", TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
         var result =
             await response.Content.ReadFromJsonAsync<HealthCheckResponse>(TestContext.Current.CancellationToken);
-        Assert.NotNull(result);
-        Assert.Equal(HealthStatus.Degraded.ToString(), result.Status);
+        result.ShouldNotBeNull();
+        result.Status.ShouldBe(HealthStatus.Degraded.ToString());
     }
 }

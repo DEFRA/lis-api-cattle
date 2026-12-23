@@ -29,20 +29,20 @@ public class KrdsApiOptionsTests
         var options = new KrdsApiOptions();
 
         // Assert
-        Assert.Equal("KrdsApi", KrdsApiOptions.SectionName);
-        Assert.Equal(string.Empty, options.BaseUrl);
-        Assert.Equal(string.Empty, options.ClientId);
-        Assert.Equal(string.Empty, options.ClientSecret);
-        Assert.Null(options.GatewayApiKey);
-        Assert.Equal(60_000, options.GetHoldingDetailsTimeout);
-        Assert.Equal(60_000, options.SearchHoldingsTimeout);
-        Assert.Equal(60_000, options.GetUserAccountTimeout);
-        Assert.Equal(60_000, options.EnsureUserAccountTimeout);
-        Assert.Null(options.CircuitBreakerConsecutiveFailureThreshold);
-        Assert.Null(options.CircuitBreakerFailureRatio);
-        Assert.Null(options.CircuitBreakerSamplingDuration);
-        Assert.Equal(30_000, options.CircuitBreakerDurationOfBreak);
-        Assert.Null(options.CircuitBreakerMinimumThroughput);
+        KrdsApiOptions.SectionName.ShouldBe("KrdsApi");
+        options.BaseUrl.ShouldBe(string.Empty);
+        options.ClientId.ShouldBe(string.Empty);
+        options.ClientSecret.ShouldBe(string.Empty);
+        options.GatewayApiKey.ShouldBeNull();
+        options.GetHoldingDetailsTimeout.ShouldBe(60_000);
+        options.SearchHoldingsTimeout.ShouldBe(60_000);
+        options.GetUserAccountTimeout.ShouldBe(60_000);
+        options.EnsureUserAccountTimeout.ShouldBe(60_000);
+        options.CircuitBreakerConsecutiveFailureThreshold.ShouldBeNull();
+        options.CircuitBreakerFailureRatio.ShouldBeNull();
+        options.CircuitBreakerSamplingDuration.ShouldBeNull();
+        options.CircuitBreakerDurationOfBreak.ShouldBe(30_000);
+        options.CircuitBreakerMinimumThroughput.ShouldBeNull();
     }
 
     [Fact]
@@ -67,19 +67,19 @@ public class KrdsApiOptionsTests
         };
 
         // Assert
-        Assert.Equal("https://fake-service.test/krds/", options.BaseUrl);
-        Assert.Equal("test-client-id", options.ClientId);
-        Assert.Equal(ClientSecret, options.ClientSecret);
-        Assert.Equal(GatewayApiKey, options.GatewayApiKey);
-        Assert.Equal(30_000, options.GetHoldingDetailsTimeout);
-        Assert.Equal(40_000, options.SearchHoldingsTimeout);
-        Assert.Equal(50_000, options.GetUserAccountTimeout);
-        Assert.Equal(20_000, options.EnsureUserAccountTimeout);
-        Assert.Equal(5, options.CircuitBreakerConsecutiveFailureThreshold);
-        Assert.Equal(0.5, options.CircuitBreakerFailureRatio);
-        Assert.Equal(30_000, options.CircuitBreakerSamplingDuration);
-        Assert.Equal(30_000, options.CircuitBreakerDurationOfBreak);
-        Assert.Equal(2, options.CircuitBreakerMinimumThroughput);
+        options.BaseUrl.ShouldBe("https://fake-service.test/krds/");
+        options.ClientId.ShouldBe("test-client-id");
+        options.ClientSecret.ShouldBe(ClientSecret);
+        options.GatewayApiKey.ShouldBe(GatewayApiKey);
+        options.GetHoldingDetailsTimeout.ShouldBe(30_000);
+        options.SearchHoldingsTimeout.ShouldBe(40_000);
+        options.GetUserAccountTimeout.ShouldBe(50_000);
+        options.EnsureUserAccountTimeout.ShouldBe(20_000);
+        options.CircuitBreakerConsecutiveFailureThreshold.ShouldBe(5);
+        options.CircuitBreakerFailureRatio.ShouldBe(0.5);
+        options.CircuitBreakerSamplingDuration.ShouldBe(30_000);
+        options.CircuitBreakerDurationOfBreak.ShouldBe(30_000);
+        options.CircuitBreakerMinimumThroughput.ShouldBe(2);
     }
 
     [Fact]
@@ -100,8 +100,8 @@ public class KrdsApiOptionsTests
         var isValid = Validator.TryValidateObject(options, context, validationResults, validateAllProperties: true);
 
         // Assert
-        Assert.True(isValid);
-        Assert.Empty(validationResults);
+        isValid.ShouldBeTrue();
+        validationResults.ShouldBeEmpty();
     }
 
     [Theory]
@@ -123,8 +123,8 @@ public class KrdsApiOptionsTests
         var isValid = Validator.TryValidateObject(options, context, validationResults, validateAllProperties: true);
 
         // Assert
-        Assert.False(isValid);
-        Assert.NotEmpty(validationResults);
+        isValid.ShouldBeFalse();
+        validationResults.ShouldNotBeEmpty();
     }
 
     [Fact]
@@ -139,19 +139,19 @@ public class KrdsApiOptionsTests
         var options = configuration.GetSection(KrdsApiOptions.SectionName).Get<KrdsApiOptions>();
 
         // Assert
-        Assert.NotNull(options);
-        Assert.Equal("http://lis-fake-service/krds/", options.BaseUrl);
-        Assert.Equal(string.Empty, options.ClientId);
-        Assert.Equal(string.Empty, options.ClientSecret);
-        Assert.Equal(60_000, options.GetHoldingDetailsTimeout);
-        Assert.Equal(60_000, options.SearchHoldingsTimeout);
-        Assert.Equal(60_000, options.GetUserAccountTimeout);
-        Assert.Equal(60_000, options.EnsureUserAccountTimeout);
-        Assert.Equal(5, options.CircuitBreakerConsecutiveFailureThreshold);
-        Assert.Equal(0.5, options.CircuitBreakerFailureRatio);
-        Assert.Equal(30_000, options.CircuitBreakerSamplingDuration);
-        Assert.Equal(30_000, options.CircuitBreakerDurationOfBreak);
-        Assert.Equal(10, options.CircuitBreakerMinimumThroughput);
+        options.ShouldNotBeNull();
+        options.BaseUrl.ShouldBe("http://lis-fake-service/krds/");
+        options.ClientId.ShouldBe(string.Empty);
+        options.ClientSecret.ShouldBe(string.Empty);
+        options.GetHoldingDetailsTimeout.ShouldBe(60_000);
+        options.SearchHoldingsTimeout.ShouldBe(60_000);
+        options.GetUserAccountTimeout.ShouldBe(60_000);
+        options.EnsureUserAccountTimeout.ShouldBe(60_000);
+        options.CircuitBreakerConsecutiveFailureThreshold.ShouldBe(5);
+        options.CircuitBreakerFailureRatio.ShouldBe(0.5);
+        options.CircuitBreakerSamplingDuration.ShouldBe(30_000);
+        options.CircuitBreakerDurationOfBreak.ShouldBe(30_000);
+        options.CircuitBreakerMinimumThroughput.ShouldBe(10);
     }
 
     [Fact]
@@ -167,18 +167,18 @@ public class KrdsApiOptionsTests
         var options = configuration.GetSection(KrdsApiOptions.SectionName).Get<KrdsApiOptions>();
 
         // Assert
-        Assert.NotNull(options);
-        Assert.Equal("http://localhost:3000/krds/", options.BaseUrl);
-        Assert.Equal("local-dev-krds-client", options.ClientId);
-        Assert.Equal("local-dev-krds-secret", options.ClientSecret);
-        Assert.Equal(60_000, options.GetHoldingDetailsTimeout);
-        Assert.Equal(60_000, options.SearchHoldingsTimeout);
-        Assert.Equal(60_000, options.GetUserAccountTimeout);
-        Assert.Equal(60_000, options.EnsureUserAccountTimeout);
-        Assert.Equal(5, options.CircuitBreakerConsecutiveFailureThreshold);
-        Assert.Equal(0.5, options.CircuitBreakerFailureRatio);
-        Assert.Equal(30_000, options.CircuitBreakerSamplingDuration);
-        Assert.Equal(30_000, options.CircuitBreakerDurationOfBreak);
-        Assert.Equal(10, options.CircuitBreakerMinimumThroughput);
+        options.ShouldNotBeNull();
+        options.BaseUrl.ShouldBe("http://localhost:3000/krds/");
+        options.ClientId.ShouldBe("local-dev-krds-client");
+        options.ClientSecret.ShouldBe("local-dev-krds-secret");
+        options.GetHoldingDetailsTimeout.ShouldBe(60_000);
+        options.SearchHoldingsTimeout.ShouldBe(60_000);
+        options.GetUserAccountTimeout.ShouldBe(60_000);
+        options.EnsureUserAccountTimeout.ShouldBe(60_000);
+        options.CircuitBreakerConsecutiveFailureThreshold.ShouldBe(5);
+        options.CircuitBreakerFailureRatio.ShouldBe(0.5);
+        options.CircuitBreakerSamplingDuration.ShouldBe(30_000);
+        options.CircuitBreakerDurationOfBreak.ShouldBe(30_000);
+        options.CircuitBreakerMinimumThroughput.ShouldBe(10);
     }
 }

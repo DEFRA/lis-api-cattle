@@ -37,7 +37,7 @@ public class MoveBundlePublisherTests
         await CreatePublisher(QueueUrl).PublishAsync(message, TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Same(message, published);
+        published.ShouldBeSameAs(message);
     }
 
     [Fact]
@@ -48,7 +48,7 @@ public class MoveBundlePublisherTests
             .ThrowsAsync(new AmazonSQSException("Service unavailable"));
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             CreatePublisher(QueueUrl).PublishAsync(Message(), TestContext.Current.CancellationToken));
     }
 
@@ -60,7 +60,7 @@ public class MoveBundlePublisherTests
             .ThrowsAsync(new HttpRequestException("Connection refused"));
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             CreatePublisher(QueueUrl).PublishAsync(Message(), TestContext.Current.CancellationToken));
     }
 
@@ -71,7 +71,7 @@ public class MoveBundlePublisherTests
         var publisher = CreatePublisher(string.Empty);
 
         // Act & Assert
-        await Assert.ThrowsAsync<ServiceUnavailableException>(() =>
+        await Should.ThrowAsync<ServiceUnavailableException>(() =>
             publisher.PublishAsync(Message(), TestContext.Current.CancellationToken));
         bus.Verify(b => b.PublishAsync(It.IsAny<MoveBundleMessage>(), It.IsAny<CancellationToken>()), Times.Never);
     }

@@ -36,29 +36,29 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementReasons.Move, journey.Reason);
-        Assert.Equal(Farm, journey.OffCph);
-        Assert.Equal(Moved, journey.OffDate);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Equal("keeper", journey.OffConfirmedBy);
-        Assert.Equal(clock.GetUtcNow(), journey.OffConfirmedAt);
-        Assert.Equal(clock.GetUtcNow(), journey.OffReportedAt);
-        Assert.Equal(await SubmissionIdAsync(message.SubmissionId), journey.OffSubmissionId);
-        Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
-        Assert.Null(journey.OnCph);
-        Assert.Null(journey.OnStatus);
+        journey.Reason.ShouldBe(MovementReasons.Move);
+        journey.OffCph.ShouldBe(Farm);
+        journey.OffDate.ShouldBe(Moved);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OffConfirmedBy.ShouldBe("keeper");
+        journey.OffConfirmedAt.ShouldBe(clock.GetUtcNow());
+        journey.OffReportedAt.ShouldBe(clock.GetUtcNow());
+        journey.OffSubmissionId.ShouldBe(await SubmissionIdAsync(message.SubmissionId));
+        journey.OffCtsStatus.ShouldBe(CtsStatuses.Pending);
+        journey.OnCph.ShouldBeNull();
+        journey.OnStatus.ShouldBeNull();
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Null(stored.CurrentCph);
-        Assert.Equal(Moved, stored.CurrentCphSince);
+        stored.CurrentCph.ShouldBeNull();
+        stored.CurrentCphSince.ShouldBe(Moved);
 
         var submission = await LoadSubmissionAsync(message.SubmissionId);
-        Assert.Equal(SubmissionTypes.Move, submission.Type);
-        Assert.Equal(Farm, submission.CountyParishHolding);
-        Assert.Equal(Statuses.Submitted, submission.Status);
-        Assert.Equal(Statuses.Submitted, Assert.Single(submission.Animals).Status);
+        submission.Type.ShouldBe(SubmissionTypes.Move);
+        submission.CountyParishHolding.ShouldBe(Farm);
+        submission.Status.ShouldBe(Statuses.Submitted);
+        submission.Animals.ShouldHaveSingleItem().Status.ShouldBe(Statuses.Submitted);
     }
 
     [Fact]
@@ -68,10 +68,10 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.AllRejected);
         await AssertRejectedAsync(MoveRuleCodes.NotOnHolding);
-        Assert.Empty(await JourneysAsync(animal.Id));
-        Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
+        (await JourneysAsync(animal.Id)).ShouldBeEmpty();
+        (await LoadAnimalAsync(animal.Id)).CurrentCph.ShouldBe(Buyer);
     }
 
     [Theory]
@@ -81,7 +81,7 @@ public class MoveBundleHandlerTests
     {
         var outcome = await Handle(Message(Farm, direction, "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.AllRejected);
         await AssertRejectedAsync(MoveRuleCodes.AnimalNotFound);
     }
 
@@ -92,19 +92,19 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(Farm, journey.OffCph);
-        Assert.Equal(MovementSideStatuses.Expected, journey.OffStatus);
-        Assert.Null(journey.OffConfirmedBy);
-        Assert.Null(journey.OffCtsStatus);
-        Assert.Equal(Buyer, journey.OnCph);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(CtsStatuses.Pending, journey.OnCtsStatus);
+        journey.OffCph.ShouldBe(Farm);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Expected);
+        journey.OffConfirmedBy.ShouldBeNull();
+        journey.OffCtsStatus.ShouldBeNull();
+        journey.OnCph.ShouldBe(Buyer);
+        journey.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OnCtsStatus.ShouldBe(CtsStatuses.Pending);
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Equal(Buyer, stored.CurrentCph);
-        Assert.Equal(Moved, stored.CurrentCphSince);
+        stored.CurrentCph.ShouldBe(Buyer);
+        stored.CurrentCphSince.ShouldBe(Moved);
     }
 
     [Fact]
@@ -116,14 +116,14 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(sellerReport);
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Equal(Moved.AddDays(-1), journey.OffDate);
-        Assert.Equal(await SubmissionIdAsync(sellerReport.SubmissionId), journey.OffSubmissionId);
-        Assert.Equal(CtsStatuses.Pending, journey.OffCtsStatus);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OffDate.ShouldBe(Moved.AddDays(-1));
+        journey.OffSubmissionId.ShouldBe(await SubmissionIdAsync(sellerReport.SubmissionId));
+        journey.OffCtsStatus.ShouldBe(CtsStatuses.Pending);
+        journey.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        (await LoadAnimalAsync(animal.Id)).CurrentCph.ShouldBe(Buyer);
     }
 
     [Fact]
@@ -136,14 +136,14 @@ public class MoveBundleHandlerTests
         await Handle(buyerReport);
 
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Equal(Buyer, journey.OnCph);
-        Assert.Equal(Moved.AddDays(1), journey.OnDate);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.Equal(await SubmissionIdAsync(buyerReport.SubmissionId), journey.OnSubmissionId);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OnCph.ShouldBe(Buyer);
+        journey.OnDate.ShouldBe(Moved.AddDays(1));
+        journey.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OnSubmissionId.ShouldBe(await SubmissionIdAsync(buyerReport.SubmissionId));
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.Equal(Buyer, stored.CurrentCph);
-        Assert.Equal(Moved.AddDays(1), stored.CurrentCphSince);
+        stored.CurrentCph.ShouldBe(Buyer);
+        stored.CurrentCphSince.ShouldBe(Moved.AddDays(1));
     }
 
     [Fact]
@@ -153,7 +153,7 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.AllRejected);
         await AssertRejectedAsync(MoveRuleCodes.AlreadyOnHolding);
     }
 
@@ -164,8 +164,8 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001", date: Born.AddDays(-30)));
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
-        Assert.Equal(Buyer, (await LoadAnimalAsync(animal.Id)).CurrentCph);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
+        (await LoadAnimalAsync(animal.Id)).CurrentCph.ShouldBe(Buyer);
     }
 
     [Fact]
@@ -175,21 +175,21 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001", reason: "death"));
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementReasons.Death, journey.Reason);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Null(journey.OnStatus);
+        journey.Reason.ShouldBe(MovementReasons.Death);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OnStatus.ShouldBeNull();
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.True(stored.IsDead);
-        Assert.Equal(Moved, stored.DateOfDeath);
-        Assert.Null(stored.CurrentCph);
+        stored.IsDead.ShouldBeTrue();
+        stored.DateOfDeath.ShouldBe(Moved);
+        stored.CurrentCph.ShouldBeNull();
 
         context.ChangeTracker.Clear();
         var earTag = await context.Set<EarTag>().SingleAsync(TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Dead, earTag.Status);
-        Assert.Equal("keeper", earTag.StatusChangedBy);
+        earTag.Status.ShouldBe(EarTagStatus.Dead);
+        earTag.StatusChangedBy.ShouldBe("keeper");
     }
 
     [Fact]
@@ -202,11 +202,11 @@ public class MoveBundleHandlerTests
         await Handle(message);
 
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.True(stored.IsDead);
-        Assert.Equal(Abattoir, stored.DeathCph);
-        Assert.Equal(Moved.AddDays(-1), stored.DateOfDeath);
-        Assert.Equal("fallen stock", stored.DeathReason);
-        Assert.Equal(Moved, (await SingleJourneyAsync(animal.Id)).OffDate);
+        stored.IsDead.ShouldBeTrue();
+        stored.DeathCph.ShouldBe(Abattoir);
+        stored.DateOfDeath.ShouldBe(Moved.AddDays(-1));
+        stored.DeathReason.ShouldBe("fallen stock");
+        (await SingleJourneyAsync(animal.Id)).OffDate.ShouldBe(Moved);
     }
 
     [Fact]
@@ -218,10 +218,10 @@ public class MoveBundleHandlerTests
         await Handle(Message(Farm, "off", "UK 12 3456 100001", reason: "death"));
 
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(MovementReasons.Death, journey.Reason);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OffStatus);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
-        Assert.True((await LoadAnimalAsync(animal.Id)).IsDead);
+        journey.Reason.ShouldBe(MovementReasons.Death);
+        journey.OffStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        journey.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
+        (await LoadAnimalAsync(animal.Id)).IsDead.ShouldBeTrue();
     }
 
     [Fact]
@@ -232,9 +232,9 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Farm, "off", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.AllRejected);
         var errors = await context.Set<SubmissionAnimalError>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Contains(errors, e => e.ErrorCode == MoveRuleCodes.AnimalDead);
+        errors.ShouldContain(e => e.ErrorCode == MoveRuleCodes.AnimalDead);
     }
 
     [Fact]
@@ -246,9 +246,9 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Buyer, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.AllRejected, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.AllRejected);
         var errors = await context.Set<SubmissionAnimalError>().ToListAsync(TestContext.Current.CancellationToken);
-        Assert.Contains(errors, e => e.ErrorCode == MoveRuleCodes.AnimalDead);
+        errors.ShouldContain(e => e.ErrorCode == MoveRuleCodes.AnimalDead);
     }
 
     [Fact]
@@ -259,13 +259,13 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(Message(Abattoir, "on", "UK 12 3456 100001"));
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var journey = await SingleJourneyAsync(animal.Id);
-        Assert.Equal(Abattoir, journey.OnCph);
-        Assert.Equal(MovementSideStatuses.Confirmed, journey.OnStatus);
+        journey.OnCph.ShouldBe(Abattoir);
+        journey.OnStatus.ShouldBe(MovementSideStatuses.Confirmed);
         var stored = await LoadAnimalAsync(animal.Id);
-        Assert.True(stored.IsDead);
-        Assert.Null(stored.CurrentCph);
+        stored.IsDead.ShouldBeTrue();
+        stored.CurrentCph.ShouldBeNull();
     }
 
     [Fact]
@@ -277,13 +277,13 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.Applied, outcome);
+        outcome.ShouldBe(MoveBundleOutcome.Applied);
         var submission = await LoadSubmissionAsync(message.SubmissionId);
-        Assert.Equal(3, submission.Animals.Count);
-        Assert.Single(submission.Animals, a => a.Status == Statuses.Submitted);
-        Assert.Single(submission.Animals, a => a.Errors.Any(e => e.ErrorCode == MoveRuleCodes.NotOnHolding));
-        Assert.Single(submission.Animals, a => a.Errors.Any(e => e.ErrorCode == ValidationRuleCodes.Ctws204));
-        Assert.Equal(Statuses.Submitted, submission.Status);
+        submission.Animals.Count.ShouldBe(3);
+        submission.Animals.Where(a => a.Status == Statuses.Submitted).ShouldHaveSingleItem();
+        submission.Animals.Where(a => a.Errors.Any(e => e.ErrorCode == MoveRuleCodes.NotOnHolding)).ShouldHaveSingleItem();
+        submission.Animals.Where(a => a.Errors.Any(e => e.ErrorCode == ValidationRuleCodes.Ctws204)).ShouldHaveSingleItem();
+        submission.Status.ShouldBe(Statuses.Submitted);
     }
 
     [Fact]
@@ -295,9 +295,9 @@ public class MoveBundleHandlerTests
 
         var outcome = await Handle(message);
 
-        Assert.Equal(MoveBundleOutcome.AlreadyApplied, outcome);
-        Assert.Single(await JourneysAsync(animal.Id));
-        Assert.Equal(1, await context.Set<Submission>().CountAsync(s => s.Type == SubmissionTypes.Move, TestContext.Current.CancellationToken));
+        outcome.ShouldBe(MoveBundleOutcome.AlreadyApplied);
+        (await JourneysAsync(animal.Id)).ShouldHaveSingleItem();
+        (await context.Set<Submission>().CountAsync(s => s.Type == SubmissionTypes.Move, TestContext.Current.CancellationToken)).ShouldBe(1);
     }
 
     /// <summary>A valid one-animal off bundle, for tests of the queue around the handler.</summary>
@@ -355,7 +355,7 @@ public class MoveBundleHandlerTests
             .ToListAsync(TestContext.Current.CancellationToken);
     }
 
-    private async Task<Movement> SingleJourneyAsync(long animalId) => Assert.Single(await JourneysAsync(animalId));
+    private async Task<Movement> SingleJourneyAsync(long animalId) => (await JourneysAsync(animalId)).ShouldHaveSingleItem();
 
     private async Task<Animal> LoadAnimalAsync(long id)
     {
@@ -378,10 +378,10 @@ public class MoveBundleHandlerTests
         var submission = await context.Set<Submission>()
             .Include(s => s.Animals).ThenInclude(a => a.Errors)
             .SingleAsync(s => s.Type == SubmissionTypes.Move, TestContext.Current.CancellationToken);
-        var item = Assert.Single(submission.Animals);
-        Assert.Equal(Statuses.Error, item.Status);
-        Assert.Equal(code, Assert.Single(item.Errors).ErrorCode);
-        Assert.Equal(Statuses.Error, submission.Status);
+        var item = submission.Animals.ShouldHaveSingleItem();
+        item.Status.ShouldBe(Statuses.Error);
+        item.Errors.ShouldHaveSingleItem().ErrorCode.ShouldBe(code);
+        submission.Status.ShouldBe(Statuses.Error);
     }
 
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider

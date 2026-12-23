@@ -46,16 +46,16 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
 
         // Assert
         await WaitUntilAsync(() => Task.FromResult(cads.Requests.Count > 0));
-        var request = Assert.Single(cads.Requests);
-        Assert.Equal(HttpMethod.Post, request.Method);
-        Assert.Equal("/cads/api/v1/births", request.RequestUri!.AbsolutePath);
-        Assert.Equal([births.SubmissionId.ToString()], request.Headers.GetValues(CadsClient.IdempotencyKeyHeader));
-        Assert.Equal(["corr-cads"], request.Headers.GetValues(CorrelationIdContext.HeaderName));
-        Assert.Equal("Basic", request.Headers.Authorization!.Scheme);
+        var request = cads.Requests.ShouldHaveSingleItem();
+        request.Method.ShouldBe(HttpMethod.Post);
+        request.RequestUri!.AbsolutePath.ShouldBe("/cads/api/v1/births");
+        request.Headers.GetValues(CadsClient.IdempotencyKeyHeader).ShouldBe([births.SubmissionId.ToString()]);
+        request.Headers.GetValues(CorrelationIdContext.HeaderName).ShouldBe(["corr-cads"]);
+        request.Headers.Authorization!.Scheme.ShouldBe("Basic");
 
-        using var body = JsonDocument.Parse(Assert.Single(cads.RequestBodies)!);
-        Assert.Equal(births.SubmissionId, body.RootElement.GetProperty("submissionId").GetGuid());
-        Assert.Equal("UK123456100001", body.RootElement.GetProperty("births")[0].GetProperty("earTag").GetString());
+        using var body = JsonDocument.Parse(cads.RequestBodies.ShouldHaveSingleItem()!);
+        body.RootElement.GetProperty("submissionId").GetGuid().ShouldBe(births.SubmissionId);
+        body.RootElement.GetProperty("births")[0].GetProperty("earTag").GetString().ShouldBe("UK123456100001");
 
         await WaitUntilAsync(async () => await localStack.CountMessagesAsync(queueUrl) == 0);
         await host.StopAsync(TestContext.Current.CancellationToken);
@@ -84,8 +84,8 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
 
         // Assert
         await WaitUntilAsync(async () => cads.Requests.Count == 2 && await localStack.CountMessagesAsync(queueUrl) == 0);
-        Assert.All(cads.Requests, r => Assert.Equal("/cads/api/v1/moves", r.RequestUri!.AbsolutePath));
-        Assert.Equal(0, await localStack.CountMessagesAsync(deadLetterQueueUrl));
+        cads.Requests.ShouldAllBe(r => r.RequestUri!.AbsolutePath == "/cads/api/v1/moves");
+        (await localStack.CountMessagesAsync(deadLetterQueueUrl)).ShouldBe(0);
 
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
@@ -119,7 +119,7 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
         {
             if (DateTime.UtcNow > until)
             {
-                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+                throw new ShouldAssertException($"The condition was not met within {Deadline.TotalSeconds} seconds.");
             }
 
             await Task.Delay(250, TestContext.Current.CancellationToken);
