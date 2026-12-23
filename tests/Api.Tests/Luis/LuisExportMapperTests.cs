@@ -10,8 +10,9 @@ using Defra.Livestock.Integrations.Luis.Export;
 
 public class LuisExportMapperTests
 {
-    private static LuisExportResponse Page =>
-        JsonSerializer.Deserialize<LuisExportResponse>(LuisSamples.PageJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web);
+
+    private static LuisExportResponse Page => JsonSerializer.Deserialize<LuisExportResponse>(LuisSamples.PageJson, SerializerOptions)!;
 
     [Fact]
     public void ToMessages_MapsEachRecordWithWhatLisKeeps()
