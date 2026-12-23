@@ -120,6 +120,46 @@ public class CattleServiceTests
         Assert.Equal("genetic", geneticOnly.DamType);
     }
 
+    [Fact]
+    public async Task GetCattleDetailsAsync_ListsTheCowsCalves_OldestFirst_WithTheirAgeSexAndStatus()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = new FixedClock(new DateTimeOffset(2026, 12, 19, 9, 0, 0, TimeSpan.Zero));
+        var cows = new CattleService(context, clock);
+        var submission = new Submission("ref1", "12/345/6789", "user1");
+        await StoreAnimalAsync(submission, "UK123456700001", "12/345/6789", new DateOnly(2020, 4, 1), sex: "Female");
+        await StoreCalfAsync(submission, "UK123456700003", new DateOnly(2026, 3, 20), "Female", surrogateTag: "UK123456700001", geneticTag: "UK123456700099");
+        await StoreCalfAsync(submission, "UK123456700002", new DateOnly(2025, 1, 15), "Male", geneticTag: "UK123456700001", then: calf =>
+        {
+            calf.StartProcessing("lis", DateTimeOffset.UtcNow);
+            calf.Activate("lis", DateTimeOffset.UtcNow);
+            calf.RecordDeath(new DateOnly(2025, 6, 14), DateTimeOffset.UtcNow);
+        });
+        await StoreCalfAsync(submission, "UK123456700004", null, null, geneticTag: "UK123456700001");
+        await StoreCalfAsync(submission, "UK123456700005", new DateOnly(2026, 5, 1), "Female", geneticTag: "UK123456700098");
+
+        var details = await cows.GetCattleDetailsAsync("UK123456700001", ct);
+
+        Assert.Equal(
+            [
+                ("UK123456700004", (DateOnly?)null, (int?)null, "Alive", (DateOnly?)null, "Unknown", "New", "genetic"),
+                ("UK123456700002", new DateOnly(2025, 1, 15), 4, "Dead", new DateOnly(2025, 6, 14), "Male", "Active", "genetic"), // died at 4 months
+                ("UK123456700003", new DateOnly(2026, 3, 20), 8, "Alive", null, "Female", "New", "surrogate"),
+            ],
+            details.Calves.Select(c => (c.EarTag, c.DateBirth, c.AgeInMonths, c.State, c.DateDeath, c.Sex, c.Status, c.DamType)));
+    }
+
+    [Fact]
+    public async Task GetCattleDetailsAsync_ListsNoCalves_WhenTheAnimalHasNone()
+    {
+        var submission = new Submission("ref1", "12/345/6789", "user1");
+        await StoreAnimalAsync(submission, "UK123456700001", "12/345/6789", new DateOnly(2026, 3, 1));
+
+        var details = await service.GetCattleDetailsAsync("UK123456700001", TestContext.Current.CancellationToken);
+
+        Assert.Empty(details.Calves);
+    }
+
     [Theory]
     [InlineData("UK999999900001")]
     [InlineData(" ")]
@@ -318,6 +358,36 @@ public class CattleServiceTests
         context.Set<Animal>().Add(animal);
         await context.SaveChangesAsync(TestContext.Current.CancellationToken);
         return animal;
+    }
+
+    // A calf declaring its dams by tag, as registered; not linked to their records (the in-memory provider has no
+    // registration flow), so it is found by the dam's tag.
+    private async Task StoreCalfAsync(
+        Submission submission,
+        string earTag,
+        DateOnly? born,
+        string? sex,
+        string? geneticTag = null,
+        string? surrogateTag = null,
+        Action<Animal>? then = null)
+    {
+        var submissionAnimal = submission.AddAnimal(
+            earTag,
+            dateBirth: born,
+            sex: sex,
+            damType: surrogateTag is null ? "Natural" : "Surrogate",
+            damGeneticEarTag: geneticTag,
+            damSurrogateEarTag: surrogateTag);
+        var calf = new Animal(submissionAnimal, earTag, sexId: Sex.IdFor(sex) ?? Sex.UnknownId);
+        then?.Invoke(calf);
+        context.Set<SubmissionAnimal>().Add(submissionAnimal);
+        context.Set<Animal>().Add(calf);
+        await context.SaveChangesAsync(TestContext.Current.CancellationToken);
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     private class TestDbContext(DbContextOptions<TestDbContext> options)

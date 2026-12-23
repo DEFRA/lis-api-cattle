@@ -99,6 +99,26 @@ internal static class AnimalLineage
         animals.FindCalvesAsync(damEarTag, includeSurrogate ? DamsAndSurrogates : Dams, cancellationToken);
 
     /// <summary>
+    /// Finds the calves of a dam LIS already holds: those linked to her record, and any declaring one of her tags that
+    /// are not linked yet. Saves looking her up again when the caller has her.
+    /// </summary>
+    /// <param name="animals">The query to search (the caller chooses tracking and includes).</param>
+    /// <param name="dam">The dam, with her identities loaded (as <see cref="AnimalFinder"/> loads them).</param>
+    /// <param name="includeSurrogate">Whether to include the calves she carried as a surrogate dam.</param>
+    /// <param name="cancellationToken">A token to cancel the operation.</param>
+    /// <returns>The calves, oldest first.</returns>
+    public static Task<List<Animal>> FindCalvesOfDamAsync(
+        this IQueryable<Animal> animals,
+        Animal dam,
+        bool includeSurrogate = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(animals);
+        ArgumentNullException.ThrowIfNull(dam);
+        return animals.CalvesOf(dam, includeSurrogate ? DamsAndSurrogates : Dams).ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
     /// Finds the calves of a sire, by any ear tag he is, or was, known by. When LIS holds no animal by the tag, the
     /// calves that declared it are found.
     /// </summary>
@@ -190,25 +210,31 @@ internal static class AnimalLineage
 
         var parent = await animals.AsNoTracking().FindByEarTagAsync(tag, cancellationToken);
 
-        // When LIS holds no animal by the tag, the calves that declared it. Otherwise the calves linked to the
-        // parent's record, and any declaring one of its tags that is not linked yet.
-        IQueryable<Animal> calves;
-        if (parent is null)
+        if (parent is not null)
         {
-            calves = animals.Where(a => a.Relationships.Any(r => types.Contains(r.RelationshipTypeId) && r.RelatedEarTag == tag));
-        }
-        else
-        {
-            var parentId = parent.Id;
-            var parentTags = parent.Identities.Select(i => i.EarTag).ToList();
-            calves = animals.Where(a => a.Relationships.Any(r => types.Contains(r.RelationshipTypeId)
-                && (r.RelatedAnimalId == parentId
-                    || (r.RelatedAnimalId == null && r.RelatedEarTag != null && parentTags.Contains(r.RelatedEarTag)))));
+            return await animals.CalvesOf(parent, types).ToListAsync(cancellationToken);
         }
 
-        return await calves
+        // LIS holds no animal by the tag: the calves that declared it.
+        return await animals
+            .Where(a => a.Relationships.Any(r => types.Contains(r.RelationshipTypeId) && r.RelatedEarTag == tag))
             .OrderBy(a => a.DateBirth)
             .ThenBy(a => a.Id)
             .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// The calves linked to the parent's record, and any declaring one of its tags that is not linked yet, oldest first.
+    /// </summary>
+    private static IOrderedQueryable<Animal> CalvesOf(this IQueryable<Animal> animals, Animal parent, short[] types)
+    {
+        var parentId = parent.Id;
+        var parentTags = parent.Identities.Select(i => i.EarTag).ToList();
+        return animals
+            .Where(a => a.Relationships.Any(r => types.Contains(r.RelationshipTypeId)
+                && (r.RelatedAnimalId == parentId
+                    || (r.RelatedAnimalId == null && r.RelatedEarTag != null && parentTags.Contains(r.RelatedEarTag)))))
+            .OrderBy(a => a.DateBirth)
+            .ThenBy(a => a.Id);
     }
 }

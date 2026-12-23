@@ -29,6 +29,7 @@ using Defra.Livestock.Integrations.Krds;
 using Defra.Livestock.Sdk.Storage.Postgres;
 using Defra.Livestock.Sdk.Strategies.Operations.Http.Rest.Client;
 using FluentValidation;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Serilog;
 
 #pragma warning disable S1075 // Using http protocol is insecure. Use https instead
@@ -114,6 +115,7 @@ public static class Program
         builder.Services.AddKrdsIntegration(builder.Configuration);
         builder.Services.AddScoped<IKrdsService, KrdsService>();
 
+        builder.Services.TryAddSingleton(TimeProvider.System);
         builder.Services.AddScoped<ICattleService, CattleService>();
         builder.Services.AddScoped<IEarTagService, EarTagService>();
         builder.Services.AddValidatorsFromAssembly(typeof(Program).Assembly);
