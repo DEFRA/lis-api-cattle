@@ -26,12 +26,12 @@ public sealed class LuisPollLockTests(PostgresFixture postgres) : IClassFixture<
         var second = new PostgresLuisPollLock(dataSource);
 
         var held = await first.TryAcquireAsync(TestContext.Current.CancellationToken);
-        Assert.NotNull(held);
-        Assert.Null(await second.TryAcquireAsync(TestContext.Current.CancellationToken));
+        held.ShouldNotBeNull();
+        (await second.TryAcquireAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
 
         await held.DisposeAsync();
         var again = await second.TryAcquireAsync(TestContext.Current.CancellationToken);
-        Assert.NotNull(again);
+        again.ShouldNotBeNull();
         await again.DisposeAsync();
     }
 
@@ -58,13 +58,13 @@ public sealed class LuisPollLockTests(PostgresFixture postgres) : IClassFixture<
 
         await using (await new PostgresLuisPollLock(dataSource).TryAcquireAsync(TestContext.Current.CancellationToken))
         {
-            Assert.Null(await worker.RunOnceAsync(TestContext.Current.CancellationToken));
+            (await worker.RunOnceAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
             client.Verify(c => c.ExportAsync(It.IsAny<CancellationToken>()), Times.Never);
         }
 
         client.Setup(c => c.ExportAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Integrations.Luis.Export.LuisExportResponse { Tags = [], Further = false });
-        Assert.Equal(new LuisExportRun(1, 0, false), await worker.RunOnceAsync(TestContext.Current.CancellationToken));
+        (await worker.RunOnceAsync(TestContext.Current.CancellationToken)).ShouldBe(new LuisExportRun(1, 0, false));
     }
 
     [Fact]
@@ -89,10 +89,10 @@ public sealed class LuisPollLockTests(PostgresFixture postgres) : IClassFixture<
             TimeProvider.System,
             NullLogger<LuisExportWorker>.Instance);
 
-        Assert.Null(await worker.RunOnceAsync(TestContext.Current.CancellationToken));
+        (await worker.RunOnceAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
 
         // The failed download released the lock.
         await using var held = await new PostgresLuisPollLock(dataSource).TryAcquireAsync(TestContext.Current.CancellationToken);
-        Assert.NotNull(held);
+        held.ShouldNotBeNull();
     }
 }

@@ -49,11 +49,11 @@ public sealed class LuisMessageBusIntegrationTests(PostgresFixture postgres, Loc
         await WaitUntilAsync(() => imported.Count == 3);
         await host.StopAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal([1, 2, 3], imported.Select(m => m.ExportIds[0]));
+        imported.Select(m => m.ExportIds[0]).ShouldBe([1, 2, 3]);
         await using var db = postgres.CreateDbContext();
         var stored = await db.Set<EarTag>().Include(t => t.Pieces).SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
-        Assert.Equal(2, stored.Pieces.Count);
+        stored.Status.ShouldBe(EarTagStatus.Cancelled);
+        stored.Pieces.Count.ShouldBe(2);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition)
@@ -63,7 +63,7 @@ public sealed class LuisMessageBusIntegrationTests(PostgresFixture postgres, Loc
         {
             if (DateTime.UtcNow > until)
             {
-                Assert.Fail($"The condition was not met within {Deadline.TotalSeconds} seconds.");
+                throw new ShouldAssertException($"The condition was not met within {Deadline.TotalSeconds} seconds.");
             }
 
             await Task.Delay(250, TestContext.Current.CancellationToken);

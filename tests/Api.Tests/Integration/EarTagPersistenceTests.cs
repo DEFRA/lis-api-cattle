@@ -37,7 +37,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         var history = await ReadHistoryAsync(tag);
 
         // Status ids: 1 NEW, 2 CANCELLED, 3 USED, 4 DEAD.
-        Assert.Equal(
+        history.ShouldBe(
             [
                 ((short?)null, (short)1, (string?)null, (string?)null),
                 (1, 2, "Lost", "keeper"),
@@ -45,8 +45,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
                 (1, 3, null, "keeper"),
                 (3, 4, null, "keeper"),
                 (4, 3, "Found alive", "officer"),
-            ],
-            history);
+            ]);
     }
 
     [Fact]
@@ -64,7 +63,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
             }
         }
 
-        Assert.Equal(Enum.GetValues<EarTagStatus>().Select(s => ((short)s, s.ToCode())), rows);
+        rows.ShouldBe(Enum.GetValues<EarTagStatus>().Select(s => ((short)s, s.ToCode())));
     }
 
     [Fact]
@@ -79,9 +78,9 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await using var db = postgres.CreateDbContext();
         var response = await new EarTagService(db, db).GetAsync(tag, TestContext.Current.CancellationToken);
 
-        Assert.Equal([(short)1, (short)2], response.Pieces.Select(p => p.ForTag));
-        Assert.All(response.Pieces, p => Assert.Equal("CONVENTIONAL", p.OrderType));
-        Assert.All(response.Pieces, p => Assert.Equal(ordered, p.OrderDate));
+        response.Pieces.Select(p => p.ForTag).ShouldBe([(short)1, (short)2]);
+        response.Pieces.ShouldAllBe(p => p.OrderType == "CONVENTIONAL");
+        response.Pieces.ShouldAllBe(p => p.OrderDate == ordered);
     }
 
     [Fact]
@@ -99,9 +98,9 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
             connection);
         command.Parameters.AddWithValue("tag", tag);
 
-        var error = await Assert.ThrowsAsync<PostgresException>(
+        var error = await Should.ThrowAsync<PostgresException>(
             () => command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken));
-        Assert.Equal("eartag_piece_eartag_id_for_tag_unique", error.ConstraintName);
+        error.ConstraintName.ShouldBe("eartag_piece_eartag_id_for_tag_unique");
     }
 
     [Fact]
@@ -125,9 +124,9 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         var reloaded = await check.Set<EarTag>()
             .Include(t => t.Pieces)
             .SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(0, reloaded.Piece(1)!.ReprintCount);
-        Assert.Equal(1, reloaded.Piece(2)!.ReprintCount);
-        Assert.Single(await ReadHistoryAsync(tag));
+        reloaded.Piece(1)!.ReprintCount.ShouldBe(0);
+        reloaded.Piece(2)!.ReprintCount.ShouldBe(1);
+        (await ReadHistoryAsync(tag)).ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -142,7 +141,7 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await using var db = postgres.CreateDbContext();
         var result = await new EarTagService(db, db).GetForHoldingAsync(cph, "NEW", TestContext.Current.CancellationToken);
 
-        Assert.Equal(available, Assert.Single(result).Tag);
+        result.ShouldHaveSingleItem().Tag.ShouldBe(available);
     }
 
     [Fact]
@@ -159,12 +158,12 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
         await first.SaveChangesAsync(TestContext.Current.CancellationToken);
 
         secondCopy.Cancel("Lost", "keeper two");
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(
+        await Should.ThrowAsync<DbUpdateConcurrencyException>(
             () => second.SaveChangesAsync(TestContext.Current.CancellationToken));
 
         await using var check = postgres.CreateDbContext();
         var stored = await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
-        Assert.Equal(EarTagStatus.Used, stored.Status);
+        stored.Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -174,11 +173,11 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
 
         await using (var db = postgres.CreateDbContext())
         {
-            await Assert.ThrowsAsync<ConflictException>(
+            await Should.ThrowAsync<ConflictException>(
                 () => new EarTagService(db, db).CancelAsync(tag, "Lost", "keeper", TestContext.Current.CancellationToken));
         }
 
-        Assert.Single(await ReadHistoryAsync(tag));
+        (await ReadHistoryAsync(tag)).ShouldHaveSingleItem();
     }
 
     private static string NewTag() => $"UK{Random.Shared.NextInt64(100_000_000_000, 999_999_999_999)}";

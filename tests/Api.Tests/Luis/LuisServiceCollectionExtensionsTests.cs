@@ -17,7 +17,7 @@ public class LuisServiceCollectionExtensionsTests
     {
         var options = Options(new Dictionary<string, string?>());
 
-        Assert.False(options.Value.IsConfigured);
+        options.Value.IsConfigured.ShouldBeFalse();
     }
 
     [Fact]
@@ -31,7 +31,7 @@ public class LuisServiceCollectionExtensionsTests
             ["LuisApi:TokenRequest:CallerId"] = "LIS",
         });
 
-        Assert.Equal("LIS", options.Value.TokenRequest.CallerId);
+        options.Value.TokenRequest.CallerId.ShouldBe("LIS");
     }
 
     [Fact]
@@ -44,8 +44,8 @@ public class LuisServiceCollectionExtensionsTests
             ["LuisApi:TokenRequest:Password"] = "secret",
         });
 
-        var error = Assert.Throws<OptionsValidationException>(() => options.Value);
-        Assert.Contains("CallerId", error.Message, StringComparison.Ordinal);
+        var error = Should.Throw<OptionsValidationException>(() => options.Value);
+        error.Message.ShouldContain("CallerId", Case.Sensitive);
     }
 
     [Fact]
@@ -63,7 +63,7 @@ public class LuisServiceCollectionExtensionsTests
         await worker.ExecuteTask!;
         await worker.StopAsync(TestContext.Current.CancellationToken);
 
-        Assert.True(worker.ExecuteTask.IsCompletedSuccessfully);
+        worker.ExecuteTask.IsCompletedSuccessfully.ShouldBeTrue();
     }
 
     private static IOptions<LuisApiOptions> Options(Dictionary<string, string?> settings)

@@ -23,17 +23,17 @@ public class LuisClientTests
 
         var page = await Client().ExportAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(HttpMethod.Post, handler.Requests[0].Method);
-        Assert.Equal("https://luis.example/Api/1.0/RequestToken", handler.Requests[0].RequestUri!.ToString());
-        Assert.Equal("""{"UserId":"lis-user","Password":"secret","CallerId":"LIS"}""", handler.RequestBodies[0]);
-        Assert.Equal(HttpMethod.Get, handler.Requests[1].Method);
-        Assert.Equal("https://luis.example/Hsa/1.0/Export", handler.Requests[1].RequestUri!.ToString());
-        Assert.Equal($"Bearer {Jwt}", handler.Requests[1].Headers.Authorization!.ToString());
-        Assert.Equal(2, page.Tags!.Count);
-        Assert.Equal(2, page.Records);
-        Assert.False(page.Further);
-        Assert.Equal("UK240001304599", page.Tags[0].Tag!.PrintedTag);
-        Assert.Equal("Flag", page.Tags[0].ApprovedTag!.TagClassName);
+        handler.Requests[0].Method.ShouldBe(HttpMethod.Post);
+        handler.Requests[0].RequestUri!.ToString().ShouldBe("https://luis.example/Api/1.0/RequestToken");
+        handler.RequestBodies[0].ShouldBe("""{"UserId":"lis-user","Password":"secret","CallerId":"LIS"}""");
+        handler.Requests[1].Method.ShouldBe(HttpMethod.Get);
+        handler.Requests[1].RequestUri!.ToString().ShouldBe("https://luis.example/Hsa/1.0/Export");
+        handler.Requests[1].Headers.Authorization!.ToString().ShouldBe($"Bearer {Jwt}");
+        page.Tags!.Count.ShouldBe(2);
+        page.Records.ShouldBe(2);
+        page.Further.ShouldBeFalse();
+        page.Tags[0].Tag!.PrintedTag.ShouldBe("UK240001304599");
+        page.Tags[0].ApprovedTag!.TagClassName.ShouldBe("Flag");
     }
 
     [Fact]
@@ -47,8 +47,8 @@ public class LuisClientTests
         await client.ExportAsync(TestContext.Current.CancellationToken);
         await client.ExportAsync(TestContext.Current.CancellationToken);
 
-        Assert.Single(handler.Requests, r => r.RequestUri!.AbsolutePath.EndsWith("/RequestToken", StringComparison.Ordinal));
-        Assert.Equal(3, handler.Requests.Count);
+        handler.Requests.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/RequestToken", StringComparison.Ordinal)).ShouldBe(1);
+        handler.Requests.Count.ShouldBe(3);
     }
 
     [Fact]
@@ -64,8 +64,8 @@ public class LuisClientTests
 
         var page = await client.ExportAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, page.Tags!.Count);
-        Assert.Equal("Bearer new-token", handler.Requests[4].Headers.Authorization!.ToString());
+        page.Tags!.Count.ShouldBe(2);
+        handler.Requests[4].Headers.Authorization!.ToString().ShouldBe("Bearer new-token");
     }
 
     [Fact]
@@ -73,10 +73,10 @@ public class LuisClientTests
     {
         handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.Unauthorized);
 
-        var error = await Assert.ThrowsAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.Unauthorized, error.StatusCode);
-        Assert.Equal(2, handler.Requests.Count);
+        error.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        handler.Requests.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -87,9 +87,9 @@ public class LuisClientTests
 
         var page = await Client().ExportAsync(TestContext.Current.CancellationToken);
 
-        Assert.Empty(page.Tags!);
-        Assert.Equal(0, page.Records);
-        Assert.False(page.Further);
+        page.Tags!.ShouldBeEmpty();
+        page.Records.ShouldBe(0);
+        page.Further.ShouldBeFalse();
     }
 
     [Theory]
@@ -100,9 +100,9 @@ public class LuisClientTests
     {
         handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(status);
 
-        var error = await Assert.ThrowsAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(status, error.StatusCode);
+        error.StatusCode.ShouldBe(status);
     }
 
     [Fact]
@@ -110,10 +110,10 @@ public class LuisClientTests
     {
         handler.RespondWith(HttpStatusCode.Forbidden);
 
-        var error = await Assert.ThrowsAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.Forbidden, error.StatusCode);
-        Assert.Single(handler.Requests);
+        error.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -121,12 +121,12 @@ public class LuisClientTests
     {
         var client = Client(new LuisTokenRequestOptions { UserId = "lis-user", Password = " " });
 
-        var error = await Assert.ThrowsAsync<LuisRequestException>(() => client.ExportAsync(TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<LuisRequestException>(() => client.ExportAsync(TestContext.Current.CancellationToken));
 
-        Assert.Contains("LuisApi:TokenRequest:Password", error.Message, StringComparison.Ordinal);
-        Assert.Contains("LuisApi:TokenRequest:CallerId", error.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("LuisApi:TokenRequest:UserId", error.Message, StringComparison.Ordinal);
-        Assert.Empty(handler.Requests);
+        error.Message.ShouldContain("LuisApi:TokenRequest:Password", Case.Sensitive);
+        error.Message.ShouldContain("LuisApi:TokenRequest:CallerId", Case.Sensitive);
+        error.Message.ShouldNotContain("LuisApi:TokenRequest:UserId", Case.Sensitive);
+        handler.Requests.ShouldBeEmpty();
     }
 
     [Fact]
@@ -135,10 +135,10 @@ public class LuisClientTests
         // As the sandbox answers wrong credentials.
         handler.RespondWith(HttpStatusCode.BadRequest, "Invalid Credentials");
 
-        var error = await Assert.ThrowsAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
 
-        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
-        Assert.Single(handler.Requests);
+        error.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        handler.Requests.ShouldHaveSingleItem();
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class LuisClientTests
     {
         handler.RespondWith(HttpStatusCode.OK, """{"expires":3600}""");
 
-        await Assert.ThrowsAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
     }
 
     [Theory]
@@ -164,7 +164,7 @@ public class LuisClientTests
     [InlineData(null, null)]
     public void ParseToken_ReadsTheTokenFromEachShapeOfResponse(string? body, string? expected)
     {
-        Assert.Equal(expected, LuisClient.ParseToken(body));
+        LuisClient.ParseToken(body).ShouldBe(expected);
     }
 
     private LuisClient Client(LuisTokenRequestOptions? credentials = null) => new(

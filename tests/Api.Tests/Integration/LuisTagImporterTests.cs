@@ -26,23 +26,23 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 2));
 
-        Assert.Equal(new LuisImportSummary(1, 2, 0, 0, 0, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(1, 2, 0, 0, 0, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.New, stored.Status);
-        Assert.Equal("01/001/0003", stored.Cph);
-        Assert.Equal("240001", stored.Herd);
-        Assert.Equal("LUIS", stored.StatusChangedBy);
-        Assert.Equal("UK", await CodeAsync("country", stored.CountryId));
-        Assert.Equal("Yellow", await CodeAsync("colour", stored.ColourId));
-        Assert.Equal([(short)1, (short)2], stored.Pieces.Select(p => p.ForTag).Order());
-        Assert.All(stored.Pieces, p => Assert.Equal(EarTagOrderType.Conventional, p.OrderType));
-        Assert.All(stored.Pieces, p => Assert.Equal(new DateTimeOffset(2026, 8, 28, 14, 3, 2, TimeSpan.Zero), p.OrderDate));
-        Assert.Equal("1085", await ScalarAsync<string>("select external_id from eartag.tag_specification where id = @id", stored.Piece(1)!.TagSpecificationId));
-        Assert.Equal("1086", await ScalarAsync<string>("select external_id from eartag.tag_specification where id = @id", stored.Piece(2)!.TagSpecificationId));
-        Assert.Equal("33", await ScalarAsync<string>("select external_id from eartag.manufacturer where id = @id", stored.Piece(1)!.ManufacturerId));
+        stored.Status.ShouldBe(EarTagStatus.New);
+        stored.Cph.ShouldBe("01/001/0003");
+        stored.Herd.ShouldBe("240001");
+        stored.StatusChangedBy.ShouldBe("LUIS");
+        (await CodeAsync("country", stored.CountryId)).ShouldBe("UK");
+        (await CodeAsync("colour", stored.ColourId)).ShouldBe("Yellow");
+        stored.Pieces.Select(p => p.ForTag).Order().ShouldBe([(short)1, (short)2]);
+        stored.Pieces.ShouldAllBe(p => p.OrderType == EarTagOrderType.Conventional);
+        stored.Pieces.ShouldAllBe(p => p.OrderDate == new DateTimeOffset(2026, 8, 28, 14, 3, 2, TimeSpan.Zero));
+        (await ScalarAsync<string>("select external_id from eartag.tag_specification where id = @id", stored.Piece(1)!.TagSpecificationId)).ShouldBe("1085");
+        (await ScalarAsync<string>("select external_id from eartag.tag_specification where id = @id", stored.Piece(2)!.TagSpecificationId)).ShouldBe("1086");
+        (await ScalarAsync<string>("select external_id from eartag.manufacturer where id = @id", stored.Piece(1)!.ManufacturerId)).ShouldBe("33");
         const string specification = "select s.name || '|' || s.tag_class || '|' || m.external_id from eartag.tag_specification s "
             + "join eartag.manufacturer m on m.id = s.manufacturer_id where s.id = @id";
-        Assert.Equal("Ultra Junior Visual|Flag|33", await ScalarAsync<string>(specification, stored.Piece(1)!.TagSpecificationId));
+        (await ScalarAsync<string>(specification, stored.Piece(1)!.TagSpecificationId)).ShouldBe("Ultra Junior Visual|Flag|33");
     }
 
     [Fact]
@@ -54,10 +54,10 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 2));
 
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 2, 0), summary);
-        Assert.Equal(2, (await LoadAsync(tag)).Pieces.Count);
-        Assert.Equal(lookups, await LookupCountsAsync());
-        Assert.Equal(1, await HistoryCountAsync(tag));
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 2, 0));
+        (await LoadAsync(tag)).Pieces.Count.ShouldBe(2);
+        (await LookupCountsAsync()).ShouldBe(lookups);
+        (await HistoryCountAsync(tag)).ShouldBe(1);
     }
 
     [Fact]
@@ -69,10 +69,10 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 2));
 
-        Assert.Equal(new LuisImportSummary(0, 1, 0, 0, 1, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(0, 1, 0, 0, 1, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
-        Assert.Equal(2, stored.Pieces.Count);
+        stored.Status.ShouldBe(EarTagStatus.Cancelled);
+        stored.Pieces.Count.ShouldBe(2);
     }
 
     [Fact]
@@ -83,12 +83,12 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "CANCELLED"));
 
-        Assert.Equal(new LuisImportSummary(0, 0, 1, 0, 1, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(0, 0, 1, 0, 1, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
-        Assert.Equal(LuisTagImporter.CancelReason, stored.StatusReason);
-        Assert.Equal(LuisTagImporter.ChangedBy, stored.StatusChangedBy);
-        Assert.Equal(2, await HistoryCountAsync(tag));
+        stored.Status.ShouldBe(EarTagStatus.Cancelled);
+        stored.StatusReason.ShouldBe(LuisTagImporter.CancelReason);
+        stored.StatusChangedBy.ShouldBe(LuisTagImporter.ChangedBy);
+        (await HistoryCountAsync(tag)).ShouldBe(2);
     }
 
     [Fact]
@@ -98,8 +98,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 1, "Cancelled"));
 
-        Assert.Equal(new LuisImportSummary(1, 1, 1, 0, 0, 0), summary);
-        Assert.Equal(EarTagStatus.Cancelled, (await LoadAsync(tag)).Status);
+        summary.ShouldBe(new LuisImportSummary(1, 1, 1, 0, 0, 0));
+        (await LoadAsync(tag)).Status.ShouldBe(EarTagStatus.Cancelled);
     }
 
     [Fact]
@@ -109,13 +109,13 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
 
-        Assert.Equal(new LuisImportSummary(1, 2, 1, 0, 0, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(1, 2, 1, 0, 0, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
-        Assert.Equal(LuisTagImporter.CancelReason, stored.StatusReason);
-        Assert.Equal(LuisTagImporter.ChangedBy, stored.StatusChangedBy);
-        Assert.Equal([1, 2], stored.Pieces.Select(p => (int)p.ForTag).Order());
-        Assert.Equal("CANCELLED", await HistoryStatusesAsync(tag));
+        stored.Status.ShouldBe(EarTagStatus.Cancelled);
+        stored.StatusReason.ShouldBe(LuisTagImporter.CancelReason);
+        stored.StatusChangedBy.ShouldBe(LuisTagImporter.ChangedBy);
+        stored.Pieces.Select(p => (int)p.ForTag).Order().ShouldBe([1, 2]);
+        (await HistoryStatusesAsync(tag)).ShouldBe("CANCELLED");
     }
 
     [Fact]
@@ -127,10 +127,10 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
         var again = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
         var history = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 2));
 
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 2, 0), again);
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 2, 0), history);
-        Assert.Equal(EarTagStatus.Cancelled, (await LoadAsync(tag)).Status);
-        Assert.Equal("CANCELLED", await HistoryStatusesAsync(tag));
+        again.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 2, 0));
+        history.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 2, 0));
+        (await LoadAsync(tag)).Status.ShouldBe(EarTagStatus.Cancelled);
+        (await HistoryStatusesAsync(tag)).ShouldBe("CANCELLED");
     }
 
     [Fact]
@@ -140,8 +140,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled", cph: "1/1/1"));
 
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 0, 1), summary);
-        Assert.Equal(0, await ScalarAsync<long>("select count(*) from eartag.eartag where tag = @id", tag));
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 0, 1));
+        (await ScalarAsync<long>("select count(*) from eartag.eartag where tag = @id", tag)).ShouldBe(0);
     }
 
     [Fact]
@@ -152,11 +152,11 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
 
-        Assert.Equal(new LuisImportSummary(0, 1, 1, 0, 0, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(0, 1, 1, 0, 0, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
-        Assert.Equal(2, stored.Pieces.Count);
-        Assert.Equal("NEW,CANCELLED", await HistoryStatusesAsync(tag));
+        stored.Status.ShouldBe(EarTagStatus.Cancelled);
+        stored.Pieces.Count.ShouldBe(2);
+        (await HistoryStatusesAsync(tag)).ShouldBe("NEW,CANCELLED");
     }
 
     [Fact]
@@ -168,8 +168,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"));
 
-        Assert.Equal(1, summary.Rejected);
-        Assert.Equal(EarTagStatus.Used, (await LoadAsync(tag)).Status);
+        summary.Rejected.ShouldBe(1);
+        (await LoadAsync(tag)).Status.ShouldBe(EarTagStatus.Used);
     }
 
     [Fact]
@@ -182,13 +182,13 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
         var summary = await ImportAsync(LuisSamples.Record(tag, 2, "Replacement", replicaCount: 1));
         var replayed = await ImportAsync(LuisSamples.Record(tag, 2, "Replacement", replicaCount: 1));
 
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 1, 0, 0), summary);
-        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 1, 0), replayed);
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 1, 0, 0));
+        replayed.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 1, 0));
         var stored = await LoadAsync(tag);
-        Assert.Equal(EarTagStatus.Used, stored.Status);
-        Assert.Equal(0, stored.Piece(1)!.ReprintCount);
-        Assert.Equal(1, stored.Piece(2)!.ReprintCount);
-        Assert.Equal(2, await HistoryCountAsync(tag));
+        stored.Status.ShouldBe(EarTagStatus.Used);
+        stored.Piece(1)!.ReprintCount.ShouldBe(0);
+        stored.Piece(2)!.ReprintCount.ShouldBe(1);
+        (await HistoryCountAsync(tag)).ShouldBe(2);
     }
 
     [Fact]
@@ -199,8 +199,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Replacement", replicaCount: 1));
 
-        Assert.Equal(1, summary.Rejected);
-        Assert.Equal(0, (await LoadAsync(tag)).Piece(1)!.ReprintCount);
+        summary.Rejected.ShouldBe(1);
+        (await LoadAsync(tag)).Piece(1)!.ReprintCount.ShouldBe(0);
     }
 
     [Fact]
@@ -218,8 +218,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
             LuisSamples.Record(good, 1) with { },
             LuisSamples.Record(LuisSamples.NewTag(), 1) with { Tag = " " });
 
-        Assert.Equal(new LuisImportSummary(1, 1, 0, 0, 0, 6), summary);
-        Assert.Equal(EarTagStatus.New, (await LoadAsync(good)).Status);
+        summary.ShouldBe(new LuisImportSummary(1, 1, 0, 0, 0, 6));
+        (await LoadAsync(good)).Status.ShouldBe(EarTagStatus.New);
     }
 
     [Fact]
@@ -238,13 +238,13 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         var summary = await ImportAsync(bare);
 
-        Assert.Equal(new LuisImportSummary(1, 1, 0, 0, 0, 0), summary);
+        summary.ShouldBe(new LuisImportSummary(1, 1, 0, 0, 0, 0));
         var stored = await LoadAsync(tag);
-        Assert.Null(stored.CountryId);
-        var piece = Assert.Single(stored.Pieces);
-        Assert.Null(piece.TagSpecificationId);
-        Assert.Null(piece.ManufacturerId);
-        Assert.Null(piece.OrderType);
+        stored.CountryId.ShouldBeNull();
+        var piece = stored.Pieces.ShouldHaveSingleItem();
+        piece.TagSpecificationId.ShouldBeNull();
+        piece.ManufacturerId.ShouldBeNull();
+        piece.OrderType.ShouldBeNull();
     }
 
     [Fact]
@@ -259,8 +259,8 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
         await ImportAsync(record);
 
-        Assert.Null(Assert.Single((await LoadAsync(tag)).Pieces).TagSpecificationId);
-        Assert.Equal(0L, await ScalarAsync<long>("select count(*) from eartag.tag_specification where external_id = @id", externalId));
+        (await LoadAsync(tag)).Pieces.ShouldHaveSingleItem().TagSpecificationId.ShouldBeNull();
+        (await ScalarAsync<long>("select count(*) from eartag.tag_specification where external_id = @id", externalId)).ShouldBe(0L);
     }
 
     private async Task<LuisImportSummary> ImportAsync(params LuisTagRecord[] records)

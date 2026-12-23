@@ -16,11 +16,11 @@ public class LuisExportMapperTests
     [Fact]
     public void ToMessages_MapsEachRecordWithWhatLisKeeps()
     {
-        var message = Assert.Single(LuisExportMapper.ToMessages(Page, 200));
+        var message = LuisExportMapper.ToMessages(Page, 200).ShouldHaveSingleItem();
 
-        Assert.Equal([111484], message.ExportIds);
-        Assert.Equal((1, 1), (message.Part, message.Parts));
-        Assert.Equal(
+        message.ExportIds.ShouldBe([111484]);
+        (message.Part, message.Parts).ShouldBe((1, 1));
+        message.Tags[0].ShouldBe(
             new LuisTagRecord
             {
                 Tag = "UK240001304599",
@@ -36,10 +36,9 @@ public class LuisExportMapperTests
                 ReplicaCount = 0,
                 Manufacturer = new LuisTagManufacturer("33", "Allflex UK Group Ltd"),
                 Specification = new LuisTagSpecification("1085", "Ultra Junior Visual", false, true, false, "050_0", null, "Flag"),
-            },
-            message.Tags[0]);
-        Assert.Equal(2, message.Tags[1].ForTag);
-        Assert.Equal("Button", message.Tags[1].Specification!.TagClass);
+            });
+        message.Tags[1].ForTag.ShouldBe(2);
+        message.Tags[1].Specification!.TagClass.ShouldBe("Button");
     }
 
     [Fact]
@@ -47,8 +46,8 @@ public class LuisExportMapperTests
     {
         var json = JsonSerializer.Serialize(LuisExportMapper.ToMessages(Page, 200));
 
-        Assert.DoesNotContain("A Keeper", json, StringComparison.Ordinal);
-        Assert.DoesNotContain("ZZ99", json, StringComparison.Ordinal);
+        json.ShouldNotContain("A Keeper", Case.Sensitive);
+        json.ShouldNotContain("ZZ99", Case.Sensitive);
     }
 
     [Fact]
@@ -58,16 +57,16 @@ public class LuisExportMapperTests
 
         var messages = LuisExportMapper.ToMessages(new LuisExportResponse { Tags = records, Records = 5 }, 2);
 
-        Assert.Equal([1, 2, 3], messages.Select(m => m.Part));
-        Assert.All(messages, m => Assert.Equal(3, m.Parts));
-        Assert.Equal([1, 2, 3, 4, 5], messages.SelectMany(m => m.Tags).Select(t => t.ForTag));
+        messages.Select(m => m.Part).ShouldBe([1, 2, 3]);
+        messages.ShouldAllBe(m => m.Parts == 3);
+        messages.SelectMany(m => m.Tags).Select(t => t.ForTag).ShouldBe([1, 2, 3, 4, 5]);
     }
 
     [Fact]
     public void ToMessages_ForAnEmptyPage_ReturnsNone()
     {
-        Assert.Empty(LuisExportMapper.ToMessages(new LuisExportResponse { Tags = [], Further = false }, 200));
-        Assert.Empty(LuisExportMapper.ToMessages(new LuisExportResponse { Tags = null }, 200));
+        LuisExportMapper.ToMessages(new LuisExportResponse { Tags = [], Further = false }, 200).ShouldBeEmpty();
+        LuisExportMapper.ToMessages(new LuisExportResponse { Tags = null }, 200).ShouldBeEmpty();
     }
 
     [Theory]
@@ -77,8 +76,8 @@ public class LuisExportMapperTests
     [InlineData("2026-08-28T15:03:02+02:00", "2026-08-28T15:03:02+02:00")]
     public void ParseUkTime_AddsTheUkOffsetInForceUnlessTheTimeHasOne(string value, string expected)
     {
-        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture), LuisExportMapper.ParseUkTime(value));
-        Assert.Equal(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture).Offset, LuisExportMapper.ParseUkTime(value)!.Value.Offset);
+        LuisExportMapper.ParseUkTime(value).ShouldBe(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture));
+        LuisExportMapper.ParseUkTime(value)!.Value.Offset.ShouldBe(DateTimeOffset.Parse(expected, System.Globalization.CultureInfo.InvariantCulture).Offset);
     }
 
     [Theory]
@@ -87,6 +86,6 @@ public class LuisExportMapperTests
     [InlineData("not a date")]
     public void ParseUkTime_WhenMissingOrUnreadable_IsNull(string? value)
     {
-        Assert.Null(LuisExportMapper.ParseUkTime(value));
+        LuisExportMapper.ParseUkTime(value).ShouldBeNull();
     }
 }

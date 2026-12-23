@@ -35,8 +35,8 @@ public class LuisExportPollerTests
 
         var run = await Poller().RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(new LuisExportRun(3, 5, StoppedAtPageLimit: false), run);
-        Assert.Equal(["export", "queue 1", "export", "queue 2", "export", "queue 3"], calls);
+        run.ShouldBe(new LuisExportRun(3, 5, StoppedAtPageLimit: false));
+        calls.ShouldBe(["export", "queue 1", "export", "queue 2", "export", "queue 3"]);
     }
 
     [Fact]
@@ -46,8 +46,8 @@ public class LuisExportPollerTests
 
         var run = await Poller().RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(new LuisExportRun(1, 0, StoppedAtPageLimit: false), run);
-        Assert.Empty(queued);
+        run.ShouldBe(new LuisExportRun(1, 0, StoppedAtPageLimit: false));
+        queued.ShouldBeEmpty();
     }
 
     [Fact]
@@ -57,7 +57,7 @@ public class LuisExportPollerTests
 
         var run = await Poller(maxPages: 2).RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(new LuisExportRun(2, 2, StoppedAtPageLimit: true), run);
+        run.ShouldBe(new LuisExportRun(2, 2, StoppedAtPageLimit: true));
         client.Verify(c => c.ExportAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
@@ -68,7 +68,7 @@ public class LuisExportPollerTests
 
         var run = await Poller().RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(1, run.Pages);
+        run.Pages.ShouldBe(1);
         client.Verify(c => c.ExportAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -79,7 +79,7 @@ public class LuisExportPollerTests
 
         await Poller(maxTagsPerMessage: 2).RunAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal([2, 2, 1], queued.Select(m => m.Tags.Count));
+        queued.Select(m => m.Tags.Count).ShouldBe([2, 2, 1]);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class LuisExportPollerTests
         queue.Setup(q => q.SendAsync(It.IsAny<ImportLuisTags>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("SQS is down"));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Poller().RunAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<InvalidOperationException>(() => Poller().RunAsync(TestContext.Current.CancellationToken));
 
         client.Verify(c => c.ExportAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -102,7 +102,7 @@ public class LuisExportPollerTests
             .Callback(stopping.Cancel)
             .ReturnsAsync(PageOf(1, 1, true));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Poller().RunAsync(stopping.Token));
+        await Should.ThrowAsync<OperationCanceledException>(() => Poller().RunAsync(stopping.Token));
 
         queue.Verify(q => q.SendAsync(It.IsAny<ImportLuisTags>(), CancellationToken.None), Times.Once);
         client.Verify(c => c.ExportAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -113,9 +113,9 @@ public class LuisExportPollerTests
     {
         client.Setup(c => c.ExportAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new LuisRequestException("down"));
 
-        await Assert.ThrowsAsync<LuisRequestException>(() => Poller().RunAsync(TestContext.Current.CancellationToken));
+        await Should.ThrowAsync<LuisRequestException>(() => Poller().RunAsync(TestContext.Current.CancellationToken));
 
-        Assert.Empty(queued);
+        queued.ShouldBeEmpty();
     }
 
     private static LuisExportResponse PageOf(int exportId, int records, bool further) => new()

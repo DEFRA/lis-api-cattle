@@ -35,16 +35,16 @@ public class LuisImportQueueTests
         var same = LuisSamples.Message(LuisSamples.Record("UK240001304599", 1));
         var other = LuisSamples.Message(LuisSamples.Record("UK240001304599", 2));
 
-        Assert.Equal(LuisImportQueue.DeduplicationIdOf(first), LuisImportQueue.DeduplicationIdOf(same));
-        Assert.NotEqual(LuisImportQueue.DeduplicationIdOf(first), LuisImportQueue.DeduplicationIdOf(other));
-        Assert.InRange(LuisImportQueue.DeduplicationIdOf(first).Length, 1, 128);
+        LuisImportQueue.DeduplicationIdOf(same).ShouldBe(LuisImportQueue.DeduplicationIdOf(first));
+        LuisImportQueue.DeduplicationIdOf(other).ShouldNotBe(LuisImportQueue.DeduplicationIdOf(first));
+        LuisImportQueue.DeduplicationIdOf(first).Length.ShouldBeInRange(1, 128);
     }
 
     [Fact]
     public void IsConfigured_OnlyWithAQueueUrl()
     {
         var publisher = Mock.Of<ISQSPublisher>();
-        Assert.False(new LuisImportQueue(publisher, Options.Create(new LuisQueueOptions())).IsConfigured);
-        Assert.True(new LuisImportQueue(publisher, Options.Create(new LuisQueueOptions { QueueUrl = "q.fifo" })).IsConfigured);
+        new LuisImportQueue(publisher, Options.Create(new LuisQueueOptions())).IsConfigured.ShouldBeFalse();
+        new LuisImportQueue(publisher, Options.Create(new LuisQueueOptions { QueueUrl = "q.fifo" })).IsConfigured.ShouldBeTrue();
     }
 }
