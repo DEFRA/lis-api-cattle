@@ -49,6 +49,36 @@ public class LuisServiceCollectionExtensionsTests
     }
 
     [Fact]
+    public void TheCredentials_WhenNoneAreSet_NameAllThreeAsMissing()
+    {
+        new LuisTokenRequestOptions().Missing().ShouldBe(
+        [
+            "LuisApi:TokenRequest:UserId",
+            "LuisApi:TokenRequest:Password",
+            "LuisApi:TokenRequest:CallerId",
+        ]);
+    }
+
+    [Theory]
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    public void TheImportHandler_IsRegisteredOnlyWhenTheConsumerIsOn(string enableConsumer, bool registered)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["LuisQueue:QueueUrl"] = "http://localhost:4566/000000000000/lis_cattle_luis_import.fifo",
+            ["LuisQueue:EnableConsumer"] = enableConsumer,
+        }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+
+        services.AddLuisIntegration(configuration);
+
+        services.Any(d => d.ServiceType == typeof(ImportLuisTagsHandler) || d.ImplementationType == typeof(ImportLuisTagsHandler))
+            .ShouldBe(registered);
+    }
+
+    [Fact]
     public async Task TheWorker_WithInvalidSettings_StopsDownloadingButNotTheService()
     {
         var services = new ServiceCollection();

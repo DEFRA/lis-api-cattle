@@ -5,8 +5,10 @@
 namespace Defra.Livestock.Api.Tests.Luis;
 
 using System.Net;
+using System.Text.Json;
 using Defra.Livestock.Api.Tests.Upstream;
 using Defra.Livestock.Integrations.Luis;
+using Defra.Livestock.Messaging.Correlation;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -149,6 +151,117 @@ public class LuisClientTests
         await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task ExportAsync_WithABaseUrlPath_KeepsItsLastSegment()
+    {
+        handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.OK, LuisSamples.PageJson);
+
+        await Client(settings: new LuisApiOptions { BaseUrl = "https://luis.example/luis" }).ExportAsync(TestContext.Current.CancellationToken);
+
+        handler.Requests[0].RequestUri!.ToString().ShouldBe("https://luis.example/luis/Api/1.0/RequestToken");
+        handler.Requests[1].RequestUri!.ToString().ShouldBe("https://luis.example/luis/Hsa/1.0/Export");
+    }
+
+    [Fact]
+    public async Task ExportAsync_SendsTheCorrelationIdOnEveryCall()
+    {
+        handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.OK, LuisSamples.PageJson);
+        CorrelationIdContext.Value = "corr-luis";
+
+        try
+        {
+            await Client().ExportAsync(TestContext.Current.CancellationToken);
+        }
+        finally
+        {
+            CorrelationIdContext.Value = null;
+        }
+
+        handler.Requests.ShouldAllBe(r => r.Headers.GetValues(CorrelationIdContext.HeaderName).Single() == "corr-luis");
+    }
+
+    [Fact]
+    public async Task ExportAsync_WithoutACorrelationId_SendsNoCorrelationHeader()
+    {
+        handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.OK, LuisSamples.PageJson);
+
+        await Client().ExportAsync(TestContext.Current.CancellationToken);
+
+        handler.Requests.ShouldAllBe(r => !r.Headers.Contains(CorrelationIdContext.HeaderName));
+    }
+
+    [Theory]
+    [InlineData("{not the export")]
+    [InlineData("[1, 2]")]
+    public async Task ExportAsync_WhenTheBodyIsNotTheExport_Throws(string body)
+    {
+        handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.OK, body);
+
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+
+        error.InnerException.ShouldBeOfType<JsonException>();
+    }
+
+    [Fact]
+    public async Task ExportAsync_WhenTheBodyIsNull_Throws()
+    {
+        handler.RespondWith(HttpStatusCode.OK, Jwt).RespondWith(HttpStatusCode.OK, "null");
+
+        var error = await Should.ThrowAsync<LuisRequestException>(() => Client().ExportAsync(TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("empty body", Case.Sensitive);
+    }
+
+    [Fact]
+    public async Task ExportAsync_WhenLuisDoesNotAnswerInTime_Throws()
+    {
+        var client = Client(settings: new LuisApiOptions { TimeoutMilliseconds = 50 }, handler: new FailingHandler(async ct =>
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        var error = await Should.ThrowAsync<LuisRequestException>(() => client.ExportAsync(TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("did not answer within 50 ms", Case.Sensitive);
+        error.InnerException.ShouldBeAssignableTo<OperationCanceledException>();
+    }
+
+    [Fact]
+    public async Task ExportAsync_WhenLuisCannotBeReached_Throws()
+    {
+        var client = Client(handler: new FailingHandler(_ => throw new HttpRequestException("connection refused")));
+
+        var error = await Should.ThrowAsync<LuisRequestException>(() => client.ExportAsync(TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("could not be reached", Case.Sensitive);
+        error.InnerException.ShouldBeOfType<HttpRequestException>();
+        error.StatusCode.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ExportAsync_WhenTheCallerCancels_DoesNotWrapTheCancellation()
+    {
+        using var stopping = new CancellationTokenSource();
+        var client = Client(handler: new FailingHandler(async ct =>
+        {
+            await stopping.CancelAsync();
+            ct.ThrowIfCancellationRequested();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }));
+
+        await Should.ThrowAsync<OperationCanceledException>(() => client.ExportAsync(stopping.Token));
+    }
+
+    [Fact]
+    public void TheClient_NeedsAnHttpClient()
+    {
+        Should.Throw<ArgumentNullException>(() => new LuisClient(
+            null!,
+            Options.Create(new LuisApiOptions()),
+            NullLogger<LuisClient>.Instance));
+    }
+
     [Theory]
     [InlineData("abc.def.ghi", "abc.def.ghi")]
     [InlineData("  abc.def.ghi \n", "abc.def.ghi")]
@@ -167,12 +280,27 @@ public class LuisClientTests
         LuisClient.ParseToken(body).ShouldBe(expected);
     }
 
-    private LuisClient Client(LuisTokenRequestOptions? credentials = null) => new(
-        new HttpClient(handler),
-        Options.Create(new LuisApiOptions
+    private LuisClient Client(
+        LuisTokenRequestOptions? credentials = null,
+        LuisApiOptions? settings = null,
+        HttpMessageHandler? handler = null)
+    {
+        settings ??= new LuisApiOptions();
+        if (string.IsNullOrEmpty(settings.BaseUrl))
         {
-            BaseUrl = "https://luis.example",
-            TokenRequest = credentials ?? new LuisTokenRequestOptions { UserId = "lis-user", Password = "secret", CallerId = "LIS" },
-        }),
-        NullLogger<LuisClient>.Instance);
+            settings.BaseUrl = "https://luis.example";
+        }
+
+        settings.TokenRequest = credentials ?? new LuisTokenRequestOptions { UserId = "lis-user", Password = "secret", CallerId = "LIS" };
+        return new LuisClient(new HttpClient(handler ?? this.handler), Options.Create(settings), NullLogger<LuisClient>.Instance);
+    }
+
+    /// <summary>Answers every request with the given function, for failures the stub cannot queue.</summary>
+    private sealed class FailingHandler(Func<CancellationToken, Task<HttpResponseMessage>> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            request.RequestUri!.AbsolutePath.EndsWith("/RequestToken", StringComparison.Ordinal)
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Jwt) })
+                : respond(cancellationToken);
+    }
 }

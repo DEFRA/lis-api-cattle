@@ -167,6 +167,29 @@ public sealed class EarTagPersistenceTests(PostgresFixture postgres) : IClassFix
     }
 
     [Fact]
+    public async Task TheService_WhenAnotherRequestChangedTheTagFirst_AnswersWithAConflict()
+    {
+        var tag = await StoreAsync(new EarTag(NewTag(), Cph));
+        await using var db = postgres.CreateDbContext();
+
+        // The service's context already tracks the tag as it was, as if read before the other request saved.
+        await db.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+        await using (var other = postgres.CreateDbContext())
+        {
+            var otherCopy = await other.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken);
+            otherCopy.MarkUsed("keeper one");
+            await other.SaveChangesAsync(TestContext.Current.CancellationToken);
+        }
+
+        var error = await Should.ThrowAsync<ConflictException>(
+            () => new EarTagService(db, db).CancelAsync(tag, "Lost", "keeper two", TestContext.Current.CancellationToken));
+
+        error.Message.ShouldContain("changed by another request", Case.Sensitive);
+        await using var check = postgres.CreateDbContext();
+        (await check.Set<EarTag>().SingleAsync(t => t.Tag == tag, TestContext.Current.CancellationToken)).Status.ShouldBe(EarTagStatus.Used);
+    }
+
+    [Fact]
     public async Task CancellingAUsedTag_IsAConflictAndWritesNoHistory()
     {
         var tag = await StoreAsync(new EarTag(NewTag(), Cph, EarTagStatus.Used));

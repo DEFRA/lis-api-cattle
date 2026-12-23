@@ -201,6 +201,12 @@ public class EarTagTests
     }
 
     [Fact]
+    public void Piece_WithAnUnknownOrderType_Throws()
+    {
+        Should.Throw<ArgumentOutOfRangeException>(() => new EarTagPiece(1, orderType: (EarTagOrderType)99));
+    }
+
+    [Fact]
     public void RecordReplica_OnAUsedTag_TakesTheFeedsCountForThatEarWithoutChangingTheStatus()
     {
         var earTag = UsedTagWithBothEars();

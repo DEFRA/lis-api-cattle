@@ -118,6 +118,29 @@ public class LuisExportPollerTests
         queued.ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task RunAsync_WhenAPageSaysItHoldsMoreThanItDoes_QueuesWhatItHolds()
+    {
+        // As the sandbox answered: 2000 records on the page, "Records": 6000.
+        Pages(PageOf(1, 2, further: false) with { Records = 6 });
+
+        var run = await Poller().RunAsync(TestContext.Current.CancellationToken);
+
+        run.ShouldBe(new LuisExportRun(1, 2, StoppedAtPageLimit: false));
+        queued.ShouldHaveSingleItem().Tags.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public async Task RunAsync_WhenAPageHasNoTags_TreatsItAsEmpty()
+    {
+        Pages(new LuisExportResponse { Tags = null, Records = 0, Further = false });
+
+        var run = await Poller().RunAsync(TestContext.Current.CancellationToken);
+
+        run.ShouldBe(new LuisExportRun(1, 0, StoppedAtPageLimit: false));
+        queued.ShouldBeEmpty();
+    }
+
     private static LuisExportResponse PageOf(int exportId, int records, bool further) => new()
     {
         Tags = Enumerable.Range(1, records)

@@ -204,6 +204,53 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
+    public async Task Replacement_ForAnEarLisDoesNotHave_IsRejected()
+    {
+        var tag = LuisSamples.NewTag();
+        await ImportAsync(LuisSamples.Record(tag, 1));
+        await MarkUsedAsync(tag);
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 2, "Replacement", replicaCount: 1));
+
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 0, 1));
+        (await LoadAsync(tag)).Pieces.ShouldHaveSingleItem().ForTag.ShouldBe((short)1);
+    }
+
+    [Fact]
+    public async Task Replacement_WithANegativeCount_IsRejected()
+    {
+        var tag = LuisSamples.NewTag();
+        await ImportAsync(LuisSamples.Record(tag, 1));
+        await MarkUsedAsync(tag);
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Replacement", replicaCount: -1));
+
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 0, 1));
+        (await LoadAsync(tag)).Piece(1)!.ReprintCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task ARecordWithoutAStatus_IsRejected()
+    {
+        var tag = LuisSamples.NewTag();
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 1) with { Status = null });
+
+        summary.ShouldBe(new LuisImportSummary(0, 0, 0, 0, 0, 1));
+        (await ScalarAsync<long>("select count(*) from eartag.eartag where tag = @id", tag)).ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task AManufacturerWithoutAName_IsStoredUnderItsId()
+    {
+        var externalId = $"9{Random.Shared.Next(100_000, 999_999)}";
+
+        await ImportAsync(LuisSamples.Record(LuisSamples.NewTag(), 1) with { Manufacturer = new LuisTagManufacturer(externalId, null) });
+
+        (await ScalarAsync<string>("select name from eartag.manufacturer where external_id = @id", externalId)).ShouldBe(externalId);
+    }
+
+    [Fact]
     public async Task RecordsThatCannotBeApplied_AreRejected_AndTheRestImported()
     {
         var good = LuisSamples.NewTag();

@@ -88,14 +88,10 @@ public sealed partial class LuisClient(HttpClient httpClient, IOptions<LuisApiOp
 
     private static string? TokenOf(JsonElement element)
     {
+        // ParseToken only parses a body that starts with '{' or '"', so the root is an object or a string.
         if (element.ValueKind == JsonValueKind.String)
         {
             return element.GetString();
-        }
-
-        if (element.ValueKind != JsonValueKind.Object)
-        {
-            return null;
         }
 
         foreach (var property in element.EnumerateObject())
