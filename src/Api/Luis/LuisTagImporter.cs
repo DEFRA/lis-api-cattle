@@ -18,7 +18,9 @@ using Microsoft.Extensions.Logging;
 /// <list type="bullet">
 /// <item><c>New</c>: the tag number is added (new, available) if LIS does not have it, and the record's ear is added
 /// to it if missing. A tag LIS already has keeps its status.</item>
-/// <item><c>Cancelled</c>: the tag number is cancelled. Only a new tag can be; one already cancelled is left alone.</item>
+/// <item><c>Cancelled</c>: the tag number is cancelled. Only a new tag can be; one already cancelled is left alone.
+/// A tag LIS does not have is added already cancelled, because LUIS can send the cancellation before LIS has had the
+/// tag's issue (the history is still to be loaded). Either way the record's ear is added if missing.</item>
 /// <item><c>Replacement</c>: the status does not change; the ear's reprint count takes the feed's total.</item>
 /// </list>
 /// Importing the same records again changes nothing. A record that cannot be applied is rejected and logged, and the
@@ -60,6 +62,27 @@ public sealed partial class LuisTagImporter(DbContext dbContext, ILogger<LuisTag
         && Enum.IsDefined(type)
             ? type
             : null;
+
+    /// <summary>Adds the record's ear to the tag number when it has no piece for that ear.</summary>
+    /// <returns>Whether the piece was added.</returns>
+    private static bool AddPieceIfMissing(EarTag earTag, LuisTagRecord record, Lookups lookups, Counts counts)
+    {
+        var forTag = (short)record.ForTag;
+        if (earTag.Piece(forTag) is not null)
+        {
+            return false;
+        }
+
+        earTag.AddPiece(new EarTagPiece(
+            forTag,
+            lookups.Specification(record.Specification),
+            lookups.Manufacturer(record.Manufacturer),
+            OrderTypeOf(record.OrderType),
+            record.OrderDate,
+            record.DefraRef));
+        counts.PiecesAdded++;
+        return true;
+    }
 
     private async Task<LuisImportSummary> ImportOnceAsync(ImportLuisTags message, CancellationToken cancellationToken)
     {
@@ -111,7 +134,7 @@ public sealed partial class LuisTagImporter(DbContext dbContext, ILogger<LuisTag
                 ApplyNew(record, number, tags, lookups, counts);
                 break;
             case "cancelled":
-                ApplyCancelled(record, number, tags, counts);
+                ApplyCancelled(record, number, tags, lookups, counts);
                 break;
             case "replacement":
                 ApplyReplacement(record, number, tags, counts);
@@ -124,55 +147,50 @@ public sealed partial class LuisTagImporter(DbContext dbContext, ILogger<LuisTag
 
     private void ApplyNew(LuisTagRecord record, string number, Dictionary<string, EarTag> tags, Lookups lookups, Counts counts)
     {
-        var changed = false;
-
         if (!tags.TryGetValue(number, out var earTag))
         {
-            if (record.Cph is null || !CphFormat().IsMatch(record.Cph))
+            earTag = Issue(record, number, tags, lookups, counts);
+            if (earTag is null)
             {
-                Reject(record, "its CPH is missing or not in the form 12/345/6789", counts);
                 return;
             }
 
-            earTag = EarTag.Issue(number, record.Cph, record.Herd, lookups.Country(record.Country), lookups.Colour(record.Colour), ChangedBy);
-            dbContext.Add(earTag);
-            tags[number] = earTag;
-            counts.TagsAdded++;
-            changed = true;
+            AddPieceIfMissing(earTag, record, lookups, counts);
+            return;
         }
 
-        var forTag = (short)record.ForTag;
-        if (earTag.Piece(forTag) is null)
-        {
-            earTag.AddPiece(new EarTagPiece(
-                forTag,
-                lookups.Specification(record.Specification),
-                lookups.Manufacturer(record.Manufacturer),
-                OrderTypeOf(record.OrderType),
-                record.OrderDate,
-                record.DefraRef));
-            counts.PiecesAdded++;
-            changed = true;
-        }
-
-        if (!changed)
+        if (!AddPieceIfMissing(earTag, record, lookups, counts))
         {
             counts.Unchanged++;
         }
     }
 
-    private void ApplyCancelled(LuisTagRecord record, string number, Dictionary<string, EarTag> tags, Counts counts)
+    private void ApplyCancelled(LuisTagRecord record, string number, Dictionary<string, EarTag> tags, Lookups lookups, Counts counts)
     {
         if (!tags.TryGetValue(number, out var earTag))
         {
-            Reject(record, "LIS does not have the tag", counts);
+            // LUIS cancelled a tag LIS has not had issued yet: it is added and cancelled before it is saved, so it is
+            // stored cancelled with one history row. The New record, when it comes, leaves it cancelled.
+            earTag = Issue(record, number, tags, lookups, counts);
+            if (earTag is null)
+            {
+                return;
+            }
+
+            AddPieceIfMissing(earTag, record, lookups, counts);
+            earTag.Cancel(CancelReason, ChangedBy);
+            counts.Cancelled++;
             return;
         }
 
         if (earTag.Status == EarTagStatus.Cancelled)
         {
             // Both ears of a number come cancelled, and a page can be delivered again.
-            counts.Unchanged++;
+            if (!AddPieceIfMissing(earTag, record, lookups, counts))
+            {
+                counts.Unchanged++;
+            }
+
             return;
         }
 
@@ -180,11 +198,28 @@ public sealed partial class LuisTagImporter(DbContext dbContext, ILogger<LuisTag
         {
             earTag.Cancel(CancelReason, ChangedBy);
             counts.Cancelled++;
+            AddPieceIfMissing(earTag, record, lookups, counts);
         }
         catch (EarTagTransitionException ex)
         {
             Reject(record, ex.Message, counts);
         }
+    }
+
+    /// <summary>Adds a tag number LIS does not have, or rejects the record when its CPH is not valid.</summary>
+    private EarTag? Issue(LuisTagRecord record, string number, Dictionary<string, EarTag> tags, Lookups lookups, Counts counts)
+    {
+        if (record.Cph is null || !CphFormat().IsMatch(record.Cph))
+        {
+            Reject(record, "its CPH is missing or not in the form 12/345/6789", counts);
+            return null;
+        }
+
+        var earTag = EarTag.Issue(number, record.Cph, record.Herd, lookups.Country(record.Country), lookups.Colour(record.Colour), ChangedBy);
+        dbContext.Add(earTag);
+        tags[number] = earTag;
+        counts.TagsAdded++;
+        return earTag;
     }
 
     private void ApplyReplacement(LuisTagRecord record, string number, Dictionary<string, EarTag> tags, Counts counts)

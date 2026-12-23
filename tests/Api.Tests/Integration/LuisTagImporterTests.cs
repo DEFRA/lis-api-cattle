@@ -103,6 +103,63 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
     }
 
     [Fact]
+    public async Task Cancelled_ForATagLisDoesNotHave_AddsItCancelledWithItsEars()
+    {
+        var tag = LuisSamples.NewTag();
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
+
+        Assert.Equal(new LuisImportSummary(1, 2, 1, 0, 0, 0), summary);
+        var stored = await LoadAsync(tag);
+        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
+        Assert.Equal(LuisTagImporter.CancelReason, stored.StatusReason);
+        Assert.Equal(LuisTagImporter.ChangedBy, stored.StatusChangedBy);
+        Assert.Equal([1, 2], stored.Pieces.Select(p => (int)p.ForTag).Order());
+        Assert.Equal("CANCELLED", await HistoryStatusesAsync(tag));
+    }
+
+    [Fact]
+    public async Task Cancelled_ForATagLisDoesNotHave_ThenItsNewRecords_LeavesItCancelled()
+    {
+        var tag = LuisSamples.NewTag();
+        await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
+
+        var again = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
+        var history = await ImportAsync(LuisSamples.Record(tag, 1), LuisSamples.Record(tag, 2));
+
+        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 2, 0), again);
+        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 2, 0), history);
+        Assert.Equal(EarTagStatus.Cancelled, (await LoadAsync(tag)).Status);
+        Assert.Equal("CANCELLED", await HistoryStatusesAsync(tag));
+    }
+
+    [Fact]
+    public async Task Cancelled_ForATagLisDoesNotHave_WithoutAValidCph_IsRejected()
+    {
+        var tag = LuisSamples.NewTag();
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled", cph: "1/1/1"));
+
+        Assert.Equal(new LuisImportSummary(0, 0, 0, 0, 0, 1), summary);
+        Assert.Equal(0, await ScalarAsync<long>("select count(*) from eartag.eartag where tag = @id", tag));
+    }
+
+    [Fact]
+    public async Task Cancelled_ForANewTag_AddsAMissingEar()
+    {
+        var tag = LuisSamples.NewTag();
+        await ImportAsync(LuisSamples.Record(tag, 1));
+
+        var summary = await ImportAsync(LuisSamples.Record(tag, 1, "Cancelled"), LuisSamples.Record(tag, 2, "Cancelled"));
+
+        Assert.Equal(new LuisImportSummary(0, 1, 1, 0, 0, 0), summary);
+        var stored = await LoadAsync(tag);
+        Assert.Equal(EarTagStatus.Cancelled, stored.Status);
+        Assert.Equal(2, stored.Pieces.Count);
+        Assert.Equal("NEW,CANCELLED", await HistoryStatusesAsync(tag));
+    }
+
+    [Fact]
     public async Task Cancelled_ForAUsedTag_IsRejected()
     {
         var tag = LuisSamples.NewTag();
@@ -155,14 +212,13 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
         var summary = await ImportAsync(
             LuisSamples.Record(LuisSamples.NewTag(), 1, cph: "1/1/1"),
             LuisSamples.Record(LuisSamples.NewTag(), 1, cph: null),
-            LuisSamples.Record(unknown, 1, "Cancelled"),
             LuisSamples.Record(unknown, 1, "Replacement", replicaCount: 1),
             LuisSamples.Record(LuisSamples.NewTag(), 1, "Lost"),
             LuisSamples.Record(LuisSamples.NewTag(), 0),
             LuisSamples.Record(good, 1) with { },
             LuisSamples.Record(LuisSamples.NewTag(), 1) with { Tag = " " });
 
-        Assert.Equal(new LuisImportSummary(1, 1, 0, 0, 0, 7), summary);
+        Assert.Equal(new LuisImportSummary(1, 1, 0, 0, 0, 6), summary);
         Assert.Equal(EarTagStatus.New, (await LoadAsync(good)).Status);
     }
 
@@ -234,6 +290,16 @@ public sealed class LuisTagImporterTests(PostgresFixture postgres) : IClassFixtu
 
     private Task<long> HistoryCountAsync(string tag) => ScalarAsync<long>(
         "select count(*) from eartag.eartag_history h join eartag.eartag t on t.id = h.eartag_id where t.tag = @id", tag);
+
+    private Task<string?> HistoryStatusesAsync(string tag) => ScalarAsync<string>(
+        """
+        select string_agg(s.code, ',' order by h.id)
+        from eartag.eartag_history h
+        join eartag.eartag t on t.id = h.eartag_id
+        join eartag.status s on s.id = h.status
+        where t.tag = @id
+        """,
+        tag);
 
     private Task<string?> LookupCountsAsync() => ScalarAsync<string>(
         """
