@@ -128,7 +128,7 @@ public sealed class CadsNotificationIntegrationTests(LocalStackFixture localStac
 
     private async Task<IHost> StartHostAsync(string topicArn, string queueUrl, StubHttpMessageHandler cads, int visibilityTimeoutSeconds = 30)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

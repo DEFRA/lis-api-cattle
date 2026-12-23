@@ -114,7 +114,7 @@ public sealed class MoveBundleMessageBusIntegrationTests(LocalStackFixture local
 
     private async Task<IHost> StartHostAsync(string queueUrl, RecordingMoveBundleHandler handler, int visibilityTimeoutSeconds)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

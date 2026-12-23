@@ -247,7 +247,7 @@ public sealed class RegistrationBundleIntegrationTests(PostgresFixture postgres,
     // the test database.
     private async Task<IHost> StartBusAsync(string queueUrl, int visibilityTimeoutSeconds)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",

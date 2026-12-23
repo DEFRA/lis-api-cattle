@@ -83,7 +83,7 @@ public sealed class LuisMessageBusIntegrationTests(PostgresFixture postgres, Loc
 
     private async Task<IHost> StartHostAsync(string queueUrl, ConcurrentQueue<ImportLuisTags> imported)
     {
-        var builder = Host.CreateApplicationBuilder();
+        var builder = TestHosts.CreateBuilder();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["AWS:Region"] = "eu-west-2",
